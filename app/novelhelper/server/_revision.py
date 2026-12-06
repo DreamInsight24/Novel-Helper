@@ -29,7 +29,8 @@ from ..localization import t
 
 from .. import ai, logger, store
 from ..agent.events import Cancelled
-from ..revision import RevisionEngine, RevisionError
+# 直接导入子模块：revision 包的 __init__ 不再导入 engine，避免静态循环依赖。
+from ..revision.engine import RevisionEngine, RevisionError
 from ..revision import store as revision_store
 from ._state import begin_run, cancel_run, finish_run, run_cancelled
 

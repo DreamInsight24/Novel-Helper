@@ -281,7 +281,9 @@ def list_chapters() -> list:
             "mtime": datetime.fromtimestamp(stat.st_mtime).strftime("%Y-%m-%d %H:%M:%S"),
             "ts": stat.st_mtime,
         })
-    entries.sort(key=lambda e: e["ts"], reverse=True)
+    # 同一时间戳（多章在极短时间内写入）时按文件名倒序：编号大的更新，和「新的在前」一致，
+    # 也避免依赖 glob 的目录顺序造成时好时坏。
+    entries.sort(key=lambda e: (e["ts"], e["name"]), reverse=True)
     order = _load_chapter_order(base)
     if order:
         rank = {key: index for index, key in enumerate(order)}

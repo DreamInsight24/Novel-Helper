@@ -27,7 +27,7 @@ novelhelper/revision/revise.py
 from __future__ import annotations
 
 from ..agent import diff, jsonio
-from . import prompts
+from .prompts import revise_messages
 
 MAX_REVISED_CHARS = 6000
 
@@ -125,7 +125,7 @@ def revise_targets(llm, *, doc, target_ids: list[str], wish: str, card: dict,
     manual: list[str] = []
     attempt = 0
     while attempt < 2 and missing:
-        system, user = prompts.revise_messages(
+        system, user = revise_messages(
             wish=wish, doc=doc, target_ids=missing, card=card, plan=plan,
             feedback=feedback, issues_text=issues_text,
             full_document=full_document and attempt == 0,

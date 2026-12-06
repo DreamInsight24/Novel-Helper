@@ -6,7 +6,14 @@ const os=require('node:os');
 const path=require('node:path');
 const net=require('node:net');
 const {spawn}=require('node:child_process');
-const {chromium}=require('playwright');
+// playwright 是开发依赖：本机没装（node_modules 不存在）时跳过，而不是报错失败。
+let chromium;
+try {
+  ({chromium} = require('playwright'));
+} catch (error) {
+  console.log('SKIP: 需要 playwright（开发依赖），当前未安装；真实浏览器用例未执行');
+  process.exit(0);
+}
 const root=path.resolve(__dirname,'..');
 const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 (async()=>{

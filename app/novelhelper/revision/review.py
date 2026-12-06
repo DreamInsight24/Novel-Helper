@@ -25,7 +25,7 @@ novelhelper/revision/review.py
 from __future__ import annotations
 
 from ..agent import jsonio
-from . import prompts
+from .prompts import consistency_review_messages, global_review_messages, local_review_messages
 
 TYPES = ("style", "consistency", "requirement", "quality")
 LAYERS = ("local", "consistency", "global")
@@ -100,13 +100,13 @@ def run_layers(llm, *, doc, changes: list[dict], card: dict, plan: dict,
     for layer in layers:
         try:
             if layer == "local":
-                system, user = prompts.local_review_messages(
+                system, user = local_review_messages(
                     card=card, plan=plan, changes=changes, doc=doc, wish=wish)
             elif layer == "consistency":
-                system, user = prompts.consistency_review_messages(
+                system, user = consistency_review_messages(
                     summary_text=summary_text, changes=changes, doc=doc)
             else:
-                system, user = prompts.global_review_messages(
+                system, user = global_review_messages(
                     summary_text=summary_text, card=card, plan=plan,
                     changes=changes, doc=doc, wish=wish)
             result = _layer_call(llm, system, user)

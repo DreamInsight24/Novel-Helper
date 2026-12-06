@@ -26,9 +26,11 @@ novelhelper/revision/ —— 小说「润色修订」Agent。
 * store                    会话落盘位置与可配置项。
 
 通用能力在 ``novelhelper/agent``，这一层只放小说业务语义。
+
+这里刻意不做任何导入：子模块之间是平级关系（review / revise 都用 prompts），
+包初始化时再导入 engine 会把「包 → engine → review」变成静态可见的循环依赖。
+需要入口类时直接写 ``from novelhelper.revision.engine import RevisionEngine``。
 """
 from __future__ import annotations
 
-from .engine import RevisionEngine, RevisionError
-
-__all__ = ["RevisionEngine", "RevisionError"]
+__all__: list[str] = []

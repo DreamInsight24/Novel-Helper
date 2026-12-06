@@ -1,7 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Real Chrome acceptance in an isolated library. Playwright is a development-only tool.
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),os=require('node:os'),net=require('node:net');
-const {spawn}=require('node:child_process'),{chromium}=require('playwright');
+const {spawn}=require('node:child_process');
+// playwright 是开发依赖：本机没装（node_modules 不存在）时跳过，而不是报错失败。
+let chromium;
+try {
+  ({chromium} = require('playwright'));
+} catch (error) {
+  console.log('SKIP: 需要 playwright（开发依赖），当前未安装；真实浏览器用例未执行');
+  process.exit(0);
+}
 const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 (async()=>{
   const root=path.resolve(__dirname,'..'),runtime=fs.mkdtempSync(path.join(os.tmpdir(),'novelhelper_bc_'));
