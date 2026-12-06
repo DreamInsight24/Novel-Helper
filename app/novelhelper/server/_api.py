@@ -22,9 +22,10 @@ from .. import localization
 from .. import APP_VERSION
 
 import re
+import urllib.parse
 from pathlib import Path
 
-from .. import ai, context, history, logger, project, prompts as prompts_mod, providers, store, relations, cards
+from .. import ai, cloud, context, history, logger, media_store, project, prompts as prompts_mod, providers, store, relations, cards
 from ..ports import PortConfigError, normalize_server_config
 from ._helpers import _api_ready, _surface_error
 from ._language import first_run, save_language
@@ -135,6 +136,54 @@ class _ApiMixin:
             target, content_type = cards.image_file(path[len('/api/cards/images/'):])
             self._send(200, target.read_bytes(), content_type)
             return
+        if path == "/api/media/upload" and method == "POST":
+            novel_id = store.active_novel_id()
+            if not novel_id:
+                self._error(t('errors.novel_not_open'))
+                return
+            body = self._body()
+            try:
+                name = media_store.save_upload(novel_id, body.get("data_url") or "",
+                                         body.get("kind") or "img")
+            except ValueError:
+                self._error(t('cards.invalid_data'))
+                return
+            self._json({"ok": True, "name": name, "url": "/api/media/" + name})
+            return
+
+        if path.startswith("/api/media/") and method == "GET":
+            name = urllib.parse.unquote(path[len("/api/media/"):])
+            try:
+                target, content_type = media_store.media_file(
+                    store.active_novel_id() or "", name)
+            except (FileNotFoundError, OSError):
+                self._error(t('errors.file_missing', detail=name), status=404)
+                return
+            self._send(200, target.read_bytes(), content_type)
+            return
+
+        if path == "/api/cloud/status" and method == "GET":
+            self._json({"ok": True, **cloud.status()})
+            return
+
+        if path == "/api/cloud/list" and method == "GET":
+            self._json(cloud.list_remote(query.get("q") or ""))
+            return
+
+        if path == "/api/cloud/download" and method == "POST":
+            body = self._body()
+            self._json(cloud.download(body.get("id") or "", body.get("name") or ""))
+            return
+
+        if path == "/api/cloud/upload" and method == "POST":
+            body = self._body()
+            self._json(cloud.queue_upload(body))
+            return
+
+        if path == "/api/cloud/pending" and method == "GET":
+            self._json(cloud.pending())
+            return
+
         if method == "GET" and path == "/api/novels":
             self._json({"ok": True, "active_novel_id": store.active_novel_id(),
                         "novels": store.list_novels()})
@@ -532,6 +581,17 @@ class _ApiMixin:
 
         if path == "/api/ai/run" and method == "POST":
             self._ai_run()
+            return
+
+        if path == "/api/assistant/stream" and method == "POST":
+            self._assistant_stream()
+            return
+        if path == "/api/assistant/undo" and method == "POST":
+            self._assistant_undo()
+            return
+
+        if path == "/api/assistant/journal" and method == "GET":
+            self._assistant_journal()
             return
 
         if path == "/api/workstation/run" and method == "POST":

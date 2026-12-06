@@ -375,6 +375,40 @@ def map_fields(elements: list, fields: dict) -> list:
     return walk(elements, [])
 
 
+def markdown_fields(elements: list, fields: dict) -> str:
+    """按模板顺序把命中的字段整理成 Markdown：一级路径当小节，二级以后当条目。
+
+    字段树已经废弃，这里生成的就是记录的唯一正文；模板只用来校验字段名与顺序。
+    """
+    rows = []
+
+    def walk(items, prefix):
+        for item in items or []:
+            if not isinstance(item, dict) or item.get("on") is False:
+                continue
+            key = str(item.get("key") or "").strip()
+            if not key:
+                continue
+            children = item.get("children")
+            if isinstance(children, list) and children:
+                walk(children, prefix + [key])
+            else:
+                value = fields.get("/".join(prefix + [key]))
+                if isinstance(value, str) and value.strip():
+                    rows.append((prefix + [key], value.strip()))
+
+    walk(elements, [])
+    groups = []
+    for parts, value in rows:
+        head = parts[0]
+        if not groups or groups[-1][0] != head:
+            groups.append((head, []))
+        rest = parts[1:]
+        groups[-1][1].append("- " + " / ".join(rest) + "：" + value if rest else value)
+    return "\n\n".join("## " + head + "\n" + "\n".join(lines)
+                         for head, lines in groups)
+
+
 def raw_item(raw, reason: str) -> dict:
     """未写入记录的展示信息：target / 名称尽量从原始记录提取。"""
     target = ""
@@ -535,12 +569,13 @@ def _build_record(target: str, name: str, fields: dict,
     }
     if extras.get("tag"):
         rec["tag"] = extras["tag"]
-    mapped = map_fields(schema_elements, fields)
-    if mapped:
-        rec["elements"] = mapped
     for key in ("category", "slot", "notes", "content"):
         if extras.get(key):
             rec[key] = extras[key]
+    body = markdown_fields(schema_elements, fields)
+    if body:
+        existing = str(rec.get("content") or "").strip()
+        rec["content"] = (existing + "\n\n" + body).strip() if existing else body
     if extras.get("tags"):
         rec["tags"] = extras["tags"]
     if source:

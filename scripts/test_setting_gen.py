@@ -140,23 +140,26 @@ with tempfile.TemporaryDirectory(prefix='novelhelper_setting_gen_') as temp:
     records=[rec for recs in by_target.values() for rec in recs]
     by_name={rec['name']:rec for rec in records}
     assert by_name['林默']['tag']=='主角'
-    assert by_name['林默']['elements']==[{'key':'身份','children':[
-        {'key':'本名','value':'林默'},{'key':'性别','value':'女'}]}]
+    # 字段树已废弃：抽取结果直接写成 Markdown，不再有 elements。
+    assert 'elements' not in by_name['林默']
+    assert by_name['林默']['content']=='## 身份\n- 本名：林默\n- 性别：女'
     assert by_name['林默']['tags']==['主角','群像']
     assert _re.fullmatch(r'ch_[0-9a-f]{8}',by_name['林默']['id'])
     assert by_name['林默']['created']==by_name['林默']['updated']
-    assert by_name['短剑']['category']=='武器' and 'content' not in by_name['短剑']
-    assert 'content' not in by_name['斗篷']       # 物品不支持 content
+    assert by_name['短剑']['category']=='武器'
+    assert by_name['短剑']['content'].startswith('## 效果'), by_name['短剑']['content']
+    assert '削铁如泥' in by_name['短剑']['content']
+    # 物品不接受调用方直接塞的 content，但字段仍会写成 Markdown 正文。
+    assert by_name['斗篷']['content']=='## 外观\n- 配色：深蓝', by_name['斗篷']['content']
     assert by_name['斗篷']['slot']=='披风'
-    assert by_name['斗篷']['elements']==[{'key':'外观','children':[{'key':'配色','value':'深蓝'}]}]
     grey=[r for r in records if r['name']=='灰潮']  # 两个目标各一条灰潮
     assert len(grey)==2
-    grey_other=next(r for r in grey if r.get('content'))
-    grey_world=next(r for r in grey if r.get('elements'))
-    assert grey_other['content']=='每二十年一次的魔力潮汐'
-    assert grey_world['elements']==[{'key':'概述','value':'魔力潮汐'}]
+    grey_other=next(r for r in grey if r.get('content')=='每二十年一次的魔力潮汐')
+    grey_world=next(r for r in grey if r.get('content','').startswith('## 概述'))
+    # 单段路径没有子项：标题下直接放内容，不写成列表。
+    assert grey_world['content']=='## 概述\n魔力潮汐', grey_world['content']
     bad=next(r for r in records if r['name']=='坏字段')
-    assert bad['elements']==[{'key':'身份','children':[{'key':'性别','value':'女'}]}]
+    assert bad['content']=='## 身份\n- 性别：女', bad['content']
     assert bad['id']!='ai_1' and 'slot' not in bad
     # 与已有条目同名默认跳过。
     store.save('characters',{'items':[{'id':'ch_old','name':'已有角色'}]})
@@ -294,7 +297,7 @@ with tempfile.TemporaryDirectory(prefix='novelhelper_setting_gen_') as temp:
     chars=store.load('characters')
     for rec in chars['items']:
         if rec['name']=='保留者':
-            rec['elements']=[{'key':'身份','children':[{'key':'性别','value':'已改'}]}]
+            rec['content']='## 身份\n- 性别：已改'
             rec['updated']=store.now_str()
     store.save('characters',chars)
     removed,kept=setting_gen.undo_last_batch()

@@ -486,13 +486,11 @@ function manageRecordCategories(coll, onChange) {
 
 function newRecord(def) {
   const stamp = nowStr();
-  const rec = { id: newId(def.idPrefix), name: i18n.t('defaults.record.unnamed'), elements: [], tags: [], created: stamp, updated: stamp };
-  applyPreset(rec.elements, presetsOf(def.coll));
+  const rec = { id: newId(def.idPrefix), name: i18n.t('defaults.record.unnamed'), created: stamp, updated: stamp };
   if (def.tagLabel) rec.tag = '';
   if (def.notesLabel) rec.notes = '';
   if (def.hasCategory) rec.category = def.defaultCategoryKey
     ? (recordCategoryNames(state.db[def.coll] || {}).find(name => name === i18n.t(def.defaultCategoryKey)) || recordCategoryNames(state.db[def.coll] || {})[0] || i18n.t(def.defaultCategoryKey)) : '';
-  if (def.hasContent) rec.content = '';
   if (def.hasInventory) { rec.inventory = []; rec.equipment = []; }
   if (def.hasMembers) rec.members = [];
   rec.content = '';
@@ -501,48 +499,54 @@ function newRecord(def) {
   return rec;
 }
 
-/** 角色卡字段 → 人物模板里的同名字段；模板没有的字段落到「其他 / 补充描述」。 */
-const CARD_RECORD_FIELDS = [
-  {field: 'gender', keys: ['gender'], labels: ['性别', 'Gender']},
-  {field: 'age', keys: ['age'], labels: ['年龄', 'Age']},
-  {field: 'role', keys: ['identity_tag', 'occupation', 'identity'], labels: ['身份标签', 'Identity tags', '职业', 'Occupation', '身份', 'Identity']}
-];
+/** 人物基础信息：新建人物窗口、角色卡预设与 Markdown 正文共用这一份结构。 */
+const CHARACTER_PROFILE_FIELDS = ['name', 'gender', 'role', 'personality', 'age', 'birthday'];
 
-function fillTemplateValue(nodes, labels, value) {
-  for (const node of nodes || []) {
-    if (!node) continue;
-    if (Array.isArray(node.children)) {
-      if (fillTemplateValue(node.children, labels, value)) return true;
-    } else if (!String(node.value || '').trim() && labels.includes(String(node.key || '').trim())) {
-      node.value = value;
-      return true;
-    }
-  }
-  return false;
+/** 把一张角色卡（或空对象）读成基础信息结构；缺的字段一律给空串。 */
+function characterProfile(card) {
+  const source = card || {};
+  const profile = {};
+  CHARACTER_PROFILE_FIELDS.forEach(key => { profile[key] = String(source[key] || ''); });
+  profile.summary = String(source.summary || '');
+  profile.avatar = String(source.image || '');
+  profile.scene = String(source.scene || '');
+  return profile;
 }
 
-/** 把一张全局角色卡复制成人物档案记录；单向复制，不与卡片保持同步。 */
-function recordFromCard(card, def) {
-  const rec = newRecord(def);
-  const name = String(card.name || '').trim();
-  if (name) rec.name = name;
-  rec.tags = recordTags({tags: card.tags});
-  rec.summary = String(card.summary || '');
-  rec.notes = String(card.notes || '');
-  const leftovers = [];
-  CARD_RECORD_FIELDS.forEach(({field, keys, labels}) => {
-    const value = String(card[field] || '').trim();
-    if (!value) return;
-    // 模板字段名随首次启动语言保存，中英文都认；当前语言也纳入匹配。
-    const names = labels.concat(keys.map(key => i18n.t('defaults.element.' + key)));
-    if (!fillTemplateValue(rec.elements, names, value)) {
-      leftovers.push(i18n.t('cards.' + field) + '：' + value);
-    }
-  });
-  if (leftovers.length) {
-    rec.content = [i18n.t('records.card_supplement_heading'), ...leftovers].join('\n');
+/** 基础信息 → Markdown 正文。字段树已经废弃，这里生成的就是唯一一份设定内容。 */
+function characterMarkdown(profile) {
+  const rows = [
+    [i18n.t('records.profile_gender'), profile.gender],
+    [i18n.t('records.profile_role'), profile.role],
+    [i18n.t('records.profile_age'), profile.age],
+    [i18n.t('records.profile_birthday'), profile.birthday]
+  ].filter(([, value]) => String(value || '').trim());
+  const blocks = [];
+  if (rows.length) {
+    blocks.push('## ' + i18n.t('records.profile_basic') + '\n'
+      + rows.map(([label, value]) => '- ' + label + '：' + String(value).trim()).join('\n'));
   }
+  const personality = String(profile.personality || '').trim();
+  if (personality) blocks.push('## ' + i18n.t('records.profile_personality') + '\n' + personality);
+  const summary = String(profile.summary || '').trim();
+  if (summary) blocks.push('## ' + i18n.t('records.profile_summary') + '\n' + summary);
+  return blocks.join('\n\n');
+}
+
+/** 基础信息 → 一条人物档案记录；图片文件名直接挂在 avatar / scene 上。 */
+function recordFromProfile(profile, def, category) {
+  const rec = newRecord(def);
+  rec.name = String(profile.name || '').trim() || i18n.t('records.profile_unnamed');
+  rec.content = characterMarkdown(profile);
+  if (profile.avatar) rec.avatar = profile.avatar;
+  if (profile.scene) rec.scene = profile.scene;
+  if (category != null) rec.category = category;
   return rec;
+}
+
+/** 旧调用点：把角色卡直接落成人物档案（等价于用卡片当预设、立刻确认）。 */
+function recordFromCard(card, def) {
+  return recordFromProfile(characterProfile(card), def);
 }
 
 /** Temporary undo is scoped to the current novel and settings page, never serialized. */
@@ -701,75 +705,193 @@ function newCharacterPortrait(card) {
   return img;
 }
 
-/**
- * 「新建人物」先给两个来源：空白人物，或从一张全局角色卡复制。
- * 卡片只在这里读取，导入后就是独立的人物档案，不建立持续同步。
- */
-function newCharacterDialog(createBlank, importCard) {
-  const body = h('div', {class: 'new-character'});
-  const blank = h('button', {class: 'primary new-character-blank', text: i18n.t('records.new_blank'),
-    onclick: () => { dialog.close(); createBlank(); }});
-  body.appendChild(h('div', {class: 'new-character-start'}, blank,
-    h('p', {class: 'small muted', text: i18n.t('records.new_blank_desc')})));
-  body.appendChild(h('div', {class: 'new-character-divider', text: i18n.t('records.import_from_cards')}));
-  const search = h('input', {type: 'search', placeholder: i18n.t('records.card_pick_search'),
-    'aria-label': i18n.t('records.card_pick_search'), oninput: () => draw()});
-  const list = h('div', {class: 'new-character-list'});
-  body.append(h('p', {class: 'small muted', text: i18n.t('records.card_pick_hint')}), search, list);
+/** 人物头像 / 设定图的地址：文件名由服务端生成，保存在当前小说的 media 目录。 */
+function recordImageUrl(name) {
+  return name ? '/api/media/' + encodeURIComponent(name) : '';
+}
 
-  let cards = [], loading = true, failed = '';
-  const pick = card => { dialog.close(); importCard(card); };
+/** 把一个文件读成 data URL，交给服务端存成小说素材。 */
+function readImageDataUrl(file) {
+  return new Promise((resolve, reject) => {
+    if (typeof FileReader === 'undefined') { reject(new Error(i18n.t('records.profile_upload_failed', {reason: 'FileReader'}))); return; }
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result || ''));
+    reader.onerror = () => reject(new Error(i18n.t('records.profile_upload_failed', {reason: 'read'})));
+    reader.readAsDataURL(file);
+  });
+}
+
+/** 头像 / 设定图各一张：选图即上传，填写区只保留文件名。 */
+function profileImageField(labelKey, key, profile, onChange) {
+  const box = h('div', { class: 'profile-image' });
+  const preview = h('img', { class: 'profile-image-preview', alt: '' });
+  const hint = h('span', { class: 'small muted profile-image-hint' });
+  const file = h('input', {
+    type: 'file', accept: 'image/*', class: 'profile-image-input',
+    'aria-label': i18n.t(labelKey),
+    onchange: async event => {
+      const picked = event.target.files && event.target.files[0];
+      if (!picked) return;
+      hint.textContent = i18n.t('records.profile_uploading');
+      try {
+        const dataUrl = await readImageDataUrl(picked);
+        const res = await api('/api/media/upload', { method: 'POST', body: { data_url: dataUrl, kind: key } });
+        profile[key] = res.name || '';
+        onChange();
+      } catch (error) {
+        hint.textContent = i18n.t('records.profile_upload_failed', { reason: error.message });
+      }
+    }
+  });
+  const clear = h('button', { type: 'button', class: 'mini', text: i18n.t('records.profile_remove_image'),
+    onclick: () => { profile[key] = ''; onChange(); } });
   const draw = () => {
-    if (!list.isConnected) return;
-    clear(list);
-    if (loading) {
-      list.appendChild(h('p', {class: 'muted new-character-status', text: i18n.t('records.card_pick_loading')}));
-      return;
+    const name = profile[key];
+    if (name) { preview.src = recordImageUrl(name); preview.hidden = false; clear.hidden = false; }
+    else { preview.hidden = true; clear.hidden = true; if (preview.removeAttribute) preview.removeAttribute('src'); }
+    hint.textContent = name ? name : i18n.t('records.profile_no_image');
+  };
+  box.append(h('span', { class: 'profile-label', text: i18n.t(labelKey) }), preview,
+    h('div', { class: 'profile-image-actions' }, file, clear), hint);
+  draw();
+  box.refresh = draw;
+  return box;
+}
+
+/**
+ * 「新建人物」就是一次初始化：先挑一张角色卡当预设（可不选），再填基础信息。
+ * 确认后按基础信息生成 Markdown 正文，不再逐项填写字段树。
+ */
+function newCharacterDialog(createBlank) {
+  const profile = characterProfile(null);
+  const body = h('div', { class: 'profile-dialog' });
+  const left = h('div', { class: 'profile-presets' });
+  const right = h('div', { class: 'profile-fields' });
+  body.append(left, right);
+
+  // ── 左侧：角色卡预设 ─────────────────────
+  const search = h('input', { type: 'search', placeholder: i18n.t('records.card_pick_search'),
+    'aria-label': i18n.t('records.card_pick_search'), oninput: () => drawCards() });
+  const cardList = h('div', { class: 'new-character-list' });
+  left.append(h('h3', { class: 'profile-head', text: i18n.t('records.profile_preset') }),
+    h('p', { class: 'small muted', text: i18n.t('records.profile_preset_hint') }), search, cardList);
+  let cards = [], loading = true, failed = '';
+
+  const applyCard = card => {
+    Object.assign(profile, characterProfile(card));
+    refreshFields();
+    body.dataset.preset = card.id || '';
+    if (cardList.querySelectorAll) {
+      cardList.querySelectorAll('.new-character-item').forEach(node => {
+        node.classList.toggle('on', node.dataset.card === (card.id || ''));
+      });
     }
-    if (failed) {
-      list.appendChild(h('p', {class: 'muted new-character-status', text: i18n.t('records.card_pick_failed', {reason: failed})}));
-      return;
-    }
-    if (!cards.length) {
-      list.appendChild(h('div', {class: 'new-character-empty'},
-        h('p', {class: 'muted', text: i18n.t('records.card_pick_empty')}),
-        h('button', {text: i18n.t('records.card_pick_go'), onclick: () => {
-          dialog.close(); if (typeof go === 'function') go('cards');
-        }})));
-      return;
-    }
+  };
+  const drawCards = () => {
+    if (!cardList.isConnected) return;
+    clear(cardList);
+    if (loading) { cardList.appendChild(h('p', { class: 'muted new-character-status', text: i18n.t('records.card_pick_loading') })); return; }
+    if (failed) { cardList.appendChild(h('p', { class: 'muted new-character-status', text: i18n.t('records.card_pick_failed', { reason: failed }) })); return; }
     const query = search.value.trim().toLocaleLowerCase();
-    const shown = cards.filter(card => [card.name, card.gender, card.role, card.age, card.summary, ...(Array.isArray(card.tags) ? card.tags : [])]
+    const shown = cards.filter(card => [card.name, card.gender, card.role, card.age, card.summary]
       .join(' ').toLocaleLowerCase().includes(query));
     if (!shown.length) {
-      list.appendChild(h('p', {class: 'muted new-character-status', text: i18n.t('records.card_pick_none')}));
+      cardList.appendChild(h('div', { class: 'new-character-empty' },
+        h('p', { class: 'muted', text: i18n.t('records.card_pick_empty') }),
+        h('button', { text: i18n.t('records.card_pick_go'), onclick: () => { dialog.close(); if (typeof go === 'function') go('cards'); } })));
       return;
     }
-    shown.forEach(card => list.appendChild(h('button', {type: 'button', class: 'new-character-item',
-      'aria-label': i18n.t('records.card_pick_open', {name: card.name}), onclick: () => pick(card)},
-      h('span', {class: 'new-character-portrait'}, newCharacterPortrait(card)),
-      h('span', {class: 'new-character-info'},
-        h('strong', {text: card.name || i18n.t('common.unnamed')}),
-        h('span', {class: 'small muted', text: [card.gender, card.role, card.age].filter(Boolean).join(' · ')}),
-        card.summary ? h('span', {class: 'small muted new-character-summary', text: card.summary}) : null,
-        (Array.isArray(card.tags) && card.tags.length)
-          ? h('span', {class: 'new-character-tags'}, card.tags.map(tag => h('span', {class: 'tag', text: tag})))
-          : null))));
-    i18n.apply(list);
+    shown.forEach(card => cardList.appendChild(h('button', { type: 'button',
+      class: 'new-character-item', dataset: { card: card.id || '' },
+      onclick: () => applyCard(card) },
+      h('span', { class: 'new-character-portrait' }, newCharacterPortrait(card)),
+      h('span', { class: 'new-character-info' },
+        h('strong', { text: card.name || i18n.t('common.unnamed') }),
+        h('span', { class: 'small muted', text: [card.gender, card.role, card.age].filter(Boolean).join(' · ') }),
+        card.summary ? h('span', { class: 'small muted new-character-summary', text: card.summary }) : null))));
   };
 
-  const dialog = modal(i18n.t('records.new_character'), body,
-    [h('button', {text: i18n.t('common.cancel'), onclick: () => dialog.close()})], null, {size: 'form'});
+  // ── 右侧：基础信息 ───────────────────────
+  const inputs = {};
+  const field = (key, labelKey, opts = {}) => {
+    const value = profile[key] || '';
+    const input = opts.multiline
+      ? h('textarea', { rows: opts.rows || 3, value, 'aria-label': i18n.t(labelKey),
+          placeholder: opts.placeholder || '',
+          oninput: e => { profile[key] = e.target.value; } })
+      : h('input', { type: 'text', value, 'aria-label': i18n.t(labelKey),
+          placeholder: opts.placeholder || '',
+          oninput: e => { profile[key] = e.target.value; } });
+    inputs[key] = input;
+    return h('label', { class: 'profile-field' },
+      h('span', { class: 'profile-label', text: i18n.t(labelKey) }), input);
+  };
+  const avatarField = profileImageField('records.profile_avatar', 'avatar', profile, () => avatarField.refresh());
+  const sceneField = profileImageField('records.profile_scene', 'scene', profile, () => sceneField.refresh());
+  right.append(
+    h('h3', { class: 'profile-head', text: i18n.t('records.new_character') }),
+    h('p', { class: 'small muted', text: i18n.t('records.profile_hint') }),
+    h('div', { class: 'profile-images' }, avatarField, sceneField),
+    field('name', 'records.profile_name'),
+    h('div', { class: 'profile-row' },
+      field('gender', 'records.profile_gender'),
+      field('age', 'records.profile_age')),
+    h('div', { class: 'profile-row' },
+      field('role', 'records.profile_role'),
+      field('birthday', 'records.profile_birthday')),
+    field('personality', 'records.profile_personality', { multiline: true, rows: 2 }),
+    field('summary', 'records.profile_summary', { multiline: true, rows: 4 }),
+    h('p', { class: 'small muted profile-preview-note', text: i18n.t('records.profile_markdown_hint') })
+  );
+
+  const refreshFields = () => {
+    Object.keys(inputs).forEach(key => { inputs[key].value = profile[key] || ''; });
+    if (avatarField.refresh) avatarField.refresh();
+    if (sceneField.refresh) sceneField.refresh();
+  };
+
+  // ── 底部按钮 ────────────────────────────
+  const needName = () => {
+    if (String(profile.name || '').trim()) return false;
+    toast(i18n.t('records.profile_need_name'), 'err');
+    inputs.name.focus();
+    return true;
+  };
+  const saveAsCard = async () => {
+    if (needName()) return;
+    try {
+      const res = await api('/api/cards', { method: 'POST', body: {
+        name: profile.name.trim(), gender: profile.gender, role: profile.role,
+        age: profile.age, birthday: profile.birthday,
+        personality: profile.personality, summary: profile.summary, tags: []
+      } });
+      cards = (res && res.items) || cards;
+      toast(i18n.t('records.profile_card_saved', { name: profile.name.trim() }), 'ok');
+      drawCards();
+    } catch (error) {
+      toast(i18n.t('records.profile_card_failed', { reason: error.message }), 'err');
+    }
+  };
+  const confirm = () => {
+    if (needName()) return;
+    dialog.close();
+    createBlank(profile);
+  };
+  const dialog = modal(i18n.t('records.new_character'), body, [
+    h('button', { text: i18n.t('common.cancel'), onclick: () => dialog.close() }),
+    h('button', { text: i18n.t('records.profile_save_card'), onclick: saveAsCard }),
+    h('button', { class: 'primary', text: i18n.t('records.profile_create'), onclick: confirm })
+  ], null, { size: 'wide' });
   search.addEventListener('keydown', event => {
     if (event.key !== 'Enter') return;
     event.preventDefault();
-    list.querySelector('.new-character-item')?.click();
+    cardList.querySelector('.new-character-item')?.click();
   });
-  requestAnimationFrame(() => blank.focus({preventScroll: true}));
-  draw();
-  api('/api/cards').then(result => { cards = result.items || []; })
+  requestAnimationFrame(() => inputs.name.focus({ preventScroll: true }));
+  drawCards();
+  api('/api/cards').then(result => { cards = (result && result.items) || []; })
     .catch(error => { failed = error.message; })
-    .finally(() => { loading = false; draw(); });
+    .finally(() => { loading = false; drawCards(); });
   return dialog;
 }
 
@@ -793,19 +915,20 @@ function viewRecords(main, key) {
     state.ui.recordNewRecord=def.coll+':'+rec.id;
     touch(def.coll); renderNav(); renderMain();
   };
-  const createBlank = () => {
-    const rec = newRecord(def);
-    if (def.hasCategory && ui.category != null) rec.category = ui.category;
+  const blankCategory = () => (def.hasCategory && ui.category != null ? ui.category : null);
+  const createBlank = profile => {
+    const rec = profile ? recordFromProfile(profile, def, blankCategory()) : newRecord(def);
+    if (!profile && def.hasCategory && ui.category != null) rec.category = ui.category;
     insertRecord(rec);
     requestAnimationFrame(() => { const input=main.querySelector('.record-name-input'); input?.focus(); input?.select(); });
   };
-  // 人物档案多一个来源：空白人物，或从全局角色卡复制一位。
+  // 人物档案：先做一次基础信息初始化（可套用角色卡），再生成一条 Markdown 设定。
   const createRecord = () => {
     if (def.coll !== 'characters') { createBlank(); return; }
-    newCharacterDialog(createBlank, card => {
-      insertRecord(recordFromCard(card, def));
-      toast(i18n.t('records.imported_from_card', {name: card.name}), 'ok');
-      // 键盘用户导入后仍停在人物名字上，方便立刻改名或继续补充。
+    newCharacterDialog(profile => {
+      insertRecord(recordFromProfile(profile, def, blankCategory()));
+      toast(i18n.t('records.profile_created', {name: profile.name}), 'ok');
+      // 键盘用户建好后仍停在人物名字上，方便立刻改名或继续补充。
       requestAnimationFrame(() => main.querySelector('.record-name-input')?.focus({preventScroll: true}));
     });
   };
@@ -815,7 +938,6 @@ function viewRecords(main, key) {
       exportButtons(def.coll),
       aiSettingGenButton(def),
       def.hasCategory ? h('button', {text:i18n.t('records.manage_categories'), onclick:() => manageRecordCategories(def.coll, renderMain)}) : null,
-      def.hasTags ? h('button', {text:i18n.t('records.manage_tags'), onclick:() => manageRecordTags(def.coll, renderMain)}) : null,
       h('button', {class:'primary', text:i18n.t('records.new', {singular:def.singular}), onclick: createRecord}))));
   if (key === 'other') main.appendChild(moveBar(def.coll, key));
 
@@ -888,14 +1010,6 @@ function viewRecords(main, key) {
       if(ui.category && !names.includes(ui.category))ui.category=null;
       [[null,i18n.t('records.all_categories')],['',i18n.t('records.uncategorized')],...names.map(name=>[name,name])]
         .forEach(([value,label])=>categorySelect.appendChild(h('option',{value:JSON.stringify(value),text:label,selected:value===(ui.category??null)})));
-    }
-    const tagSelect=listBox.querySelector('select[data-record-filter="tag"]');
-    if(tagSelect){
-      clear(tagSelect);
-      const tags=[...new Set(bucket.items.flatMap(recordTags))].sort((a,b)=>a.localeCompare(b));
-      if(ui.tag && !tags.includes(ui.tag))ui.tag='';
-      [['',i18n.t('records.all_tags')],...tags.map(tag=>[tag,tag])].forEach(([value,label])=>
-        tagSelect.appendChild(h('option',{value,text:label,selected:value===ui.tag})));
     }
   };
   let recordDrag = null;
@@ -979,9 +1093,7 @@ function viewRecords(main, key) {
           if(event.target.checked)state.sel[key].add(rec.id);else state.sel[key].delete(rec.id);updateCount();
         }}));
       item.appendChild(rowEl);
-      const filled = countFilled(rec.elements);
-      const tags = recordTags(rec);
-      const meta = [rec.category, tags.length ? tags.join(' / ') : '', filled ? i18n.t('records.filled_suffix', { count: filled }) : ''].filter(Boolean).join(' · ');
+      const meta = [rec.category].filter(Boolean).join(' · ');
       if(meta)rowEl.appendChild(h('span', { class: 'meta', text: meta }));
       rowEls.set(rec.id, rowEl);
       listScroll.appendChild(item);
@@ -1041,17 +1153,6 @@ function viewRecords(main, key) {
           value: JSON.stringify(value), selected: value === (ui.category ?? null), text: label
         })))));
   }
-  if (def.hasTags) {
-    const tags = [...new Set(bucket.items.flatMap(recordTags))].sort((a, b) => a.localeCompare(b));
-    if (ui.tag && !tags.includes(ui.tag)) ui.tag = '';
-    tools.appendChild(h('div', { class: 'field' },
-      h('label', { text: i18n.t('records.filter_tag') }),
-      h('select', {
-        'data-record-filter':'tag', 'aria-label': i18n.t('records.filter_tag'),
-        onchange: e => { ui.tag = e.target.value; chooseVisible(); }
-      }, [['', i18n.t('records.all_tags')], ...tags.map(tag => [tag, tag])].map(([value, label]) =>
-        h('option', { value, text: label, selected: value === ui.tag })))));
-  }
   tools.appendChild(countLine);
   listCard.append(tools,stripWrap);
   listBox.appendChild(listCard);
@@ -1083,6 +1184,340 @@ function recordRelations(def, rec, onEditorChange) {
   return relationEditor({collection:def.coll,id:rec.id}, onEditorChange);
 }
 
+// ═══════════════════════════════════════════
+// 正文编辑器：Markdown 即时渲染（Typora 风格）
+// ═══════════════════════════════════════════
+// 数据仍然是 Markdown：一条设定就是一篇文章。编辑时按块渲染——
+// 在空行输入「## 」立刻变成二级标题，输入「- 」变成列表，回车自动开新块；
+// 正在编辑的块显示 Markdown 原文，失焦后把 **加粗**、*斜体*、`代码` 渲染出来。
+
+const MD_HEADING = /^(#{1,6})\s+(.*)$/;
+const MD_ITEM = /^\s*[-*+]\s+(.*)$/;
+const MD_QUOTE = /^>\s?(.*)$/;
+
+function mdEscape(text) {
+  return String(text || '')
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
+/** 行内 Markdown：只处理加粗、斜体与行内代码，不碰块级结构。 */
+function mdInline(text) {
+  return mdEscape(text)
+    .replace(/`([^`]+)`/g, '<code>$1</code>')
+    .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+    .replace(/\*([^*]+)\*/g, '<em>$1</em>');
+}
+
+/** Markdown 文本 → 块数组；空文本给一个空段落，保证总有一个可编辑块。 */
+function parseMdBlocks(text) {
+  const lines = String(text || '').replace(/\r\n?/g, '\n').split('\n');
+  const blocks = [];
+  let paragraph = [];
+  const flush = () => {
+    if (paragraph.length) {
+      blocks.push({ type: 'p', text: paragraph.join('\n') });
+      paragraph = [];
+    }
+  };
+  lines.forEach(line => {
+    if (/^\s*-{3,}\s*$/.test(line)) { flush(); blocks.push({type: 'hr', text: ''}); return; }
+    const heading = MD_HEADING.exec(line);
+    if (heading) { flush(); blocks.push({type: 'h' + heading[1].length, text: heading[2]}); return; }
+    const item = MD_ITEM.exec(line);
+    if (item) { flush(); blocks.push({type: 'li', text: item[1]}); return; }
+    const quote = MD_QUOTE.exec(line);
+    if (quote) { flush(); blocks.push({type: 'quote', text: quote[1]}); return; }
+    if (!line.trim()) { flush(); return; }
+    paragraph.push(line);
+  });
+  flush();
+  if (!blocks.length) blocks.push({type: 'p', text: ''});
+  return blocks;
+}
+
+/** 块数组 → Markdown 文本；相邻列表项之间不留空行，其余块之间空一行。 */
+function mdBlocksToText(blocks) {
+  const rows = [];
+  (blocks || []).forEach(block => {
+    const type = String((block && block.type) || 'p');
+    // 软换行会在块尾留下换行符；序列化时去掉，块之间才不会被撑出多余空行。
+    const text = String((block && block.text) || '').replace(/\s+$/, '');
+    if (type === 'hr') { rows.push({type, text: '---'}); return; }
+    if (type === 'li') { rows.push({type, text: '- ' + text}); return; }
+    if (type === 'quote') { rows.push({type, text: '> ' + text}); return; }
+    if (type === 'p') { rows.push({type, text}); return; }
+    const level = Math.min(6, Math.max(1, Number(type.slice(1)) || 1));
+    rows.push({type, text: '#'.repeat(level) + ' ' + text});
+  });
+  let out = '';
+  rows.forEach((row, index) => {
+    if (index === 0) { out = row.text; return; }
+    const tight = rows[index - 1].type === 'li' && row.type === 'li';
+    out += (tight ? '\n' : '\n\n') + row.text;
+  });
+  return out.trim() ? out.replace(/\s+$/, '') : '';
+}
+
+/** 正在输入时判断该不该把这一块换成别的类型：`## `、`- `、`> `。 */
+function mdPrefixType(raw) {
+  const text = String(raw || '');
+  const heading = /^(#{1,6})\s$/.exec(text);
+  if (heading) return 'h' + heading[1].length;
+  if (/^[-*+]\s$/.test(text)) return 'li';
+  if (/^>\s$/.test(text)) return 'quote';
+  if (/^-{3,}$/.test(text)) return 'hr';
+  return '';
+}
+
+/** 回车时整行转换：`## 标题` → 二级标题，`- 一条` → 列表，`> 引用` → 引用，`---` → 分隔线。 */
+function mdLineType(raw) {
+  const text = String(raw || '');
+  const heading = MD_HEADING.exec(text);
+  if (heading) return { type: 'h' + heading[1].length, text: heading[2] };
+  const item = MD_ITEM.exec(text);
+  if (item) return { type: 'li', text: item[1] };
+  const quote = MD_QUOTE.exec(text);
+  if (quote) return { type: 'quote', text: quote[1] };
+  if (/^\s*-{3,}\s*$/.test(text)) return { type: 'hr', text: '' };
+  return null;
+}
+
+/**
+ * 一个可编辑的 Markdown 正文编辑器。
+ * value 是 Markdown 文本，onChange 在每次内容变化时拿到新的 Markdown 文本。
+ */
+function markdownEditor(options) {
+  const value = String((options && options.value) || '');
+  const onChange = (options && options.onChange) || (() => {});
+  const placeholder = (options && options.placeholder) || '';
+  const root = h('div', {
+    class: 'md-editor', role: 'textbox', 'aria-multiline': 'true',
+    'aria-label': (options && options.label) || '',
+    'data-placeholder': placeholder
+  });
+
+  const blockValue = el => (el === document.activeElement
+    ? String(el.textContent || '')
+    : String(el.dataset.raw != null ? el.dataset.raw : el.textContent || ''));
+
+  const paint = el => {
+    const raw = String(el.dataset.raw || '');
+    el.innerHTML = raw ? mdInline(raw) : '';
+    el.classList.toggle('is-empty', !raw.trim());
+  };
+
+  const collect = () => Array.from(root.querySelectorAll('.md-block'))
+    .map(el => ({ type: el.dataset.type || 'p', text: blockValue(el) }));
+
+  const sync = () => {
+    onChange(mdBlocksToText(collect()));
+  };
+
+  const placeCaret = (el, toEnd) => {
+    el.focus();
+    if (typeof document.createRange !== 'function') return;
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    range.collapse(!toEnd);
+    const selection = window.getSelection();
+    if (!selection) return;
+    selection.removeAllRanges();
+    selection.addRange(range);
+  };
+
+  const applyType = (el, type, text) => {
+    el.dataset.type = type;
+    el.className = 'md-block md-' + type;
+    el.dataset.raw = text || '';
+    el.textContent = text || '';
+    el.classList.toggle('is-empty', !String(text || '').trim());
+  };
+
+  const caretOffsets = el => {
+    const selection = window.getSelection();
+    if (!selection || !selection.rangeCount) return null;
+    const range = selection.getRangeAt(0);
+    if (!el.contains(range.commonAncestorContainer)) return null;
+    const before = range.cloneRange();
+    before.selectNodeContents(el);
+    before.setEnd(range.startContainer, range.startOffset);
+    const start = before.toString().length;
+    return {start: start, end: start + range.toString().length};
+  };
+
+  const caretAt = (el, from, to) => {
+    if (typeof document.createRange !== 'function') return;
+    const node = el.firstChild || el;
+    const limit = typeof node.length === 'number' ? node.length : 0;
+    const range = document.createRange();
+    range.setStart(node, Math.max(0, Math.min(from, limit)));
+    range.setEnd(node, Math.max(0, Math.min(to == null ? from : to, limit)));
+    el.focus();
+    const selection = window.getSelection();
+    if (!selection) return;
+    selection.removeAllRanges();
+    selection.addRange(range);
+  };
+
+  /** 在光标处插入纯文本（加粗标记、软换行都走这里），并把光标放回原位。 */
+  const insertPiece = (el, build) => {
+    const text = blockValue(el);
+    const pos = caretOffsets(el) || {start: text.length, end: text.length};
+    const inserted = build(text.slice(pos.start, pos.end));
+    el.textContent = text.slice(0, pos.start) + inserted.text + text.slice(pos.end);
+    el.dataset.raw = el.textContent;
+    sync();
+    const base = pos.start;
+    if (inserted.selectFrom != null) caretAt(el, base + inserted.selectFrom, base + inserted.selectTo);
+    else caretAt(el, base + inserted.text.length);
+  };
+
+  const wrapInline = (el, marker) => {
+    insertPiece(el, selected => ({
+      text: marker + selected + marker,
+      selectFrom: marker.length,
+      selectTo: marker.length + selected.length
+    }));
+  };
+
+  const setType = (el, type) => {
+    applyType(el, type, blockValue(el));
+    sync();
+    caretAt(el, String(el.dataset.raw || '').length);
+  };
+
+  const splitWithDivider = el => {
+    applyType(el, 'hr', '');
+    const next = makeBlock('p', '');
+    if (el.nextSibling) root.insertBefore(next, el.nextSibling);
+    else root.appendChild(next);
+    sync();
+    caretAt(next, 0);
+  };
+
+  /** 右键：格式工具。老版本编辑器有的那套换格式、加粗、列表，都收回这里。 */
+  const formatMenu = (el, event) => {
+    const headingLabel = {1: 'records.md_menu_h1', 2: 'records.md_menu_h2', 3: 'records.md_menu_h3'};
+    const heading = level => ({
+      label: i18n.t(headingLabel[level] || 'records.md_menu_h1'),
+      run: () => setType(el, 'h' + level)
+    });
+    contextMenu([
+      {label: i18n.t('records.md_menu_paragraph'), run: () => setType(el, 'p')},
+      heading(1), heading(2), heading(3),
+      {label: i18n.t('records.md_menu_bold'), run: () => wrapInline(el, '**')},
+      {label: i18n.t('records.md_menu_italic'), run: () => wrapInline(el, '*')},
+      {label: i18n.t('records.md_menu_code'), run: () => wrapInline(el, '`')},
+      {label: i18n.t('records.md_menu_list'), run: () => setType(el, 'li')},
+      {label: i18n.t('records.md_menu_quote'), run: () => setType(el, 'quote')},
+      {label: i18n.t('records.md_menu_divider'), run: () => splitWithDivider(el)}
+    ], event);
+  };
+
+  const makeBlock = (type, text) => {
+    const el = h('div', {
+      class: 'md-block md-' + (type || 'p'),
+      dataset: {type: type || 'p', raw: String(text || '')},
+      'data-empty': placeholder || '',
+      contenteditable: 'true', spellcheck: 'false'
+    });
+    if (type === 'hr') el.classList.add('md-hr');
+    paint(el);
+    el.addEventListener('focus', () => {
+      el.dataset.raw = String(el.textContent || '');
+      el.textContent = el.dataset.raw;
+      el.classList.toggle('is-empty', !el.dataset.raw.trim());
+    });
+    el.addEventListener('blur', () => {
+      el.dataset.raw = String(el.textContent || '');
+      paint(el);
+      sync();
+    });
+    el.addEventListener('input', () => {
+      el.dataset.raw = String(el.textContent || '');
+      const type = mdPrefixType(el.dataset.raw);
+      if (type) {
+        applyType(el, type === 'hr' ? 'hr' : type, '');
+        placeCaret(el);
+      }
+      el.classList.toggle('is-empty', !String(el.dataset.raw || '').trim());
+      sync();
+    });
+    el.addEventListener('contextmenu', event => {
+      event.preventDefault();
+      el.focus();
+      el.dataset.raw = String(el.textContent || '');
+      formatMenu(el, event);
+    });
+    el.addEventListener('keydown', event => {
+      if (event.isComposing) return;
+      const mod = event.ctrlKey || event.metaKey;
+      if (mod && /^[bB]$/.test(event.key)) { event.preventDefault(); wrapInline(el, '**'); return; }
+      if (mod && /^[iI]$/.test(event.key)) { event.preventDefault(); wrapInline(el, '*'); return; }
+      if (mod && /^[1-6]$/.test(event.key)) {
+        event.preventDefault();
+        setType(el, 'h' + Number(event.key));
+        return;
+      }
+      if (mod && /^[0)]$/.test(event.key)) { event.preventDefault(); setType(el, 'p'); return; }
+      if (event.key === 'Enter' && event.shiftKey) {
+        event.preventDefault();
+        insertPiece(el, () => ({text: '\n'}));
+        return;
+      }
+      if (event.key === 'Enter' && !event.shiftKey) {
+        event.preventDefault();
+        const text = blockValue(el);
+        const converted = mdLineType(text);
+        if (converted) applyType(el, converted.type, converted.text);
+        const type = String(el.dataset.type || 'p');
+        if (type === 'li' && !String(text).trim()) { applyType(el, 'p', ''); sync(); placeCaret(el); return; }
+        if (type === 'hr') {
+          const next = makeBlock('p', '');
+          if (el.nextSibling) root.insertBefore(next, el.nextSibling);
+          else root.appendChild(next);
+          sync();
+          placeCaret(next);
+          return;
+        }
+        const next = makeBlock(type === 'li' ? 'li' : 'p', '');
+        if (el.nextSibling) root.insertBefore(next, el.nextSibling);
+        else root.appendChild(next);
+        sync();
+        placeCaret(next);
+        return;
+      }
+      if (event.key === 'Backspace' && !String(el.textContent || '')) {
+        const previous = el.previousElementSibling;
+        if (!previous) return;
+        event.preventDefault();
+        const type = String(el.dataset.type || 'p');
+        el.remove();
+        if (type !== 'p') applyType(previous, 'p', blockValue(previous));
+        previous.dataset.raw = blockValue(previous);
+        previous.textContent = previous.dataset.raw;
+        placeCaret(previous, true);
+        sync();
+      }
+    });
+    return el;
+  };
+
+  const fill = text => {
+    while (root.firstChild) root.removeChild(root.firstChild);
+    parseMdBlocks(text).forEach(block => {
+      if (block.type === 'hr') { root.appendChild(makeBlock('hr', '')); return; }
+      root.appendChild(makeBlock(block.type, block.text));
+    });
+    if (!root.firstChild) root.appendChild(makeBlock('p', ''));
+  };
+
+  fill(value);
+  root.reset = text => fill(text);
+  root.read = () => mdBlocksToText(collect());
+  return root;
+}
+
 function recordEditor(def, rec, onListChange, onEditorChange) {
   const coll = def.coll;
   rec.elements = rec.elements || [];
@@ -1104,10 +1539,6 @@ function recordEditor(def, rec, onListChange, onEditorChange) {
   else if (active === 'more') {
     if (rec.source) body.appendChild(h('div', {class:'small muted',text:i18n.t('common.source_prefix',{source:rec.source})}));
     body.appendChild(h('div', {class:'record-more-actions'},
-      h('button', {text:i18n.t('records.edit_structure'),onclick:() => {
-        const dialog=modal(i18n.t('records.edit_structure'),elementTree(rec.elements,coll,{onChange:()=>{onListChange();onEditorChange();}}),[
-          h('button',{text:i18n.t('common.close'),onclick:()=>{dialog.close();onListChange();onEditorChange();}})]);
-      }}),
       h('button', {text:i18n.t('records.move'),onclick:()=>moveDialog(coll,[rec.id],()=>{onListChange();onEditorChange();})}),
       h('button', {class:'danger',text:i18n.t('common.delete'),onclick:()=>confirmDialog(
         i18n.t('records.delete_title'),
@@ -1130,8 +1561,18 @@ function recordEditor(def, rec, onListChange, onEditorChange) {
         {confirmLabel:i18n.t('common.delete_named',{name:recordName(rec)}),danger:true}
       )})));
   } else {
-    body.appendChild(field(i18n.t('records.summary'),'summary'));
-    if (def.tagLabel) body.appendChild(field(def.tagLabel,'tag'));
+    // 设定默认按 Markdown 写：一条设定就是一篇文章，字段树退到折叠区。
+    body.appendChild(h('div', { class: 'record-md' },
+      h('label', { class: 'record-md-label', text: i18n.t('records.content_md') }),
+      markdownEditor({
+        value: rec.content || '',
+        label: i18n.t('records.content_md'),
+        placeholder: i18n.t('records.md_live_placeholder'),
+        onChange: text => { rec.content = text; touch(coll); }
+      }),
+      h('div', { class: 'small muted record-md-hint', text: i18n.t('records.content_md_hint') })));
+    body.appendChild(field(i18n.t('records.summary'), 'summary'));
+    if (def.tagLabel) body.appendChild(field(def.tagLabel, 'tag'));
     if (def.hasCategory) {
       const categories = recordCategoryNames(state.db[coll]);
       body.appendChild(h('div', {class:'field'}, h('label', {text:i18n.t('common.category')}),
@@ -1142,24 +1583,13 @@ function recordEditor(def, rec, onListChange, onEditorChange) {
             state.db[coll].categories=Array.from(new Set([...categories,name]));rec.category=name;touch(coll);onListChange();onEditorChange();
           })}))));
     }
-    if (def.hasTags) body.appendChild(recordTagEditor(rec, coll, onListChange));
     if (def.hasSlots) {
       const slots = (state.db[coll] && state.db[coll].slots) || [];
       body.appendChild(h('div', {class:'field'}, h('label', {text:i18n.t('records.slot_label')}),
         h('select', {'aria-label':i18n.t('records.slot_label'), onchange:e=>{rec.slot=e.target.value;touch(coll);}},
           [''].concat(slots).map(value=>h('option',{value,selected:(rec.slot || '')===value,text:value || i18n.t('records.slot_none')})))));
     }
-    body.appendChild(recordGroupsEditor(coll,rec,onListChange,onEditorChange));
-    body.appendChild(h('button',{class:'mini',text:i18n.t('records.add_group'),onclick:()=>{
-      const options=(presetsOf(coll)||[]).filter(node=>!rec.elements.some(existing=>existing.key===node.key) && !removedRecordGroups(coll,rec).some(entry=>entry.node.key===node.key));
-      if(!options.length){toast(i18n.t('records.no_more_groups'));return;}
-      pickDialog(i18n.t('records.add_group'),options.map((node,index)=>({value:index,label:node.key})),index=>{
-        applyPreset(rec.elements,[options[index]]);state.ui.recordNewGroup=coll+':'+rec.id+':'+options[index].key;touch(coll);onEditorChange();
-      });
-    }}));
     body.appendChild(field(def.notesLabel || i18n.t('collections.notes'),'notes',4));
-    body.appendChild(h('details', {class:'record-field-group', open:!!rec.content},
-      h('summary', {text:i18n.t('records.supplement')}), field(i18n.t('records.supplement'),'content',4)));
   }
   i18n.apply(card);
   return card;

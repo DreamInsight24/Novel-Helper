@@ -1,4 +1,4 @@
-# 代码映射表（面向 AI Agent）
+﻿# 代码映射表（面向 AI Agent）
 
 > 用途：在对话中快速定位「某功能属于哪个文件、哪个函数」，减少盲目全局搜索。
 > 用法：先查第 2 节「功能 → 代码位置总表」定位文件，再查第 3–5 节的函数索引定位实现；修改前必须用 `read`/`grep` 确认当前代码，本表只是索引，不替代源码。
@@ -24,13 +24,13 @@
 | 关系网与关联 | `web/relations.js`: `relationCatalog`、`relationCollectionChoices`、`relationEdges`、`relationVisibleGraph`、`relationLayout`、`relationGraph`、`relationContextMenu`、`relationEditor`、`viewRelations` | `relations.py`: `catalog`、`memberships`、`normalize`、`sync_memberships`；`store/_repository.py`: `save('relations')` | `data/novels/<id>/relations.json` |
 | 创建/编辑关联 | `web/relations.js`: `relationDialog`、`relationSave`、`openRelationRecord` | `store/_repository.py`: `save('relations')`（坏边丢弃、快照与事务回滚）；`relations.normalize` | 同上 |
 | AI 上下文拼装 | — | `context.py`: `build_user_message`、`assemble_mode`、`render_record_selection`、`render_character/faction/item/other/memory/worldmap`、`render_record_relations` | 内存组装，不落盘 |
-| AI 工作站（写稿） | `web/workstation.js`: `viewWorkstation`、`runWorkstation`、`streamWorkstation`、`agentStreaming`、`openModePicker`、`aiModelEffortMenu`、`wsModelMenu`、`stopWorkstation`、`openManuscriptChapter` | `server/_generation.py`: `_run_workstation`、`_workstation_stream`（ndjson：start/delta/done/error）；`ai.py`: `chat_stream`、`chat_settings`；`history.py`: `append_turn`、`context_messages` | `data/novels/<id>/history.json`、`conversations/<id>.json` |
+| AI 工作站（小说管理助手） | `web/workstation.js`: `viewWorkstation`、`runWorkstation`、`streamAssistant`、`agentTurn`、`agentSteps`、`stepChip`、`assistantBadge`、`undoAssistantTurn`、`agentStreaming`、`paintStreaming`、`paintStep`、`aiModelEffortMenu`、`wsModelMenu`、`stopWorkstation` | `server/_assistant.py`: `_assistant_stream`（ndjson：start/step/delta/done/error）、`_assistant_undo`、`_assistant_journal`；`assistant.py`: `run`、`system_message`、`workspace_map`、`undo`、`editable_targets` | `data/novels/<id>/assistant_journal.json`、`data/history/` |
 | AI 设定生成 | `web/records.js`: `aiSettingGenDialog`、`showAiSettingGenResult`、`aiSettingGenButton` | `setting_gen.py`: `extract_records`、`validate_batch`、`write_batch`、`undo_last_batch`、`map_fields`；`server/_generation.py`: `_ai_setting_gen`、`_ai_setting_gen_undo` | 目标集合 JSON |
 | 模式管理 | `web/config.js`: `viewModes`、`addModeDialog`、`modeKindLabel` | `prompts.py`: `DEFAULT_MODES`、`default_modes`；`ai.py`: `mode_settings` | `data/novels/<id>/modes.json` |
 | 模型与提供商 | `web/config.js`: `currentModels`、`providerById`、`apiCfg`、`defaultModelName`、`effortChoices` | `providers.py`: `PROVIDERS`、`provider_models`、`default_model`、`endpoint`；`ai.py`: `list_models`、`ping` | `data/config.json` 的 `api` 段 |
-| 稿件处理 | `web/manuscript.js`: `viewManuscript`、`manuscriptEditRange`、`manuscriptStartEdit`、`manuscriptSetEditText`、`manuscriptFinishEdit`、`manuscriptRevertEdit`、`assistantPanel`、`runManuscriptEdit`、`acceptEdit`、`rejectEdit`、`chapterBar`、`createChapter`、`loadChapter`、`exportAs`、`browseOpen` | `project/_outputs.py`: `write_output`、`write_plan`、`write_txt_from_md`、`create_chapter`；`project/_text.py`: `apply_text_op`、`md_to_txt`；`server/_generation.py`: `_run_workstation`（`surface == "manuscript"`） | `workspace/novels/<id>/output`、`text`；草稿、对话与面板高度在 `state.json` 的 `textPanel` |
+| 稿件处理 | `web/manuscript.js`: `viewManuscript`、`manuscriptEditRange`、`manuscriptStartEdit`、`manuscriptSetEditText`、`manuscriptFinishEdit`、`manuscriptRevertEdit`、`assistantPanel`、`runManuscriptEdit`、`acceptEdit`、`rejectEdit`、`chapterRail`、`createChapter`、`loadChapter`、`exportAs`、`browseOpen` | `project/_outputs.py`: `write_output`、`write_plan`、`write_txt_from_md`、`create_chapter`；`project/_text.py`: `apply_text_op`、`md_to_txt`；`server/_generation.py`: `_run_workstation`（`surface == "manuscript"`） | `workspace/novels/<id>/output`、`text`；草稿、对话与面板高度在 `state.json` 的 `textPanel` |
 | 润色修订 Agent | `web/manuscript.js`: `sendRevisionWish`、`revisionExecute`、`applyRevisionView`、`revisionHandlers`、`assistantPanel`；`web/revision.js`: `streamRevision`、`revisionFlowNode`、`revisionCardNode`、`revisionSampleNode`、`revisionReviewNode`、`revisionChangesNode` | `revision/engine.py`: `RevisionEngine.execute`、`plan`、`sample`、`batch`、`manual_review`、`accept`、`rollback`、`increment`；`revision/card.py`、`summary.py`、`plan.py`、`revise.py`、`merge.py`、`review.py`；`server/_revision.py`: `_revision_stream` | `data/novels/<id>/revisions/<session>.json`；`config.revision` |
-| 章节 | `web/manuscript.js`: `chapterBar`（可收起章节栏、右键重命名、拖动排序、「+」新建章节）、`manuscriptTextStats`；`web/views.js`: `previewFile` | `project/_outputs.py`: `write_chapter`、`write_auto_chapter`、`create_chapter`、`next_chapter_number`、`list_chapters`、`rename_chapter`、`reorder_chapters`；`server/_api.py`: `/api/chapters`、`/api/chapters/new`、`/api/chapters/rename`、`/api/chapters/reorder`、`/api/output` | `workspace/novels/<id>/output`；来源对话记在 `state.json` 的 `workstation.chapters`，显示顺序记在 `.chapters.json` |
+| 章节 | `web/manuscript.js`: `chapterRail`（可收起章节栏、右键重命名、拖动排序、「+」新建章节）、`manuscriptTextStats`；`web/views.js`: `previewFile` | `project/_outputs.py`: `write_chapter`、`write_auto_chapter`、`create_chapter`、`next_chapter_number`、`list_chapters`、`rename_chapter`、`reorder_chapters`；`server/_api.py`: `/api/chapters`、`/api/chapters/new`、`/api/chapters/rename`、`/api/chapters/reorder`、`/api/output` | `workspace/novels/<id>/output`；来源对话记在 `state.json` 的 `workstation.chapters`，显示顺序记在 `.chapters.json` |
 | 记忆 | `web/views.js`: `viewMemories`、`compressMemories` | `project/_parsers.py`: `import_memories`；`tool_prompts.py`: `prompt('compress')`；`server/_generation.py`: `_ai_run` | `data/novels/<id>/memories.json` |
 | 世界地图 | `web/views.js`: `viewWorld`、`newBoard`、`boardCells` | `context.py`: `render_worldmap`；`project/_parsers.py`: `parse_worldmap` | `data/novels/<id>/worldmap.json` |
 | 人物背包/装备 | `web/views.js`: `viewInventory` | `context.py`: `render_equipment`、`loadout` | `characters.json`、`items.json` |
@@ -63,7 +63,7 @@
 | `_base.py` | `_BaseHandler.do_GET/do_POST/do_PUT/do_DELETE`、`_dispatch`、`_dispatch_localized`、`_static`、`_json`、`_error`、`_body` |
 | `_api.py` | `_ApiMixin._api()`（全部 `/api/*` 路由）、`_preserve_language_fields()` |
 | `_records.py` | `_RecordMixin._import()`、`_auto_sort()`、`_move()` |
-| `_generation.py` | `_GenerationMixin._ai_run()`、`_workstation_run()`、`_workstation_stream()`、`_ai_setting_gen()`、`_ai_setting_gen_undo()` |
+| `_generation.py` | `_GenerationMixin._ai_run()`、`_workstation_run()`、`_workstation_stream()`、`_ai_setting_gen()`、`_ai_setting_gen_undo()`（工作站已改走 `_assistant.py`，这些入口保留给稿件处理与旧接口） |
 | `_revision.py` | `_RevisionMixin._revision_stream()`（ndjson：`start` / `stage` / `warn` / `result` / `done` / `error`）、`_revision_session()`、`_revision_sessions()`、`_revision_delete()`、`_revision_cancel()` |
 | `_state.py` | `MAX_BODY`、`_RUN_LOCK`、`_RUN_STATE`（生成锁与状态） |
 | `_helpers.py` | `_api_ready()`、`_surface_error()`、`_compact_selection()` |
@@ -106,6 +106,10 @@
 | `context.py` | `build_user_message()`、`assemble_mode()`、`render_record_selection()`、`render_record_relations()`、`render_character/faction/item/other/memory/worldmap()`、`loadout()` |
 | `elements.py` | `node()`、`normalize()`、`get()`、`add_child()`、`remove()`、`move()`、`apply_preset()`、`from_preset()`、`render_md()`、`stats()` |
 | `relations.py` | `catalog()`、`memberships()`、`normalize()`、`sync_memberships()`、`RECORDS` |
+| `assistant.py` | `run()`（模型↔动作循环，最多 8 轮）、`_execute()`（list/read/create/update/delete/chapters）、`system_message()`、`workspace_map()`、`undo()`、`journal_turns()`、`editable_targets()` |
+| `_assistant.py` | `_AssistantMixin._assistant_stream()`、`_assistant_undo()`、`_assistant_journal()` |
+| `records.js`（正文编辑器） | `markdownEditor()`、`parseMdBlocks()`、`mdBlocksToText()`、`mdInline()`、`mdLineType()`、`mdPrefixType()`、`formatMenu()`（右键格式）、`wrapInline()`、`insertPiece()`（软换行/加粗标记） |
+| `setting_gen.markdown_fields()` | 抽取字段 → Markdown 小节（按模板顺序，跳过关闭与未知字段） |
 | `setting_gen.py` | `extract_records()`、`validate_batch()`、`write_batch()`、`undo_last_batch()`、`map_fields()`、`target_catalog()` |
 | `history.py` | `create_session()`、`list_sessions()`、`load_session()`、`save_session()`、`append_turn()`、`context_messages()`、`resolve_selection()`、`title_from_prompt()` |
 | `prompts.py` | `DEFAULT_MODES`、`default_modes()`、`with_notice()`、`without_notice()` |
@@ -144,8 +148,8 @@
 | `relations.js` | `relationCatalog()`、`relationCollectionChoices()`、`relationEdges()`、`relationVisibleGraph()`、`relationLayout()`、`relationGraph()`、`relationEditor()`、`relationDialog()`、`relationSave()`、`openRelationRecord()` |
 | `views.js` | `viewInventory()`、`viewWorld()`、`viewMemories()`、`compressMemories()`、`previewFile()` |
 | `config.js` | `viewAI()`（设置页）、`viewModes()`、`addModeDialog()`、`viewSections()`、`viewElements()`、`settingMetadataEditor()`、`currentModels()`、`refreshConfigMeta()`、`restoreNovelConfig()`、`showOnboarding()`、`showSettingImport()` |
-| `workstation.js` | `viewWorkstation()`、`runWorkstation()`、`streamWorkstation()`、`paintStreaming()`、`openModePicker()`、`wsModelMenu()`、`stopWorkstation()`、`openManuscriptChapter()`、`previewWorkstation()`、`newConversation()`、`loadCurrentSession()`、`pollBusyState()`、`boot()`、`refreshWorkstationHistory()`、`switchWorkstationSession()`、`saveOutputDialog()`、`sendOutputToText()` |
-| `manuscript.js` | `viewManuscript()`、`chapterBar()`、`createChapter()`、`loadChapter()`、`exportAs()`、`browseOpen()`、`processModes()`、`sendRevisionWish()`、`revisionExecute()`、`applyRevisionView()`、`revisionHandlers` |
+| `workstation.js` | `viewWorkstation()`、`runWorkstation()`、`streamAssistant()`、`agentTurn()`、`agentSteps()`、`stepChip()`、`undoAssistantTurn()`、`paintStreaming()`、`paintStep()`、`wsModelMenu()`、`stopWorkstation()`、`previewWorkstation()`、`newConversation()`、`loadCurrentSession()`、`pollBusyState()`、`boot()`、`refreshWorkstationHistory()`、`switchWorkstationSession()`、`saveOutputDialog()` |
+| `manuscript.js` | `viewManuscript()`、`chapterRail()`、`createChapter()`、`loadChapter()`、`exportAs()`、`browseOpen()`、`processModes()`、`sendRevisionWish()`、`revisionExecute()`、`applyRevisionView()`、`revisionHandlers` |
 | `revision.js` | `streamRevision()`、`revisionFlowNode()`、`revisionCardNode()`、`revisionQuestionNode()`、`revisionSampleNode()`、`revisionReviewNode()`、`revisionChangesNode()`、`revisionStopNode()`、`revisionHistoryNode()` |
 | `i18n/i18n.js` | `i18n.t()`、`i18n.apply()`、`i18n.load()` |
 | `i18n/bootstrap.js` | 翻译表加载完成后按顺序加载 `core/records/relations/cards/views/config/workstation/revision/manuscript`，再 `boot()` |
@@ -172,6 +176,9 @@
 | `/api/move`、`/api/sections/auto-sort` | POST | `_records.py` | 条目搬运 / 栏目排序 |
 | `/api/chapters`、`/api/chapters/new`、`/api/output`、`/api/plan`、`/api/txt` | POST | `_api.py` → `project/_outputs` | 章节创建 / 输出 / 计划 / txt |
 | `/api/models` | POST | `_api.py` → `ai.list_models` | 模型列表 |
+| `/api/assistant/stream` | POST | `_assistant.py` → `assistant.run` | 助手一轮对话（ndjson：step / delta / done） |
+| `/api/assistant/undo` | POST | `_assistant.py` → `assistant.undo` | 按轮撤销设定改动 |
+| `/api/assistant/journal` | GET | `_assistant.py` → `assistant.journal_turns` | 最近可回滚的改动 |
 | `/api/ai/preview` | POST | `_api.py` → `context.assemble_mode` | 上下文预览 |
 | `/api/ai/ping` | POST | `_api.py` → `ai.ping` | 接口连通性 |
 | `/api/ai/run` | POST | `_generation.py:_ai_run` | 内置工具（摘要/压缩/润色/修复） |
@@ -273,12 +280,12 @@ log/                               # 日志（配置 paths.log_dir）
 |---|---|---|
 | 竖版作品卡片、默认封面、右键菜单 | `web/core.js`: viewHome、novelCoverHue、defaultNovelCover、novelCoverSource、novelMenuItems；`web/style.css` | 浏览器验收截图 |
 | 封面存储与读取 | `store/_novels.py`: save_novel_cover、novel_cover_file；`media.py`: decode_image；`server/_api.py`: /api/novels/cover* | `scripts/test_novel_covers.py`、`scripts/test_setting_io.py` |
-| 章节栏收起与竖版卡片、拖动柄 | `web/manuscript.js`: chapterBar、chapterCollapsed；`web/style.css` | `scripts/test_manuscript_ui.cjs`、`scripts/test_chapters.py` |
+| 章节竖栏与拖动柄 | `web/manuscript.js`: chapterRail、rail-list；`web/style.css`: .manuscript-rail | `scripts/test_manuscript_ui.cjs`、浏览器验收截图 |
 | 全书 TXT / Markdown / Word 导出 | `project/_book.py`: export_book、_docx_parts、_write_unique；`server/_api.py`: /api/book/export | `scripts/test_book_export.py`、`scripts/test_setting_io.py` |
 | 章节顺序与目录过滤 | `project/_outputs.py`: list_chapters；`project/_book.py`: _chapter_records | `scripts/test_chapters.py`、`scripts/test_book_export.py` |
-| 侧栏收起 | `web/core.js`: sidebarCollapsed、applySidebarState、setSidebarCollapsed；`web/index.html`: #sidebar-toggle / #sidebar-open；`web/style.css` | 浏览器验收截图 |
+| 侧栏 / 列表收起 | `web/core.js`: sidebarCollapsed、applySidebarState、setSidebarCollapsed、applyAppearance；`web/index.html`: #sidebar-handle；`web/workstation.js`: ws-rail-handle；`web/manuscript.js`: manuscript-rail-handle；`web/style.css`: --sidebar-w / --rail-w / --agent-w、.edge-handle | 浏览器验收截图 |
 | 手动新建章节 | `web/manuscript.js`: createChapter；`project/_outputs.py`: create_chapter；`server/_api.py`: /api/chapters/new | `scripts/test_chapters.py`、`scripts/test_setting_io.py` |
-| AI 辅助面板高度 | `web/manuscript.js`: assistantPanel（.manuscript-agent-resizer）、textPanel.assistantHeight；`web/style.css`: --agent-h | `scripts/test_manuscript_ui.cjs`、浏览器验收截图 |
+| 稿件处理三栏与栏宽 | `web/manuscript.js`: viewManuscript（.manuscript-page）、assistantPanel；`web/core.js`: applyAppearance；`web/config.js`: appearance-fields；`web/style.css`: --rail-w / --agent-w、.manuscript-editor | `scripts/test_manuscript_ui.cjs`、浏览器验收截图 |
 | 写作模式顺序 | `web/core.js`: WRITE_MODE_ORDER、orderWriteModes；`web/workstation.js`: workModes；`prompts.py`: DEFAULT_MODES | `scripts/test_mode_order_ui.cjs` |
 | 封面取景与裁剪 | `web/core.js`: coverCropFit、cropCoverImage；`web/style.css`: .cover-crop* | `scripts/test_cover_crop_ui.cjs`、浏览器验收截图 |
 
@@ -295,6 +302,6 @@ log/                               # 日志（配置 paths.log_dir）
 | 流式返回（start/delta/done/error） | `server/_generation.py`: `_workstation_stream`、`_stream_*`；`ai.py`: `chat_stream`（SSE，非 SSE 上游退回整包） | `scripts/test_workstation_stream.py` |
 | 前端逐字渲染、生成中不锁界面 | `web/workstation.js`: `streamWorkstation`、`paintStreaming`、`agentStreaming`、`state.ui.generating`；`web/core.js::renderNav` 生成指示点 | `scripts/test_workstation_ui.cjs` |
 | 完整写作落成新章节 | `server/_generation.py`: `_wants_chapter`、`_chapter_title`；`project/_outputs.py`: `write_auto_chapter`、`next_chapter_number` | `scripts/test_workstation_stream.py` |
-| 章节栏与「来自对话」 | `web/manuscript.js`: `chapterBar`、`loadChapter`；来源索引 `state.json` 的 `workstation.chapters` | `scripts/test_manuscript_ui.cjs`、`scripts/test_workstation_stream.py` |
+| 章节栏与「来自对话」 | `web/manuscript.js`: `chapterRail`、`loadChapter`；来源索引 `state.json` 的 `workstation.chapters` | `scripts/test_manuscript_ui.cjs`、`scripts/test_workstation_stream.py` |
 | 基础提示词 + 模式任务提示词 | `prompts.py`: `AGENT_BASE_PROMPT`、`base_prompt`；`context.py::assemble_mode` | `app/selftest.py`、`scripts/test_language_settings.py` |
 | 模式选择弹窗、模型在输入栏右侧 | `web/workstation.js`: `openModePicker`、`wsModelMenu`；`web/config.js`: `currentModels`（设置页只维护模型清单） | `scripts/test_settings_ui.cjs` |

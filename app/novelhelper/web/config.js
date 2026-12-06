@@ -916,6 +916,46 @@ function viewAI(main) {
       })))),
     h('span', { class: 'small muted',
       text: i18n.t('settings.language_hint') })));
+  // 界面尺寸：小屏或高分屏缩放下，固定栏宽会把右侧工作区挤没，所以给出可调项。
+  // 栏宽是全局偏好：小说设置页也允许改，但直接写全局配置，不在小说配置里制造覆盖。
+  {
+    const commitAppearance = (key, value) => {
+      (state.db.config.appearance = state.db.config.appearance || {})[key] = value;
+      applyAppearance();
+      if (state.level === 'home') { touch('config'); return; }
+      api('/api/settings/config').then(ref => {
+        const global = ref.global || {};
+        global.appearance = { ...(global.appearance || {}), [key]: value };
+        return api('/api/settings/config', { method: 'POST', body: { scope: 'global', config: global } });
+      }).catch(() => {});
+    };
+    const appearanceField = (key, labelKey) => {
+      const limits = APPEARANCE_LIMITS[key];
+      const input = h('input', {
+        type: 'number', min: limits[0], max: limits[1], step: 4, value: appearanceValue(key),
+        oninput: e => {
+          const raw = Number(e.target.value);
+          if (!Number.isFinite(raw) || raw <= 0) {
+            e.target.setAttribute('aria-invalid', 'true');
+            return;
+          }
+          e.target.removeAttribute('aria-invalid');
+          commitAppearance(key, Math.round(Math.min(limits[1], Math.max(limits[0], raw))));
+        },
+        onblur: e => {
+          e.target.value = String(appearanceValue(key));
+          e.target.removeAttribute('aria-invalid');
+        }
+      });
+      return h('div', { class: 'field' }, h('label', { text: i18n.t(labelKey) }), input);
+    };
+    sCard.appendChild(h('div', { class: 'inline appearance-fields' },
+      appearanceField('sidebar_width', 'settings.width_sidebar'),
+      appearanceField('rail_width', 'settings.width_rail'),
+      appearanceField('agent_width', 'settings.width_agent')));
+    sCard.appendChild(h('p', { class: 'small muted', text: i18n.t('settings.width_hint') }));
+  }
+
   main.appendChild(sCard);
 
   const pCard = h('div', { class: 'card settings-pending', id: 'settings-directories' });

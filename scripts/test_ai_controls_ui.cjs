@@ -45,10 +45,12 @@ run(`
   state.activeNovelId='novel-a'; state.ui={}; state.paths={};
   state.db={state:{}, config:{writing:{target_chars:1000}}, modes:{items:[{id:'draft',label:'完整写作',kind:'write'}]}};
   globalThis.requests = [];
-  streamWorkstation = async body => {
+  streamAssistant = async (body, signal, handlers) => {
     requests.push({body});
-    return {clean_text:'生成结果', text:'生成结果', mode_id:'draft', session_id:'s1',
-      session:{id:'s1', title:'新对话', turns:[]}, model:'m2', effort:'max'};
+    if (handlers && handlers.onStep) handlers.onStep({tool:'create', ok:true, label:'新建设定', detail:'已新建 人物档案｜林序'});
+    return {text:'生成结果', session_id:'s1',
+      session:{id:'s1', title:'新对话', turns:[]}, model:'m2', changes:1,
+      steps:[{tool:'create', ok:true, label:'新建设定', detail:'已新建 人物档案｜林序'}]};
   };
   draw();`);
 
@@ -90,7 +92,7 @@ run("wsState().prompt='写一段雨夜';");
 (async () => {
   await run('runWorkstation()');
   const body = run('requests[0].body');
-  assert.equal(body.surface, 'workstation');
+  assert.equal(body.surface, 'assistant');
   assert.deepEqual(JSON.parse(JSON.stringify(body.override)), {model: 'm2', effort: 'max'});
   assert.equal(body.prompt, '写一段雨夜');
   assert.equal(run('state.db.state.workstation.output'), '生成结果');

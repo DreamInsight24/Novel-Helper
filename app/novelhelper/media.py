@@ -55,3 +55,10 @@ def image_mime(filename: str) -> str:
     """Content type for a stored ``.png`` / ``.jpg`` / ``.webp`` file."""
     suffix = str(filename).rsplit('.', 1)[-1].lower()
     return _MIME.get('jpg' if suffix == 'jpeg' else suffix, 'application/octet-stream')
+
+
+# 素材文件名与扩展名白名单：落盘逻辑在 novelhelper/media_store.py，
+# 这里只提供校验用的规则，保持本模块不依赖存储层。
+NAME_PATTERN = re.compile(r'[A-Za-z0-9_-]{1,64}')
+UNSAFE_CHARS = re.compile(r'[^A-Za-z0-9_-]')
+EXTENSIONS = ('png', 'jpg', 'webp')

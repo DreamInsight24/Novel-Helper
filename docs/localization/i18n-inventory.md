@@ -1135,20 +1135,35 @@ API Key 改为只读取应用配置、不再回退环境变量（见 CHANGELOG S
 
 回归：`scripts/test_localization.py`、`scripts/test_i18n.cjs`、`app/selftest.py`、`scripts/test_workstation_stream.py`。
 
-## v2611.2 角色卡导入人物
+## v2612.1 角色卡导入人物
 
 新增（中英同 key、占位符一致）：`records.new_character`、`new_blank`、`new_blank_desc`、`import_from_cards`、`imported_from_card`（`{name}`）、`card_pick_hint`、`card_pick_search`、`card_pick_loading`、`card_pick_empty`、`card_pick_none`、`card_pick_failed`（`{reason}`）、`card_pick_go`、`card_pick_open`（`{name}`）、`card_supplement_heading`。
 
 角色卡姓名、标签与人物档案字段值都是用户数据；小说内条目继续叫「人物 / 人物档案」，全局功能仍叫「角色卡」。模板字段名随首次启动语言保存（中文或英文），导入时两种名称都参与匹配；模板缺少的字段统一以 `card_supplement_heading` 开头写进「其他 / 补充描述」。动态卡片列表在每次重绘后调用 `i18n.apply()`，并保留可见的搜索、空状态与键盘焦点。验证：`scripts/test_localization.py`、`scripts/test_record_forms.cjs` 与浏览器双语验收截图。
 
-## v2611.2 作品库、章节卡片与全书导出
+## v2612.1 作品库、章节卡片与全书导出
 
 新增：`novels.cover`、`cover_hint`、`cover_set`、`cover_change`、`cover_remove`、`cover_updated`、`cover_removed`、`unknown_author`、`open_named`（`{title}`）、`card_hint`；`book.export_title`、`export_desc`、`format`、`format_txt`、`format_txt_desc`、`format_md`、`format_md_desc`、`format_docx`、`format_docx_desc`、`chapter_count`（`{count}`）、`export_hint`、`chapter_heading`（`{number}` / `{title}`）、`author_line`（`{author}`）、`untitled`、`untitled_chapter`；`errors.novel_cover_invalid`、`errors.book_empty`、`errors.book_format`。
 
 作品标题、作者、简介和章节名是用户数据，不做翻译；未填写作者时界面显示 `novels.unknown_author`。默认封面由前端按作品生成 SVG 渐变与几何图形，不含可翻译文案。全书导出的章标题与作者行在生成时按当前界面语言取词（中文「第 N 章」、英文「Chapter N:」），章节正文保持原文。验证：`scripts/test_localization.py`、`scripts/test_book_export.py` 与浏览器双语截图。
 
-## v2611.2 侧栏收起、新建章节与封面取景
+## v2612.1 AI 工作站改为设定操作助手
+
+新增（中英同 key、占位符一致）：`assistant.library_title`、`ambiguous`、`bad_target`（`{target}`）、`changed`（`{count}`）、`created`（`{target}` / `{name}` / `{id}`）、`deleted`、`duplicate`（`{name}`）、`missing_name`、`no_reply`、`not_found`（`{ref}`）、`nothing_to_change`、`observation`、`step_list`、`step_read`、`step_create`、`step_update`、`step_delete`、`step_chapters`、`step_failed`、`stopped`、`tools_title`、`undo`、`undo_failed`（`{reason}`）、`undone`（`{restored}` / `{removed}`）、`unknown_tool`（`{tool}`）、`updated`（`{target}` / `{name}` / `{fields}`）；`workstation.assistant_name`、`workstation.library_ready`；`errors.assistant_empty`、`errors.assistant_too_long`（`{max}`）、`errors.assistant_undo_missing`。
+
+改写：`defaults.agent.base_prompt`（中英两份）改成统一的助手提示词，带 JSON 动作协议与动作清单；`workstation.welcome`、`welcome_hint`、`prompt_placeholder`、`start`、`composer_hint` 与三条示例改成「把想法记进设定库」。
+
+约定：设定条目名、正文与动作执行结果里的条目名都是用户数据，不做翻译；模型输出（reply）跟随用户输入语言，界面文案跟随界面语言。助手动作失败时用 `step_failed` 打底、具体原因放 `detail`，不新增按工具名区分的错误键。验证：`scripts/test_localization.py`、`scripts/test_assistant.py` 与工作站截图。
+
+
+## v2612.1 稿件处理三栏、边缘把手与栏宽
+
+新增（中英同 key）：`settings.width_sidebar`、`width_rail`、`width_agent`、`width_hint`。
+
+`revision.panel_title` 由「润色修订 Agent / Polish agent」改为「AI 辅助 / AI assist」，`manuscript.page_desc` 同步改为「章节列表在左、正文居中、AI 辅助在右」的描述——两处都只是整句替换，未新增占位符。侧栏、工作站对话列表、稿件章节列表的收起把手统一为内联 SVG 箭头（无文字），`aria-label` 与 `title` 仍取 `common.collapse_nav` / `common.expand_nav` 与 `workstation.conversations_*`；章节列表把手取 `manuscript.chapters_expand/collapse`。栏宽输入框只显示数字与单位说明，不产生新的界面文案。验证：`scripts/test_i18n.cjs`、`scripts/test_localization.py`、`scripts/test_manuscript_ui.cjs` 与浏览器双语截图。
+
+## v2612.1 侧栏收起、新建章节与封面取景
 
 新增：`common.collapse_nav`、`expand_nav`；`manuscript.chapter_default_name`（`{number}`）、`chapter_new`、`chapter_new_hint`、`agent_resize`；`novels.crop_title`、`crop_desc`、`crop_viewport`、`crop_zoom`、`crop_reset`、`crop_use`、`crop_failed`、`cover_unsupported`。`novels.cover_hint` 改为描述取景流程，不再写「最大 2 MB」。
 
-侧栏按钮用「« / »」符号加 `aria-label`，标题随界面语言取词；章节默认名按当前语言生成（「第 4 章」/「Chapter 4」）。封面取景框、滑杆与缩放百分比没有业务文案，只有可翻译的标签与说明；读取失败的提示走 `novels.crop_failed`，格式或体积不符走 `novels.cover_unsupported`。验证：`scripts/test_localization.py`、`scripts/test_manuscript_ui.cjs`、`scripts/test_cover_crop_ui.cjs` 与浏览器双语截图。
+侧栏共用一个把手按钮，图标为内联 SVG 箭头（无文字），`aria-label` 与 `title` 随状态取 `common.collapse_nav` / `common.expand_nav`，收起后箭头旋转 180°；章节默认名按当前语言生成（「第 4 章」/「Chapter 4」）。封面取景框、滑杆与缩放百分比没有业务文案，只有可翻译的标签与说明；读取失败的提示走 `novels.crop_failed`，格式或体积不符走 `novels.cover_unsupported`。验证：`scripts/test_localization.py`、`scripts/test_manuscript_ui.cjs`、`scripts/test_cover_crop_ui.cjs` 与浏览器双语截图。

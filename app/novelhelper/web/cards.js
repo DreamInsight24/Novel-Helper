@@ -16,7 +16,11 @@ function viewCharacterCards(main) {
   const search=h('input',{type:'search',value:ui.q,placeholder:i18n.t('cards.search'),'aria-label':i18n.t('cards.search'),oninput:event=>{ui.q=event.target.value;drawGrid();}});
   const sort=h('select',{'aria-label':i18n.t('cards.sort'),onchange:event=>{ui.sort=event.target.value;drawGrid();}},
     ['updated','created','name'].map(value=>h('option',{value,text:i18n.t('cards.sort_'+value),selected:ui.sort===value})));
-  const add=h('button',{class:'primary',text:i18n.t('cards.add'),onclick:()=>openCardEditor(null,handlers)});
+  const addCardButton=h('button',{class:'primary',text:i18n.t('cards.add'),
+    onclick:()=>openCardEditor(null,handlers)});
+  const add=h('div',{class:'inline'},
+    h('button',{text:i18n.t('cloud.title'),onclick:()=>openCloudLibrary()}),
+    addCardButton);
   const tools=h('div',{class:'inline character-card-tools'},search,sort);
   section.appendChild(pageHead(i18n.t('cards.title'),i18n.t('cards.description'),add));
   section.appendChild(tools);
@@ -24,7 +28,9 @@ function viewCharacterCards(main) {
   let items=[];
   const refocus=id=>{
     const card=id&&grid.querySelector('.character-card[data-id="'+id+'"]');
-    const target=card || (add.hidden?(tools.hidden?grid.querySelector('.character-card-empty button'):search):add);
+    const target=card || (addCardButton.hidden
+      ? (tools.hidden?grid.querySelector('.character-card-empty button'):search)
+      : addCardButton);
     target?.focus?.({preventScroll:true});
   };
   const handlers={
@@ -53,9 +59,11 @@ function viewCharacterCards(main) {
     shown.sort((a,b)=>ui.sort==='name'?a.name.localeCompare(b.name):String(b[ui.sort] || '').localeCompare(String(a[ui.sort] || ''))||a.name.localeCompare(b.name));
     if(!shown.length)grid.appendChild(h('div',{class:'card muted character-card-empty'},
       h('div',{class:'empty-icon'},svgIcon(ICONS.user,34)),
-      h('p',{text:i18n.t(items.length?'cards.no_results':'cards.empty')}),h('button',{class:'primary',text:i18n.t('cards.add'),onclick:()=>add.click()})));
+      h('p',{text:i18n.t(items.length?'cards.no_results':'cards.empty')}),
+      h('button',{class:'primary',text:i18n.t('cards.add'),onclick:()=>openCardEditor(null,handlers)})));
     // 空态已经有一个「添加角色卡」，页头那个就不要同时出现；一条都没有时搜索排序也没有意义。
-    add.hidden = !items.length;
+    // 空态自带一个「添加角色卡」，页头那个就藏起来；「在线角色库」照常可用。
+    addCardButton.hidden = !items.length;
     tools.hidden = !items.length;
     shown.forEach(card=>grid.appendChild(h('button',{class:'character-card','data-id':card.id,'aria-label':i18n.t('cards.open',{name:card.name}),
       onclick:()=>openCardEditor(card,handlers)},
@@ -73,7 +81,7 @@ function viewCharacterCards(main) {
 function openCardEditor(original, handlers) {
   handlers=handlers || {};
   const isNew=!(original && original.id);
-  const draft=Object.assign({name:'',gender:'',role:'',age:'',tags:[],summary:'',notes:''},original || {});
+  const draft=Object.assign({name:'',gender:'',role:'',age:'',birthday:'',personality:'',tags:[],summary:'',notes:''},original || {});
   draft.tags=(draft.tags || []).slice();
   let busy=false,savedId=null;
 
@@ -106,7 +114,8 @@ function openCardEditor(original, handlers) {
   const body=h('div',{class:'character-edit'},media,
     h('div',{class:'character-edit-fields'},
       fieldFor('name'),fieldFor('gender'),fieldFor('role'),fieldFor('age'),
-      fieldFor('tags',true),fieldFor('summary',true),fieldFor('notes',true)));
+      fieldFor('birthday'),fieldFor('personality',true),
+      fieldFor('summary',true),fieldFor('notes',true)));
 
   const saveButton=h('button',{class:'primary',text:i18n.t('common.save'),dataset:{noclose:'1'},onclick:async()=>{
     if(busy)return;
@@ -138,5 +147,44 @@ function openCardEditor(original, handlers) {
     ()=>handlers.onClose?.(savedId||(original&&original.id)||null),{size:'form'});
 
   fields.name.focus();
+  return dialog;
+}
+
+/** 在线角色库（原型）：样例数据 + 「下载为角色卡」「上传到云端」两条演示链路。 */
+function openCloudLibrary() {
+  const body=h('div',{class:'cloud-library'});
+  const note=h('p',{class:'small muted cloud-note'});
+  const list=h('div',{class:'cloud-list'});
+  const search=h('input',{type:'search',placeholder:i18n.t('cloud.search_placeholder'),
+    'aria-label':i18n.t('cloud.search_placeholder')});
+  body.append(h('div',{class:'cloud-head'},
+    h('span',{class:'cloud-badge',text:i18n.t('cloud.prototype_badge')}),note),
+    h('div',{class:'inline'},search),list);
+  const dialog=modal(i18n.t('cloud.title'),body,[h('button',{text:i18n.t('common.close'),onclick:()=>dialog.close()})],null,{size:'wide'});
+  const draw=async()=>{
+    clear(list);
+    try{
+      const res=await api('/api/cloud/list?q='+encodeURIComponent(search.value.trim()));
+      note.textContent=(res&&res.message)||i18n.t('cloud.status_offline');
+      const items=(res&&res.items)||[];
+      if(!items.length){list.appendChild(h('p',{class:'muted',text:i18n.t('cloud.empty')}));return;}
+      items.forEach(item=>list.appendChild(h('div',{class:'cloud-item'},
+        h('div',{class:'cloud-item-main'},
+          h('strong',{text:item.name}),
+          h('span',{class:'small muted',text:[item.gender,item.role,item.age].filter(Boolean).join(' · ')}),
+          item.summary?h('p',{class:'small muted',text:item.summary}):null,
+          h('p',{class:'small muted',text:i18n.t('cloud.by',{author:item.author||''})})),
+        h('button',{class:'primary',text:i18n.t('cloud.download'),onclick:async()=>{
+          try{
+            const done=await api('/api/cloud/download',{method:'POST',body:{id:item.id}});
+            toast(i18n.t('cloud.downloaded',{name:(done&&done.card&&done.card.name)||item.name}),'ok');
+          }catch(error){toast(error.message,'err');}
+        }}))));
+    }catch(error){
+      note.textContent=error.message;
+    }
+  };
+  search.addEventListener('input',()=>draw());
+  draw();
   return dialog;
 }

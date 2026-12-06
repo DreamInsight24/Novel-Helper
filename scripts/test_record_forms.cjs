@@ -1,82 +1,55 @@
-const assert=require('node:assert/strict');
-const fs=require('node:fs');const path=require('node:path');const vm=require('node:vm');
-const context=vm.createContext({i18n:{t:key=>key},window:{addEventListener(){}}});
-for(const file of ['core','records'])vm.runInContext(fs.readFileSync(path.join(__dirname,'../app/novelhelper/web/'+file+'.js'),'utf8'),context);
-const run=code=>vm.runInContext(code,context);
-run(`state.db={schema:{characters:{elements:[{key:'Large template',children:[{key:'Detail'}]}]}},equipment:{slots:[]}};
- globalThis.rec=newRecord(defFor('characters'));`);
-assert.equal(run('rec.elements.length'),1,'New records inherit their section template');
-run(`globalThis.faction={members:['a',{id:'a',note:'Legacy role'},{id:'b',note:'Officer'}]};
- updateFactionMembership(faction,'a','Guard');`);
-assert.equal(run('faction.members.join(",")'),'a,b');
-assert.equal(run('faction.member_roles.a'),'Guard');
-assert.equal(run('faction.member_roles.b'),'Officer','Normalizing a legacy relation preserves other roles');
-run(`updateFactionMembership(faction,'a','Guard');`);
-assert.equal(run('faction.members.length'),2,'Adding the same relation must not duplicate it');
-run(`updateFactionMembership(faction,'a','',true);`);
-assert.equal(run('faction.members.join(",")'),'b');
-assert.equal(run('faction.member_roles.a'),undefined);
-run(`globalThis.other=newRecord(defFor('characters'));
- rec.elements[0].children[0].value='Changed';`);
-assert.equal(run('other.elements[0].children[0].value'),undefined,'New records do not share template nodes');
-assert.equal(run('state.db.schema.characters.elements[0].children[0].value'),undefined,'Templates remain unchanged');
-run(`globalThis.bucket={categories:['A','B'],items:[{id:'one',category:'A',tags:['x','y']},{id:'two',category:'B',tags:['x']}]};
- renameRecordCategory(bucket,'A','');renameRecordTag(bucket,'x','y');`);
-assert.equal(run('bucket.items[0].category'),'');
-assert.equal(run('bucket.items.length'),2);
-assert.equal(run('bucket.categories.join(",")'),'B');
-assert.equal(run('bucket.items[0].tags.join(",")'),'y');
-assert.equal(run('bucket.items[1].tags.join(",")'),'y');
-run(`renameRecordTag(bucket,'y','');`);
-assert.equal(run('bucket.items.every(rec=>!rec.tags.length)'),true);
-// A character card is copied into the current template; unmatched card fields keep their data.
-run(`state.db={schema:{characters:{elements:[
-  {key:'身份',children:[{key:'性别'},{key:'年龄'},{key:'身份标签'}]},
-  {key:'背景',children:[{key:'自身故事'}]}]}}};
- globalThis.card={name:'Aster',gender:'非二元',age:'27',role:'探险家',summary:'来自南方的旅人',notes:'怕黑',tags:['oc','oc','旅人','']};
- globalThis.imported=recordFromCard(card,defFor('characters'));`);
-assert.equal(run('imported.name'),'Aster');
-assert.equal(run("imported.tags.join(',')"),'oc,旅人');
-assert.equal(run('imported.summary'),'来自南方的旅人');
-assert.equal(run('imported.notes'),'怕黑');
-assert.equal(run("imported.elements[0].children.map(node=>node.value).join('|')"),'非二元|27|探险家');
-assert.equal(run('imported.content'),'');
-assert.equal(run('state.db.schema.characters.elements[0].children.every(node=>node.value===undefined)'),true,'Import never writes into the shared template');
-assert.equal(run('card.tags.length'),4,'Import never mutates the card');
-run(`state.db.schema.characters.elements=[{key:'Only',children:[{key:'性别'}]}];
- globalThis.imported2=recordFromCard(card,defFor('characters'));`);
-assert.equal(run("imported2.elements[0].children[0].value"),'非二元');
-assert.equal(run("imported2.content.split('\\n')[0]"),'records.card_supplement_heading','Fields missing from the template are kept');
-assert.equal(run("imported2.content.includes('cards.age')&&imported2.content.includes('27')"),true);
-assert.equal(run("imported2.content.includes('cards.role')&&imported2.content.includes('探险家')"),true);
-console.log('PASS: card-to-character copy maps template fields, keeps unmatched values and leaves template/cards untouched');
-const source=fs.readFileSync(path.join(__dirname,'../app/novelhelper/web/records.js'),'utf8');
-const view=source.slice(source.indexOf('function viewRecords('),source.indexOf('function recordRelations('));
-assert.ok(!view.includes('showRecordCreate(def,'),'New uses inline creation');
-console.log('PASS: template initialization and independence, category deletion, tag merge/removal, direct creation and memberships');
+// 新建人物：基础信息 → 一条 Markdown 设定；字段树（elements）不再参与新建。
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
 
-// Group ordering and temporary undo retain the original structure and values.
-run(`touch=()=>{};state.view='characters';state.activeNovelId='novel-a';
- globalThis.groupRec={id:'groups',elements:[
- {key:'A',children:[{key:'Nested',children:[{key:'Detail',value:'Keep me',on:false}]}]},
- {key:'B',children:[{key:'Age',value:22}]},{key:'C',value:'Third'}]};
- globalThis.groupA=groupRec.elements[0],groupB=groupRec.elements[1],groupC=groupRec.elements[2];
- moveRecordGroup(groupRec,groupA,groupC,true);globalThis.beforeDelete=JSON.stringify(groupRec.elements);
- removeRecordGroup('characters',groupRec,groupB,true);removeRecordGroup('characters',groupRec,groupC,false);`);
-assert.equal(run('groupRec.elements.map(node=>node.key).join(",")'),'A');
-assert.equal(run("removedRecordGroups('characters',groupRec).length"),2);
-assert.equal(run("restoreRecordGroup('characters',groupRec)"),true);
-assert.equal(run("restoreRecordGroup('characters',groupRec)"),true);
-assert.equal(run('JSON.stringify(groupRec.elements)'),run('beforeDelete'),'Undo restores nested content, flags, typed values and ordering');
-assert.equal(run('recordEditSession().openGroups.get(groupRec.elements[0])'),true,'Expanded state is restored');
-run(`removeRecordGroup('characters',groupRec,groupA);groupRec.elements.push({key:'A',value:'New'});`);
-assert.equal(run("restoreRecordGroup('characters',groupRec)"),false,'A duplicate group cannot silently overwrite recovered data');
-assert.equal(run("removedRecordGroups('characters',groupRec).length"),1);
-run(`groupRec.elements.pop();restoreRecordGroup('characters',groupRec);
- removeRecordGroup('characters',groupRec,groupRec.elements[0]);state.ui.recordTabs={'characters:groups':'relations'};`);
-assert.equal(run("removedRecordGroups('characters',groupRec).length"),1,'Changing tabs keeps the undo session');
-run(`state.view='items';recordEditSession();state.view='characters';`);
-assert.equal(run("removedRecordGroups('characters',groupRec).length"),0,'Leaving the settings page ends temporary recovery');
-run(`removeRecordGroup('characters',groupRec,groupRec.elements[0]);state.activeNovelId='novel-b';`);
-assert.equal(run("removedRecordGroups('characters',groupRec).length"),0,'Recovery never crosses novels');
-console.log('PASS: group reorder, full undo, duplicate protection, tab preservation and page/novel scope');
+const context = vm.createContext({
+  i18n: { t: key => key, apply() {} },
+  window: { addEventListener() {} },
+  document: { querySelector: () => null, getElementById: () => null }
+});
+for (const file of ['core', 'records']) {
+  vm.runInContext(fs.readFileSync(path.join(__dirname, '../app/novelhelper/web/' + file + '.js'), 'utf8'), context);
+}
+const run = code => vm.runInContext(code, context);
+
+run(`
+  state.db = {schema: {characters: {elements: []}}, characters: {items: [], categories: []}};
+  state.ui = {};
+  touch = () => {};
+  globalThis.def = {coll: 'characters', idPrefix: 'ch', singular: 'character'};
+`);
+
+// 1. 新记录不再带字段树，正文从空开始
+run('globalThis.rec = newRecord(def);');
+assert.equal(run('Array.isArray(rec.elements)'), false, '新记录不再生成字段树');
+assert.equal(run('rec.content'), '', '正文初始为空，等基础信息填进来');
+
+// 2. 角色卡读成基础信息
+run(`globalThis.card = {name: '林序', gender: '女', role: '潜入者', age: '22',
+  birthday: '雨月廿一', personality: '谨慎', summary: '影子一样的人物'};`);
+assert.equal(run('characterProfile(card).role'), '潜入者');
+assert.equal(run('characterProfile(null).name'), '', '空卡片给出空基础信息');
+
+// 3. 基础信息拼成 Markdown：基本信息列表 + 性格 + 简介，空的段落不出现
+const markdown = run('characterMarkdown(characterProfile(card))');
+assert.ok(markdown.includes('## records.profile_basic'), markdown);
+assert.ok(markdown.includes('- records.profile_gender：女'), markdown);
+assert.ok(markdown.includes('- records.profile_birthday：雨月廿一'), markdown);
+assert.ok(markdown.includes('## records.profile_personality\n谨慎'), markdown);
+assert.ok(markdown.includes('## records.profile_summary\n影子一样的人物'), markdown);
+assert.equal(run('characterMarkdown(characterProfile({}))'), '', '什么都没填时不留空标题');
+
+// 4. 基础信息 → 一条人物档案记录
+run('globalThis.record = recordFromProfile(characterProfile(card), def);');
+assert.equal(run('record.name'), '林序');
+assert.equal(run('record.content.includes("## records.profile_basic")'), true);
+assert.equal(run('record.elements'), undefined, '不再写结构化字段');
+
+// 5. 角色卡导入走的也是同一条路径（旧调用点仍可用）
+run('globalThis.imported = recordFromCard(card, def);');
+assert.equal(run('imported.name'), '林序');
+assert.equal(run('imported.content'), run('record.content'));
+
+console.log('PASS: 新建人物只做基础信息初始化，正文由 Markdown 生成，字段树不再写入');

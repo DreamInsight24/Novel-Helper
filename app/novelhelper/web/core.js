@@ -496,6 +496,41 @@ const ICONS = {
   user: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4.5 20.5c0-3.6 3.4-6 7.5-6s7.5 2.4 7.5 6'
 };
 
+/** 侧栏、工作站对话列表、稿件章节列表共用同一个边缘把手箭头。 */
+function edgeHandleIcon() {
+  // 无浏览器（测试用的假 DOM）退化成文字箭头，别让整页绘制挂掉。
+  if (typeof document === 'undefined' || typeof document.createElementNS !== 'function') {
+    return h('span', { class: 'edge-handle-icon', 'aria-hidden': 'true', text: '‹' });
+  }
+  const svg = svgIcon('M14.5 6.5 9 12l5.5 5.5', 16);
+  if (svg) svg.setAttribute('class', 'edge-handle-icon');
+  return svg;
+}
+
+/** 界面尺寸偏好：小屏上固定宽度会把右侧工作区挤没，所以在设置里可手动调。 */
+const APPEARANCE_DEFAULTS = { sidebar_width: 226, rail_width: 248, agent_width: 372 };
+const APPEARANCE_LIMITS = {
+  sidebar_width: [168, 420],
+  rail_width: [190, 420],
+  agent_width: [280, 720]
+};
+
+function appearanceValue(key) {
+  const appearance = (state.db && state.db.config && state.db.config.appearance) || {};
+  const limits = APPEARANCE_LIMITS[key] || [100, 1000];
+  const raw = Number(appearance[key]);
+  const value = Number.isFinite(raw) && raw > 0 ? raw : APPEARANCE_DEFAULTS[key];
+  return Math.round(Math.min(limits[1], Math.max(limits[0], value)));
+}
+
+function applyAppearance() {
+  if (typeof document === 'undefined' || !document.documentElement) return;
+  const root = document.documentElement.style;
+  root.setProperty('--sidebar-w', appearanceValue('sidebar_width') + 'px');
+  root.setProperty('--rail-w', appearanceValue('rail_width') + 'px');
+  root.setProperty('--agent-w', appearanceValue('agent_width') + 'px');
+}
+
 /** Sliders icon reads as “settings” much more clearly than the old sun-like gear. */function settingsIcon() {
   const ns = 'http://www.w3.org/2000/svg';
   const svg = document.createElementNS(ns, 'svg');
@@ -703,17 +738,13 @@ function applySidebarState() {
   if (document.body && document.body.classList) {
     document.body.classList.toggle('sidebar-collapsed', collapsed);
   }
-  const toggle = document.getElementById('sidebar-toggle');
-  if (toggle) {
-    toggle.title = i18n.t('common.collapse_nav');
-    toggle.setAttribute('aria-label', i18n.t('common.collapse_nav'));
-    toggle.setAttribute('aria-expanded', String(!collapsed));
-  }
-  const open = document.getElementById('sidebar-open');
-  if (open) {
-    open.title = i18n.t('common.expand_nav');
-    open.setAttribute('aria-label', i18n.t('common.expand_nav'));
-    open.setAttribute('aria-expanded', String(!collapsed));
+  // 收起与展开共用一个把手：文字、提示与 aria 状态按当前形态翻转。
+  const handle = document.getElementById('sidebar-handle');
+  if (handle) {
+    const label = i18n.t(collapsed ? 'common.expand_nav' : 'common.collapse_nav');
+    handle.title = label;
+    handle.setAttribute('aria-label', label);
+    handle.setAttribute('aria-expanded', String(!collapsed));
   }
 }
 
@@ -731,8 +762,7 @@ function setSidebarCollapsed(collapsed) {
 
 function wireSidebarToggle() {
   if (typeof document === 'undefined' || !document.getElementById) return;
-  document.getElementById('sidebar-toggle')?.addEventListener('click', () => setSidebarCollapsed(true));
-  document.getElementById('sidebar-open')?.addEventListener('click', () => setSidebarCollapsed(false));
+  document.getElementById('sidebar-handle')?.addEventListener('click', () => setSidebarCollapsed(!sidebarCollapsed()));
   applySidebarState();
 }
 
@@ -1505,7 +1535,10 @@ function renderMain() {
   if(recordSession && (recordSession.view!==state.view || recordSession.novel!==(state.activeNovelId || '')))delete state.ui.recordEditSession;
   const main = document.getElementById('main');
   const keepTop = main.scrollTop;
+  applyAppearance();
   main.classList.toggle('writer-main', state.view === 'writer');
+  // 稿件处理是「章节 | 正文 | AI」三栏整屏布局，自己管滚动，不要再叠页面内边距。
+  main.classList.toggle('main-bleed', state.view === 'text');
   clear(main);
   if (state.debug) {
     main.appendChild(h('div', { class: 'debug-strip',

@@ -61,9 +61,8 @@ function wsState() {
   sel.project_files = (sel.project_files || [])
     .map(item => typeof item === 'string' ? item : (item && item.path) || '')
     .filter(Boolean);
-  ws.mode = ws.mode || 'draft';
-  const writes = workModes();
-  if (!writes.some(m => m.id === ws.mode)) ws.mode = writes.length ? writes[0].id : '';
+  // 助手不再分模式：这里只保留一个固定标记，旧数据里的模式名保留不动。
+  ws.mode = 'assistant';
   ws.prompt = ws.prompt || '';
   ws.work_prompt = ws.work_prompt || '';
   ws.current_state = ws.current_state || '';
@@ -264,40 +263,15 @@ function wsModelMenu(ws, mode) {
   });
 }
 
-/** 写作模式选择：窗口里带一行小字说明，比只看名字清楚。 */
-function openModePicker() {
-  const modes = workModes();
-  const ws = wsState();
-  let dialog = null;
-  const body = h('div', { class: 'mode-picker' },
-    modes.map(mode => h('button', {
-      class: 'mode-picker-row' + (mode.id === ws.mode ? ' on' : ''),
-      'aria-pressed': String(mode.id === ws.mode),
-      onclick: () => {
-        ws.mode = mode.id;
-        touch('state', true);
-        dialog.close();
-        renderMain();
-      }
-    },
-      h('span', { class: 'mode-picker-name', text: mode.label || mode.id }),
-      h('span', { class: 'mode-picker-desc small muted', text: mode.desc || '' }))));
-  dialog = modal(i18n.t('workstation.mode_picker'), body, [
-    h('button', { text: i18n.t('common.close'), onclick: () => dialog.close() })
-  ], null, { size: 'confirm' });
-  dialog.dlg.classList.add('mode-picker-dialog');
-}
-
-function wsTurnChapter(turn) {
-  const chapter = (turn.meta || {}).chapter;
-  return chapter && chapter.rel ? chapter : null;
-}
-
 function agentTurn(turn, index) {
   const message = h('article', { class: 'agent-turn', dataset: { turn: turn.id || index } });
   if (turn.user_prompt) message.appendChild(h('div', { class: 'agent-user', text: turn.user_prompt }));
-  message.appendChild(h('div', { class: 'agent-answer-head' }, modeBadge(turn.mode),
-    h('span', { class: 'small muted', text: i18n.t('workstation.char_count', { count: (turn.output || '').length }) })));
+  const meta = turn.meta || {};
+  message.appendChild(h('div', { class: 'agent-answer-head' }, assistantBadge(),
+    meta.changes ? h('span', { class: 'small muted', text: i18n.t('assistant.changed', { count: meta.changes }) })
+      : h('span', { class: 'small muted', text: i18n.t('workstation.char_count', { count: (turn.output || '').length }) })));
+  const steps = agentSteps(meta.steps);
+  if (steps) message.appendChild(steps);
   const body = h('div', { class: 'md agent-answer', html: md(turn.output || '') });
   message.appendChild(body);
   if ((turn.output || '').length > 5000) {
@@ -315,34 +289,74 @@ function agentTurn(turn, index) {
     message.appendChild(toggle);
   }
   const text = turn.output || '';
-  const chapter = wsTurnChapter(turn);
   const actions = h('div', { class: 'output-actions agent-actions' });
-  // 完整写作的结果已经在稿件处理里成了新章节：这里只负责把人送过去。
-  if (chapter) {
-    actions.appendChild(h('button', { class: 'primary agent-open-chapter',
-      text: i18n.t('workstation.open_manuscript'), onclick: () => openManuscriptChapter(chapter) }));
-  } else {
-    actions.appendChild(h('button', { text: i18n.t('workstation.append_to_manuscript'), onclick: () => sendOutputToText(text) }));
+  // 这一轮直接改了设定：给一个整轮回滚，改错了不用手改回去。
+  if (meta.turn_id && meta.undoable && !meta.undone) {
+    actions.appendChild(h('button', { class: 'agent-undo',
+      title: i18n.t('assistant.undo'), text: i18n.t('assistant.undo'),
+      onclick: () => undoAssistantTurn(turn) }));
   }
   actions.appendChild(h('button', { text: i18n.t('common.copy'), onclick: () => copyOutput(text) }));
-  actions.appendChild(h('button', { text: i18n.t('workstation.save_txt'), onclick: () => saveOutputDialog('txt', text) }));
   actions.appendChild(h('details', { class: 'agent-more' }, h('summary', { text: i18n.t('workstation.more') }),
     h('div', { class: 'agent-more-menu' },
       h('button', { text: i18n.t('workstation.save_md'), onclick: () => saveOutputDialog('md', text) }),
-      h('button', { text: i18n.t('workstation.append_prompt'), onclick: () => appendOutput(text) }),
+      h('button', { text: i18n.t('workstation.save_txt'), onclick: () => saveOutputDialog('txt', text) }),
       h('button', { text: i18n.t('workstation.view_raw'), onclick: () => showRawOutput(text) }))));
   message.appendChild(actions);
   return message;
 }
 
-/** 正在生成的那一轮：对话里直接逐字长出来，不再等整段返回。 */
+/** 助手在回复上方留下的动作轨迹：改了什么、改了几条，一眼能看出。 */
+function agentSteps(steps) {
+  const rows = (steps || []).filter(step => step && (step.label || step.tool));
+  if (!rows.length) return null;
+  const wrap = h('div', { class: 'agent-steps', 'aria-label': i18n.t('assistant.tools_title') });
+  rows.forEach(step => wrap.appendChild(stepChip(step)));
+  return wrap;
+}
+
+function stepChip(step) {
+  const detail = String(step.detail || '').split('\n')[0];
+  return h('span', {
+    class: 'agent-step' + (step.ok ? '' : ' failed'),
+    title: detail,
+    text: (step.label || step.tool) + (detail ? ' · ' + detail.slice(0, 70) : '')
+  });
+}
+
+function assistantBadge() {
+  return h('span', { class: 'mode-badge agent-badge', text: i18n.t('workstation.assistant_name') });
+}
+
+/** 撤销这一轮的全部设定改动：服务端按快照回滚，界面只负责确认与刷新。 */
+async function undoAssistantTurn(turn) {
+  const meta = turn.meta || {};
+  if (!meta.turn_id || state.ui.wsUndoing) return;
+  state.ui.wsUndoing = true;
+  try {
+    const res = await api('/api/assistant/undo', { method: 'POST', body: { turn_id: meta.turn_id } });
+    if (res && res.collections) state.db = Object.assign({}, state.db, res.collections);
+    meta.undone = true;
+    toast(i18n.t('assistant.undone', { restored: res.restored || 0, removed: res.removed || 0 }), 'ok');
+    renderMain();
+  } catch (e) {
+    toast(i18n.t('assistant.undo_failed', { reason: e.message }), 'err');
+  } finally {
+    state.ui.wsUndoing = false;
+  }
+}
+
+/** 正在生成的那一轮：动作轨迹先长出来，答复随后一次性出现。 */
 function agentStreaming(generating) {
   const message = h('article', { class: 'agent-turn agent-streaming', 'aria-live': 'polite' });
   if (generating.prompt) message.appendChild(h('div', { class: 'agent-user', text: generating.prompt }));
-  message.appendChild(h('div', { class: 'agent-answer-head' }, modeBadge(generating.mode),
+  message.appendChild(h('div', { class: 'agent-answer-head' }, assistantBadge(),
     h('span', { class: 'agent-stream-status small muted' },
       h('span', { class: 'agent-dot', 'aria-hidden': 'true' }),
       h('span', { text: i18n.t('workstation.generating') }))));
+  const steps = h('div', { class: 'agent-steps agent-stream-steps' });
+  (generating.steps || []).forEach(step => steps.appendChild(stepChip(step)));
+  message.appendChild(steps);
   message.appendChild(h('div', { class: 'md agent-answer agent-stream-text', html: md(generating.text || '') }));
   return message;
 }
@@ -412,21 +426,20 @@ function viewWorkstation(main) {
   const ws = wsState();
   const generating = state.ui.generating || null;
   const session = state.ui.currentSession;
-  const modes = workModes();
-  const mode = modes.find(m => m.id === ws.mode) || modes[0] || null;
   const railCollapsed = wsRailCollapsed();
   const layout = h('div', { class: 'agent-layout' + (railCollapsed ? ' rail-collapsed' : '') });
   layout.appendChild(agentConversations(railCollapsed));
-  const shell = h('section', { class: 'agent-workstation' });
-  const railToggle = h('button', {
-    type: 'button', class: 'agent-rail-toggle',
+  // 收起/展开只在对话列表右缘留一个把手，和工作站同款的边缘控件，不必去顶部找按钮。
+  layout.appendChild(h('button', {
+    type: 'button', class: 'edge-handle ws-rail-handle' + (railCollapsed ? ' is-collapsed' : ''),
     title: i18n.t(railCollapsed ? 'workstation.conversations_expand' : 'workstation.conversations_collapse'),
     'aria-label': i18n.t(railCollapsed ? 'workstation.conversations_expand' : 'workstation.conversations_collapse'),
     'aria-expanded': String(!railCollapsed), 'aria-controls': 'agent-conversations',
     onclick: () => setWsRailCollapsed(!wsRailCollapsed())
-  }, h('span', { 'aria-hidden': 'true', text: railCollapsed ? '☰' : '«' }));
+  }, edgeHandleIcon()));
+  const shell = h('section', { class: 'agent-workstation' });
   shell.appendChild(h('header', { class: 'agent-head' },
-    h('div', { class: 'agent-head-main' }, railToggle,
+    h('div', { class: 'agent-head-main' },
       h('div', { class: 'agent-head-title' },
         h('div', { class: 'small muted', text: i18n.t('nav.writer') }),
         h('h1', { text: session?.title || i18n.t('history.untitled') }))),
@@ -465,56 +478,26 @@ function viewWorkstation(main) {
     onkeydown: e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && !e.isComposing) { e.preventDefault(); runWorkstation(); } }
   });
   const composer = h('div', { class: 'agent-composer' }, prompt);
-  const target = h('details', {class:'agent-target'});
-  const targetSummary=h('summary');target.appendChild(targetSummary);
-  const targetInput=h('input',{type:'number',min:1,step:1,
-    value:ws.selection.target_chars ?? ((state.db.config || {}).writing || {}).target_chars ?? 8000,
-    'aria-label':i18n.t('workstation.target_label'),
-    oninput:e=>{ws.selection.target_chars=Number(e.target.value);touch('state',true);updateTarget();}});
-  const choices=h('div',{class:'seg','aria-label':i18n.t('workstation.target_label')});
-  const updateTarget=()=>{
-    const limited=ws.selection.length_mode!=='unlimited';targetInput.hidden=!limited;
-    targetSummary.textContent=i18n.t(limited ? 'workstation.chip_target' : 'workstation.unlimited',
-      {count:targetInput.value});
-    Array.from(choices.children).forEach((button,index)=>{
-      const selected=index===(limited?0:1);button.classList.toggle('seg-on',selected);button.setAttribute('aria-pressed',String(selected));
-    });
-  };
-  ['limited','unlimited'].forEach(value=>choices.appendChild(h('button',{type:'button',
-    text:i18n.t('workstation.'+value),onclick:()=>{
-      ws.selection.length_mode=value;ws.selection.strict_length=value==='limited';touch('state',true);updateTarget();
-    }})));
-  target.appendChild(h('div',{class:'agent-target-menu'},choices,targetInput));updateTarget();
-
-  const modeButton = h('button', {
-    class: 'agent-mode', type: 'button', disabled: !modes.length,
-    title: mode?.desc || i18n.t('workstation.mode_picker_hint'),
-    'aria-haspopup': 'dialog',
-    onclick: openModePicker
-  }, h('span', { text: mode ? (mode.label || mode.id) : i18n.t('workstation.no_mode') }),
-     h('span', { class: 'agent-mode-caret', 'aria-hidden': 'true', text: '▾' }));
 
   composer.appendChild(h('div', { class: 'agent-controls' },
-    modeButton,
-    target,
     h('button', { text: i18n.t('workstation.details'), onclick: openWorkstationDetails }),
     h('span', { class: 'agent-controls-spacer', 'aria-hidden': 'true' }),
     h('div', { class: 'agent-send-group' },
-      wsModelMenu(ws, mode),
+      wsModelMenu(ws, null),
       generating
         ? h('button', { class: 'agent-send agent-stop', text: i18n.t('workstation.stop'), onclick: stopWorkstation })
         : h('button', { class: 'primary agent-send', text: i18n.t('workstation.start'),
-            title: 'Ctrl+Enter', disabled: !mode, onclick: runWorkstation }))));
-  // 输入栏下方只留一行：左边是本次带入的设定，右边是快捷键。
+            title: 'Ctrl+Enter', onclick: runWorkstation }))));
+  // 输入栏下方只留一行：左边是「补充要求」入口，右边是快捷键。
   const footRow = h('div', { class: 'agent-foot-row' },
-    h('span', { class: 'agent-summary small muted', text: wsSummary() }),
+    h('span', { class: 'agent-summary small muted',
+      text: i18n.t('workstation.library_ready') }),
     h('span', { class: 'agent-hint small muted', text: i18n.t('workstation.composer_hint') }));
   if ((ws.extra || '').trim()) {
     footRow.insertBefore(h('button', { class: 'mini agent-extra-chip', text: i18n.t('workstation.extra_chip'),
       title: i18n.t('workstation.extra_saved_hint'), onclick: openWorkstationDetails }), footRow.firstChild);
   }
   composer.appendChild(footRow);
-  if (!modes.length) composer.appendChild(h('button', { text: i18n.t('workstation.go_modes'), onclick: () => go('modes') }));
   shell.appendChild(h('div', { class: 'agent-compose-wrap' }, composer));
   layout.appendChild(shell);
   main.appendChild(layout);
@@ -608,8 +591,12 @@ async function stopWorkstation() {
  * 流式请求：逐行读服务端发来的 ndjson（delta / done / error）。
  * onDelta 收到增量时立刻画到对话里；返回与 /run 相同的最终结果。
  */
-async function streamWorkstation(body, signal, onDelta) {
-  const res = await fetch('/api/workstation/stream', {
+﻿/**
+ * 助手流式请求：逐行读服务端发来的 ndjson。
+ * step 帧是「正在改设定」的进度，delta 是最终答复，done 是整轮结果。
+ */
+async function streamAssistant(body, signal, handlers) {
+  const res = await fetch('/api/assistant/stream', {
     method: 'POST',
     signal,
     headers: { 'Content-Type': 'application/json', 'X-NovelHelper-Language': document.documentElement.lang },
@@ -639,7 +626,8 @@ async function streamWorkstation(body, signal, onDelta) {
       if (!line) continue;
       let frame;
       try { frame = JSON.parse(line); } catch (e) { continue; }
-      if (frame.type === 'delta') onDelta(frame.text || '');
+      if (frame.type === 'step' && handlers.onStep) handlers.onStep(frame.step || {});
+      else if (frame.type === 'delta') handlers.onDelta(frame.text || '');
       else if (frame.type === 'done') result = frame.payload;
       else if (frame.type === 'error') failure = frame.error || i18n.t('workstation.failed');
     }
@@ -662,16 +650,26 @@ function paintStreaming(text) {
   if (feed && feed.scrollHeight - feed.scrollTop - feed.clientHeight < 160) feed.scrollTop = feed.scrollHeight;
 }
 
+/** 动作进度按条追加，不整段重绘。 */
+function paintStep(step) {
+  const wrap = document.querySelector('.agent-stream-steps');
+  if (!wrap) return;
+  wrap.appendChild(stepChip(step));
+  const feed = wrap.closest('.agent-feed');
+  if (feed && feed.scrollHeight - feed.scrollTop - feed.clientHeight < 160) feed.scrollTop = feed.scrollHeight;
+}
+
 async function runWorkstation() {
   if (wsGenerating() || state.ui.busy || state.ui.wsSwitching) return;
   const ws = wsState();
-  if (!ws.mode) { toast(i18n.t('workstation.no_mode_toast'), 'err'); return; }
+  const prompt = (ws.prompt || '').trim();
+  if (!prompt) { toast(i18n.t('errors.assistant_empty'), 'err'); return; }
   stopRequested = false;
   state.ui.wsError = '';
   wsRememberDraft();
   const novel = state.activeNovelId;
   state.ui.generating = {
-    session: ws.current_session || '', prompt: ws.prompt, mode: ws.mode, text: '',
+    session: ws.current_session || '', prompt, mode: 'assistant', text: '', steps: [],
     novel, started: Date.now()
   };
   renderNav();
@@ -684,63 +682,59 @@ async function runWorkstation() {
   runController = controller;
   try {
     await flushPendingSaves();
-    await saveNow('modes');
-    if(ws.selection.length_mode!=='unlimited'){
-      const value=ws.selection.target_chars ?? ((state.db.config || {}).writing || {}).target_chars ?? 8000;
-      if(!Number.isInteger(value) || value<1)throw new Error(i18n.t('workstation.invalid_target'));
-    }
-    const selection = await wsLoadProjectFiles();
-    const res = await streamWorkstation({
-      surface: 'workstation',
-      mode_id: ws.mode,
+    const res = await streamAssistant({
+      surface: 'assistant',
+      prompt,
+      session_id: ws.current_session || '',
       override: {
         ...(ws.selection.model ? { model: ws.selection.model } : {}),
         ...(ws.selection.effort ? { effort: ws.selection.effort } : {})
-      },
-      prompt: ws.prompt,
-      work_prompt: ws.work_prompt,
-      selection,
-      session_id: ws.current_session || '',
-      config: state.db.config
-    }, controller.signal, delta => {
-      const streaming = state.ui.generating;
-      if (!streaming) return;
-      streaming.text += delta;
-      if (novel === state.activeNovelId) paintStreaming(streaming.text);
-    });
+      }
+    }, controller.signal, {
+        onStep: step => {
+          const streaming = state.ui.generating;
+          if (!streaming || !step || !step.tool) return;
+          streaming.steps.push(step);
+          if (novel === state.activeNovelId) paintStep(step);
+        },
+        onDelta: delta => {
+          const streaming = state.ui.generating;
+          if (!streaming) return;
+          streaming.text += delta;
+          if (novel === state.activeNovelId) paintStreaming(streaming.text);
+        }
+      });
 
-    if (res.cancelled) throw Object.assign(new Error(i18n.t('workstation.stopped_hint')), { stopped: true });
     state.ui.generating = null;
     state.ui.lastMeta = res;
     if (novel === state.activeNovelId) state.ui.currentSession = res.session || null;
     const local = wsState();
     local.output = res.text || '';
-    local.mode = res.mode_id || res.work_mode || local.mode;
-    local.last_mode = res.mode_id || res.work_mode || local.last_mode;
+    local.mode = 'assistant';
+    local.last_mode = 'assistant';
     local.current_session = res.session_id || local.current_session;
-    state.ui.log = '[' + new Date().toLocaleTimeString() + '] ' + workModeLabel(res.mode_id) +
+    state.ui.log = '[' + new Date().toLocaleTimeString() + '] ' + i18n.t('workstation.assistant_name') +
       ' | 模型 ' + (res.model || '—') + ' | 耗时 ' + (res.elapsed || 0) + 's' +
       (res.usage && res.usage.total_tokens ? ' | tokens ' + res.usage.total_tokens : '') +
+      (res.changes ? ' | 改动 ' + res.changes + ' 项' : '') +
       '\n' + (state.ui.log || '');
 
     if (novel !== state.activeNovelId) {
-      // 生成途中换了小说：结果已经落在原来那本小说里，这里只收尾。
+      // 提问途中换了小说：结果已经落在原来那本小说里，这里只收尾。
       renderNav();
       renderMain();
       status(i18n.t('workstation.done'), 'ok');
       return;
     }
     try {
-      // 先拉服务端刚写好的 state（含新章节索引），再回写本地草稿，
-      // 否则本地旧副本会把章节来源覆盖掉。
       await refreshFiles();
     } catch (e) {
-      // 历史已由后端保存；刷新失败不影响本次显示。
+      // 会话已由后端保存；刷新失败不影响本次显示。
     }
     const next = wsState();
     next.output = res.text || '';
-    next.mode = res.mode_id || res.work_mode || next.mode;
-    next.last_mode = res.mode_id || res.work_mode || next.last_mode;
+    next.mode = 'assistant';
+    next.last_mode = 'assistant';
     next.current_session = res.session_id || next.current_session;
     next.prompt = '';
     wsRememberDraft();
@@ -750,9 +744,9 @@ async function runWorkstation() {
     renderNav();
     renderMain();
     status(i18n.t('workstation.done'), 'ok');
-    toast(res.chapter
-      ? i18n.t('workstation.done_chapter', { name: res.chapter.title || res.chapter.name })
-      : i18n.t('workstation.done_saved'), 'ok');
+    toast(res.changes
+      ? i18n.t('assistant.changed', { count: res.changes })
+      : i18n.t('workstation.done'), 'ok');
   } catch (e) {
     const stopped = stopRequested || e?.stopped || e?.name === 'AbortError' || !!controller.signal.aborted;
     stopRequested = false;
@@ -771,7 +765,6 @@ async function runWorkstation() {
     if (runController === controller) runController = null;
   }
 }
-
 function previewWorkstation() {
   if (state.ui.wsDrawerClose) { state.ui.wsDrawerClose(); state.ui.wsDrawerClose = null; }
   const body = h('div', null, h('div', { class: 'muted', text: i18n.t('common.assembling') }));

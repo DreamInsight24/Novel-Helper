@@ -69,7 +69,8 @@ def save_card(body: dict) -> dict:
             card = {'id': 'card_' + uuid.uuid4().hex, 'created': store.now_str(), 'image': ''}
         else:
             card = dict(card)
-        for key in ('name', 'gender', 'role', 'age', 'summary', 'notes'):
+        for key in ('name', 'gender', 'role', 'age', 'birthday', 'personality',
+                    'summary', 'notes'):
             value = body.get(key, card.get(key, ''))
             if not isinstance(value, str) or len(value) > (100000 if key in ('summary', 'notes') else 200):
                 raise ValueError(t('cards.invalid_data'))

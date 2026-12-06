@@ -387,34 +387,27 @@ function viewManuscript(main) {
     }
   };
 
-  const chapterBar = () => {
+  const chapterRail = () => {
     const books = chapterBooks();
     const origins = chapterOrigins();
     const collapsed = ui.chapterCollapsed === true;
-    const bar = h('section', { class: 'chapter-bar', 'aria-label': i18n.t('manuscript.chapters_title') });
-    const toggle = h('button', {
-      class: 'chapter-bar-head', 'aria-expanded': String(!collapsed),
-      title: i18n.t(collapsed ? 'manuscript.chapters_expand' : 'manuscript.chapters_collapse'),
-      onclick: () => {
-        ui.chapterCollapsed = !collapsed;
-        writeDraft(); touch('state', true);
-        renderMain();
-      }
-    },
-      h('span', { class: 'chapter-bar-caret', 'aria-hidden': 'true', text: collapsed ? '▸' : '▾' }),
-      h('span', { class: 'chapter-bar-title', text: i18n.t('manuscript.chapters_title') }),
-      h('span', { class: 'small muted', text: i18n.t('manuscript.chapters_count', { count: books.length }) }),
-      ui.path ? h('span', { class: 'chapter-bar-current small', text: manuscriptShortName(ui.path) }) : null);
-    // 「+」放在标题栏里，收起时也能新建章节，不必先展开列表。
-    bar.appendChild(h('div', { class: 'chapter-bar-head-row' }, toggle,
+    // 章节按左侧竖栏排，与工作站对话列表同一套观感：列表独立滚动，收起后只留边缘把手。
+    const rail = h('aside', {
+      class: 'manuscript-rail' + (collapsed ? ' rail-collapsed' : ''),
+      'aria-label': i18n.t('manuscript.chapters_title')
+    });
+    rail.appendChild(h('div', { class: 'rail-head' },
+      h('span', { class: 'rail-title', text: i18n.t('manuscript.chapters_title') }),
+      h('span', { class: 'small muted rail-count',
+        text: i18n.t('manuscript.chapters_count', { count: books.length }) }),
       h('button', {
-        class: 'chapter-bar-add', type: 'button', text: '+',
+        class: 'rail-add', type: 'button', text: '+',
         title: i18n.t('manuscript.chapter_new_hint'),
         'aria-label': i18n.t('manuscript.chapter_new'),
         onclick: createChapter
       })));
-    if (collapsed) return bar;
-    const list = h('div', { class: 'chapter-bar-list' });
+    if (collapsed) return rail;
+    const list = h('div', { class: 'rail-list' });
     let chapterDrag = null;
     const clearChapterDropMarks = () => list.querySelectorAll('.chapter-drop-before,.chapter-drop-after')
       .forEach(node => node.classList.remove('chapter-drop-before', 'chapter-drop-after'));
@@ -500,8 +493,8 @@ function viewManuscript(main) {
       }
       list.appendChild(chip);
     });
-    bar.appendChild(list);
-    return bar;
+    rail.appendChild(list);
+    return rail;
   };
 
   // ── 正文 + 改动高亮 ──────────────────────
@@ -1017,72 +1010,13 @@ function viewManuscript(main) {
         { running: ui.revisionRunning, stage: ui.revisionStage }, revisionHandlers));
     };
     revisionPaint();
-    // 对话框高度可调：拖底部把手改变高度，正文栏跟着长高；双击恢复默认。
-    const workspaceOf = () => (typeof panel.closest === 'function' ? panel.closest('.manuscript-workspace') : null);
-    const applyHeight = value => {
-      const viewport = (typeof window !== 'undefined' && window.innerHeight) || 800;
-      const next = Math.max(320, Math.min(Math.round(viewport * 0.9), Math.round(value)));
-      const target = workspaceOf();
-      if (target && target.style && typeof target.style.setProperty === 'function') {
-        target.style.setProperty('--agent-h', next + 'px');
-      }
-      ui.assistantHeight = next;
-      return next;
-    };
-    const currentHeight = () => {
-      const box = typeof panel.getBoundingClientRect === 'function' ? panel.getBoundingClientRect() : null;
-      return (box && box.height) || ui.assistantHeight || 480;
-    };
-    const resizer = h('div', {
-      class: 'manuscript-agent-resizer', role: 'separator', tabindex: '0',
-      'aria-orientation': 'horizontal', 'aria-label': i18n.t('manuscript.agent_resize'),
-      title: i18n.t('manuscript.agent_resize'),
-      onpointerdown: event => {
-        if (event.button !== undefined && event.button !== 0) return;
-        event.preventDefault();
-        const startY = event.clientY;
-        const startHeight = currentHeight();
-        const pointerId = event.pointerId;
-        // 握把在面板底边：跟着指针走，向下拖变高、向上拖变矮。
-        const move = e => { applyHeight(startHeight + (e.clientY - startY)); };
-        const finish = () => {
-          resizer.removeEventListener('pointermove', move);
-          resizer.removeEventListener('pointerup', finish);
-          resizer.removeEventListener('pointercancel', finish);
-          try { resizer.releasePointerCapture?.(pointerId); } catch (e) { /* 指针已释放 */ }
-          writeDraft(); touch('state', true);
-        };
-        try { resizer.setPointerCapture?.(pointerId); } catch (e) { /* 部分环境不支持指针捕获 */ }
-        resizer.addEventListener('pointermove', move);
-        resizer.addEventListener('pointerup', finish);
-        resizer.addEventListener('pointercancel', finish);
-      },
-      onkeydown: event => {
-        // 与拖动同向：↓ 把底边往下推、变高；↑ 变矮。
-        const step = event.key === 'ArrowDown' ? 32 : event.key === 'ArrowUp' ? -32 : 0;
-        if (!step) return;
-        event.preventDefault();
-        applyHeight(currentHeight() + step);
-        writeDraft(); touch('state', true);
-      },
-      ondblclick: () => {
-        ui.assistantHeight = 0;
-        const target = workspaceOf();
-        if (target && target.style && typeof target.style.removeProperty === 'function') {
-          target.style.removeProperty('--agent-h');
-        }
-        writeDraft(); touch('state', true);
-      }
-    });
-    panel.appendChild(resizer);
+    // 面板现在是整列高度、自带滚动，不再需要上下拉伸的握把；宽度在「设置 → 应用」里调。
     // 输入框按内容长高（最多到 CSS 的 max-height），长提示词不必在两条里挤。
     if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => autoGrow(chatInput));
     return panel;
   };
 
   // ── 页面 ─────────────────────────────────
-  main.appendChild(pageHead(i18n.t('nav.text'), i18n.t('manuscript.page_desc')));
-  main.appendChild(chapterBar());
 
   const processSelection = h('input', {type:'checkbox', checked:true});
   const cleanTools = h('details', {class:'manuscript-process-tools'});
@@ -1170,18 +1104,33 @@ function viewManuscript(main) {
     h('button', {text:i18n.t('manuscript.export_txt_btn'), onclick:() => exportAs(ui.value)}),
     h('button', {text:i18n.t('book.export_title'), onclick:openBookExport}),
     h('button', {text:i18n.t('manuscript.to_chapter'), onclick:importToChapter}));
-  const workspace = h('div', { class: 'manuscript-workspace' + (ui.assistant ? '' : ' assistant-off') },
-    h('div', { class: 'manuscript-main' }, editBox),
+  // 三栏整屏：章节列表 | 正文 | AI，各栏自己滚动，AI 永远在最右。
+  const railCollapsed = ui.chapterCollapsed === true;
+  const page = h('div', {
+    class: 'manuscript-page' + (ui.assistant ? '' : ' assistant-off') + (railCollapsed ? ' rail-collapsed' : ''),
+    role: 'region', 'aria-label': i18n.t('nav.text')
+  },
+    chapterRail(),
+    h('button', {
+      type: 'button',
+      class: 'edge-handle manuscript-rail-handle' + (railCollapsed ? ' is-collapsed' : ''),
+      title: i18n.t(railCollapsed ? 'manuscript.chapters_expand' : 'manuscript.chapters_collapse'),
+      'aria-label': i18n.t(railCollapsed ? 'manuscript.chapters_expand' : 'manuscript.chapters_collapse'),
+      'aria-expanded': String(!railCollapsed),
+      onclick: () => {
+        ui.chapterCollapsed = !railCollapsed;
+        writeDraft(); touch('state', true);
+        renderMain();
+      }
+    }, edgeHandleIcon()),
+    h('section', { class: 'manuscript-editor' },
+      toolbar,
+      cleanTools,
+      h('div', { class: 'manuscript-document-name' }, pathHint),
+      editBox,
+      statLine),
     ui.assistant ? assistantPanel() : null);
-  if (ui.assistant && ui.assistantHeight > 0 && workspace.style &&
-      typeof workspace.style.setProperty === 'function') {
-    const viewport = (typeof window !== 'undefined' && window.innerHeight) || 800;
-    const height = Math.max(320, Math.min(Math.round(viewport * 0.9), ui.assistantHeight));
-    workspace.style.setProperty('--agent-h', height + 'px');
-  }
-  const panel = h('div', {class:'card manuscript-editor-panel'},
-    toolbar, cleanTools, h('div', {class:'manuscript-document-name'}, pathHint), workspace, statLine);
-  main.appendChild(panel);
+  main.appendChild(page);
 
   area.scrollTop = ui.scrollTop || 0;
   refreshHint();

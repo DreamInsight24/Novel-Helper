@@ -22,6 +22,8 @@ run(`
     append(...nodes){this.children.push(...nodes);}, remove(){}, focus(){}, addEventListener(){},
     setSelectionRange(start,end){this.selectionStart=start;this.selectionEnd=end;}, querySelectorAll(){return [];}});
   clear = node => {node.children=[];}; touch=()=>{}; toast=(text)=>{(globalThis.toasts=globalThis.toasts||[]).push(text);};
+  // 假 DOM 没有 createElementNS：图标统一替换成空节点，断言只看结构。
+  svgIcon = () => ({tag:'svg', props:{class:'edge-handle-icon'}, children:[], setAttribute(){}});
   status=()=>{}; saveNow=async()=>{}; refreshFiles=async()=>{}; openSettings=()=>{};
   defaultModelName=()=>'test-model'; currentModels=()=>['test-model'];
   effortChoices=()=>['none','low','medium','high','max'];
@@ -64,23 +66,22 @@ assert.deepEqual(JSON.parse(run(`JSON.stringify(manuscriptTextStats('\\n \\n'))`
   { chars: 3, han: 0, lines: 0, paras: 0 });
 console.log('PASS: blank lines are not counted as lines or paragraphs');
 
-// 2. The chapter bar starts collapsed, and the expanded/collapsed choice is persisted in the draft.
-assert.equal(run("nodes(main).some(node=>node.props.class==='chapter-bar')"), true);
-assert.equal(run("nodes(main).some(node=>node.props.class==='chapter-bar-list')"), false, 'Default collapsed');
-assert.equal(run("nodes(main).some(node=>node.props.class==='chapter-bar-add')"), true,
-  'New-chapter button stays reachable even when the bar is collapsed');
-assert.equal(run("nodes(main).some(node=>node.props.class==='chapter-bar-head-row')"), true);
-run("find(node=>node.props.class==='chapter-bar-head').props.onclick();");
+// 2. The chapter rail starts collapsed, and the expanded/collapsed choice is persisted in the draft.
+assert.equal(run("nodes(main).some(node=>String(node.props.class||'').indexOf('manuscript-rail')===0)"), true);
+assert.equal(run("nodes(main).some(node=>node.props.class==='rail-list')"), false, 'Default collapsed');
+assert.equal(run("nodes(main).some(node=>node.props.class==='rail-add')"), true,
+  'New-chapter button stays reachable even when the rail is collapsed');
+run("find(node=>String(node.props.class||'').indexOf('manuscript-rail-handle')>=0).props.onclick();");
 assert.equal(run('state.ui.text.chapterCollapsed'), false);
 assert.equal(run('state.db.state.textPanel.chapterCollapsed'), false);
-assert.equal(run("nodes(main).some(node=>node.props.class==='chapter-bar-list')"), true);
-run("find(node=>node.props.class==='chapter-bar-head').props.onclick();");
+assert.equal(run("nodes(main).some(node=>node.props.class==='rail-list')"), true);
+run("find(node=>String(node.props.class||'').indexOf('manuscript-rail-handle')>=0).props.onclick();");
 assert.equal(run('state.ui.text.chapterCollapsed'), true);
 assert.equal(run('state.db.state.textPanel.chapterCollapsed'), true);
-assert.equal(run("nodes(main).some(node=>node.props.class==='chapter-bar-list')"), false);
-console.log('PASS: no material shelf, draft intact, chapter bar starts collapsed and persists');
+assert.equal(run("nodes(main).some(node=>node.props.class==='rail-list')"), false);
+console.log('PASS: no material shelf, draft intact, chapter rail starts collapsed and persists');
 
-// 3. AI assist is the polish agent: one docked panel, no quick-rewrite mode.
+// 3. AI assist is the docked panel: one column on the right, no quick-rewrite mode.
 run("find(node=>String(node.props.class||'').indexOf('manuscript-ai-toggle')>=0).props.onclick();");
 assert.equal(run("typeof lastModal === 'undefined'"), true);
 assert.equal(run("nodes(main).some(node=>String(node.props.class||'').indexOf('manuscript-agent')===0)"), true);
@@ -88,11 +89,11 @@ assert.equal(run("nodes(main).some(node=>node.props.class==='manuscript-agent-in
 assert.equal(run("nodes(main).some(node=>node.props.class==='revision-flow')"), true);
 assert.equal(run("nodes(main).some(node=>node.props.class==='revision-mode-switch')"), false);
 assert.equal(run("nodes(main).some(node=>node.props.class==='manuscript-agent-feed')"), false);
-assert.equal(run("nodes(main).some(node=>node.props.class==='manuscript-agent-resizer')"), true,
-  'The assistant panel exposes a drag handle for its height');
+assert.equal(run("nodes(main).some(node=>node.props.class==='manuscript-agent-resizer')"), false,
+  'The panel is full height with its own scroll, so the height grip is gone');
 assert.equal(run("nodes(main).some(node=>node.props.class==='manuscript-edit-bar')"), false);
 assert.equal(run('state.db.state.textPanel.assistant'), true);
-console.log('PASS: AI assist opens directly as the polish agent');
+console.log('PASS: AI assist opens directly as the docked panel');
 
 (async () => {
   // 4. A wish becomes a plan request carrying the whole document and the selection.
