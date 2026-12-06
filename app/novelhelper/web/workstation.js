@@ -21,16 +21,16 @@
 'use strict';
 
 const WORK_FALLBACK = [
-  { id: 'logic', label: i18n.t('modes.logic_label'), desc: i18n.t('modes.logic_desc') },
-  { id: 'outline', label: i18n.t('modes.outline_label'), desc: i18n.t('modes.outline_desc') },
   { id: 'draft', label: i18n.t('modes.draft_label'), desc: i18n.t('modes.draft_desc') },
+  { id: 'outline', label: i18n.t('modes.outline_label'), desc: i18n.t('modes.outline_desc') },
+  { id: 'logic', label: i18n.t('modes.logic_label'), desc: i18n.t('modes.logic_desc') },
   { id: 'brainstorm', label: i18n.t('modes.brainstorm_label'), desc: i18n.t('modes.brainstorm_desc') }
 ];
 
 /** AI 工作站只使用写稿模式；稿件处理模式在「稿件处理」页使用。 */
 function workModes() {
   const items = modesOfKind('write');
-  if (items.length) return items;
+  if (items.length) return orderWriteModes(items);
   return allModes().length ? [] : WORK_FALLBACK;
 }
 
@@ -347,16 +347,89 @@ function agentStreaming(generating) {
   return message;
 }
 
+const WS_RAIL_KEY = 'novelhelper.ws-conversations-collapsed';
+
+/** 工作站内的对话列表：默认展开，收起只是界面偏好，不写进小说数据。 */
+function wsRailCollapsed() {
+  if (typeof state.ui.wsRailCollapsed === 'boolean') return state.ui.wsRailCollapsed;
+  let collapsed = false;
+  try { collapsed = localStorage.getItem(WS_RAIL_KEY) === '1'; }
+  catch (e) { collapsed = false; }
+  state.ui.wsRailCollapsed = collapsed;
+  return collapsed;
+}
+
+function setWsRailCollapsed(collapsed) {
+  state.ui.wsRailCollapsed = !!collapsed;
+  try { localStorage.setItem(WS_RAIL_KEY, collapsed ? '1' : '0'); }
+  catch (e) { /* 无存储环境时只在本次会话生效 */ }
+  renderMain();
+}
+
+/** 工作站页内的对话列表：新建、切换、重命名、删除都在这里完成。 */
+function agentConversations(collapsed) {
+  const ws = wsState();
+  const generating = state.ui.generating;
+  const history = state.ui.wsHistory?.novel === state.activeNovelId ? state.ui.wsHistory : null;
+  const items = history?.items || [];
+  const busy = !!state.ui.wsSwitching;
+  const aside = h('aside', { id: 'agent-conversations', class: 'agent-conversations',
+    'aria-label': i18n.t('workstation.conversations'), hidden: collapsed });
+  aside.appendChild(h('div', { class: 'agent-conversations-head' },
+    h('span', { class: 'agent-conversations-title', text: i18n.t('workstation.conversations') }),
+    h('button', { type: 'button', class: 'conversation-add agent-conversations-add', text: '+',
+      title: i18n.t('history.new'), 'aria-label': i18n.t('history.new'),
+      disabled: busy, onclick: newConversation })));
+  const list = h('div', { class: 'agent-conversations-list', role: 'list' });
+  items.forEach(item => {
+    const active = ws.current_session === item.id;
+    const streaming = !!generating && (generating.session || '') === item.id;
+    list.appendChild(h('div', {
+      class: 'agent-conversation-row' + (active ? ' active' : '') + (streaming ? ' generating' : ''),
+      role: 'listitem'
+    },
+      h('button', { type: 'button', class: 'agent-conversation-link',
+        title: item.title || i18n.t('history.untitled'),
+        'aria-current': active ? 'true' : null,
+        onclick: e => switchWorkstationSession(item.id, e.detail === 0) },
+        h('span', { class: 'agent-conversation-title', text: item.title || i18n.t('history.untitled') }),
+        h('span', { class: 'agent-conversation-meta' },
+          streaming ? h('span', { class: 'agent-conversation-dot', 'aria-hidden': 'true' }) : null,
+          h('span', { text: item.turns ? i18n.t('history.turn_count', { count: item.turns }) : i18n.t('history.not_started') }))),
+      h('button', { type: 'button', class: 'conversation-menu-button agent-conversation-menu', text: '⋯',
+        title: i18n.t('workstation.conversation_actions'),
+        'aria-label': i18n.t('workstation.conversation_actions'),
+        'aria-haspopup': 'dialog', 'aria-expanded': 'false',
+        disabled: busy, onclick: e => workstationSessionActions(item, e.currentTarget) })));
+  });
+  if (!items.length) list.appendChild(h('div', { class: 'agent-conversations-empty small muted',
+    text: history?.error ? i18n.t('common.load_failed_reason', { reason: history.error }) : i18n.t('history.empty') }));
+  aside.appendChild(list);
+  return aside;
+}
+
 function viewWorkstation(main) {
   const ws = wsState();
   const generating = state.ui.generating || null;
   const session = state.ui.currentSession;
   const modes = workModes();
   const mode = modes.find(m => m.id === ws.mode) || modes[0] || null;
+  const railCollapsed = wsRailCollapsed();
+  const layout = h('div', { class: 'agent-layout' + (railCollapsed ? ' rail-collapsed' : '') });
+  layout.appendChild(agentConversations(railCollapsed));
   const shell = h('section', { class: 'agent-workstation' });
+  const railToggle = h('button', {
+    type: 'button', class: 'agent-rail-toggle',
+    title: i18n.t(railCollapsed ? 'workstation.conversations_expand' : 'workstation.conversations_collapse'),
+    'aria-label': i18n.t(railCollapsed ? 'workstation.conversations_expand' : 'workstation.conversations_collapse'),
+    'aria-expanded': String(!railCollapsed), 'aria-controls': 'agent-conversations',
+    onclick: () => setWsRailCollapsed(!wsRailCollapsed())
+  }, h('span', { 'aria-hidden': 'true', text: railCollapsed ? '☰' : '«' }));
   shell.appendChild(h('header', { class: 'agent-head' },
-    h('div', null, h('div', { class: 'small muted', text: i18n.t('nav.writer') }),
-      h('h1', { text: session?.title || i18n.t('history.untitled') })),
+    h('div', { class: 'agent-head-main' }, railToggle,
+      h('div', { class: 'agent-head-title' },
+        h('div', { class: 'small muted', text: i18n.t('nav.writer') }),
+        h('h1', { text: session?.title || i18n.t('history.untitled') }))),
     h('details', { class: 'agent-info' }, h('summary', { text: i18n.t('workstation.log_title') }),
       h('pre', { class: 'log', text: state.ui.log || i18n.t('workstation.log_empty') }))));
   const feed = h('div', { class: 'agent-feed', tabindex: '0', 'aria-label': i18n.t('history.current'),
@@ -443,7 +516,8 @@ function viewWorkstation(main) {
   composer.appendChild(footRow);
   if (!modes.length) composer.appendChild(h('button', { text: i18n.t('workstation.go_modes'), onclick: () => go('modes') }));
   shell.appendChild(h('div', { class: 'agent-compose-wrap' }, composer));
-  main.appendChild(shell);
+  layout.appendChild(shell);
+  main.appendChild(layout);
   const scroll = state.ui.wsScroll;
   requestAnimationFrame(() => {
     if (!feed.isConnected) return;
@@ -861,6 +935,18 @@ async function newConversation() {
 async function loadCurrentSession() {
   const ws = wsState();
   await refreshWorkstationHistory();
+  const history = state.ui.wsHistory;
+  // 客户端还没记住当前对话时，沿用服务端记录的那条；服务端也没有时选最近更新的一条，
+  // 避免出现「列表里有对话，但没有一条是当前对话」的悬空状态。
+  if (!ws.current_session && history?.novel === state.activeNovelId) {
+    const items = history.items || [];
+    const current = items.find(item => item.current) || items[0];
+    if (current) {
+      ws.current_session = current.id;
+      ws.output = '';
+      touch('state', true);
+    }
+  }
   if (!ws.current_session) { state.ui.currentSession = null; return; }
   try {
     const res = await api('/api/history/' + encodeURIComponent(ws.current_session));
@@ -920,41 +1006,17 @@ async function refreshWorkstationHistory() {
   }
 }
 
-function renderWorkstationHistory(nav) {
-  const collapsed = state.ui.navCollapsed.history !== false;
-  // 生成中也可以浏览、切换对话：只有保存类的动作需要等一等。
-  const busy = !!state.ui.wsSwitching;
-  nav.appendChild(h('div', { class: 'nav-group nav-settings-head conversation-nav-head' },
-    h('button', { class: 'nav-settings-toggle',
-      'aria-expanded': String(!collapsed), 'aria-controls': 'conversation-nav',
-      onclick: () => { state.ui.navCollapsed.history = !collapsed; renderNav(); }
-    }, h('span', { text: collapsed ? '▸' : '▾', 'aria-hidden': 'true' }),
-      h('span', { text: i18n.t('workstation.conversations') })),
-    h('button', { class: 'nav-settings-manage conversation-add', text: '+',
-      title: i18n.t('history.new'), 'aria-label': i18n.t('history.new'), disabled: busy, onclick: newConversation })));
-  const list = h('div', { id: 'conversation-nav', class: 'conversation-nav', hidden: collapsed });
-  if (collapsed) { nav.appendChild(list); return; }
-  const history = state.ui.wsHistory?.novel === state.activeNovelId ? state.ui.wsHistory : null;
-  (history?.items || []).forEach(item => {
-    list.appendChild(h('div', { class: 'conversation-nav-row' + (wsState().current_session === item.id ? ' active' : '') },
-      h('button', { class: 'conversation-nav-link', text: item.title || i18n.t('history.untitled'),
-        title: item.title, disabled: busy, 'aria-current': wsState().current_session === item.id ? 'true' : null,
-        onclick: () => switchWorkstationSession(item.id) }),
-      h('button', { class: 'conversation-menu-button', text: '⋯', disabled: busy,
-        'aria-label': i18n.t('workstation.conversation_actions'), 'aria-haspopup': 'dialog', 'aria-expanded': 'false', onclick: e => workstationSessionActions(item, e.currentTarget) })));
-  });
-  if (!(history?.items || []).length) list.appendChild(h('div', { class: 'small muted history-nav-empty',
-    text: history?.error ? i18n.t('common.load_failed_reason', { reason: history.error }) : i18n.t('history.empty') }));
-  nav.appendChild(list);
-}
-
-async function switchWorkstationSession(id) {
+async function switchWorkstationSession(id, keepFocus = false) {
   if (state.ui.busy || state.ui.wsSwitching) return;
+  // 已经在看这条对话：不用再请求一次，也不打断输入。
+  if (wsState().current_session === id && state.ui.currentSession?.id === id) return;
   state.ui.wsSwitching = true;
+  let switched = false;
   try {
     wsRememberDraft();
     await flushPendingSaves();
     const result = await api('/api/history/current', { method: 'POST', body: { id } });
+    // 保存过程中可能刷新过 state.db，这里重新取一次当前对象。
     const ws = wsState();
     ws.current_session = id;
     ws.output = result.session?.turns?.slice(-1)[0]?.output || '';
@@ -963,9 +1025,17 @@ async function switchWorkstationSession(id) {
     state.ui.historySession = null; state.ui.historyTurn = null;
     state.ui.wsError = ''; state.ui.wsScroll = null; state.ui.wsCollapsedTurns = {};
     touch('state', true);
-    go('writer');
-  } catch (e) { toast(i18n.t('history.switch_failed_reason', { reason: e.message }), 'err'); }
-  finally { state.ui.wsSwitching = false; }
+    switched = true;
+  } catch (e) {
+    toast(i18n.t('history.switch_failed_reason', { reason: e.message }), 'err');
+  } finally {
+    // 先松开「切换中」再重绘：否则对话列表会以禁用状态画出来，之后再也点不动。
+    state.ui.wsSwitching = false;
+  }
+  if (!switched) { renderMain(); return; }
+  go('writer');
+  // 键盘选中的对话把焦点带过去；鼠标点击不额外画焦点环。
+  if (keepFocus) document.querySelector('.agent-conversation-row.active .agent-conversation-link')?.focus({ preventScroll: true });
 }
 
 function workstationSessionActions(item, anchor) {
@@ -997,7 +1067,7 @@ function workstationSessionActions(item, anchor) {
       try {
         await api('/api/history/rename', { method: 'POST', body: { id: item.id, title } });
         if (state.ui.currentSession?.id === item.id) state.ui.currentSession.title = title;
-        close(); await refreshWorkstationHistory(); renderNav(); renderMain();
+        close(); await refreshWorkstationHistory(); renderMain();
       } catch (e) { toast(e.message, 'err'); save.disabled = false; }
     } });
     input.addEventListener('keydown', e => {
@@ -1026,7 +1096,7 @@ function workstationSessionActions(item, anchor) {
             ws.output = state.ui.currentSession?.turns?.slice(-1)[0]?.output || '';
             state.ui.wsError = ''; state.ui.wsScroll = null;
           }
-          touch('state', true); await refreshWorkstationHistory(); renderNav(); renderMain();
+          touch('state', true); await refreshWorkstationHistory(); renderMain();
         } catch (e) { toast(e.message, 'err'); }
       });
     } }));

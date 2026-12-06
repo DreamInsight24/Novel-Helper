@@ -37,6 +37,7 @@ common.cancel: 取消
 common.category: 类别
 common.clear: 清空
 common.close: 关闭
+common.collapse_nav: 收起导航栏
 common.compress_done: 压缩完成
 common.compressing: 压缩记忆中…
 common.confirm: 确定
@@ -57,6 +58,7 @@ common.disabled_suffix: （已停用）
 common.doc_title: NovelHelper · AI 小说工作站
 common.doc_title_debug: NovelHelper [DEBUG] · AI 小说工作站
 common.empty_paren: （空）
+common.expand_nav: 展开导航栏
 common.export: 导出
 common.export_failed_reason: 导出失败：{reason}
 common.exported_to: 已导出：{path}
@@ -507,6 +509,8 @@ elements.value_placeholder: 内容（可多行）
 errors.body_too_large: 请求体过大
 errors.cells_bad_ref: cells 引用了不存在的区域 id：{id}
 errors.cells_key_invalid: 地图 cells 的键必须是「行|列」字符串
+errors.book_empty: 还没有可导出的章节
+errors.book_format: 不支持的导出格式
 errors.chapter_exists: 已有同名章节：{name}
 errors.chapter_file_type: 只支持 .md 或 .txt 章节文件
 errors.chapter_name_required: 章节名称不能为空
@@ -573,6 +577,7 @@ errors.novel_active_required: 请先打开一本小说
 errors.novel_config_invalid: 小说配置格式无效
 errors.novel_title_mismatch: 确认标题与小说标题不一致
 errors.novel_recycle_failed: 无法将小说移入系统回收站；数据已保留
+errors.novel_cover_invalid: 封面图片格式无效或超过 2 MB
 modes.builtin_prompt_note: 内置模式使用固定的基础提示词（Agent 工作方式 + 这个模式的任务说明），不在界面上编辑；需要自己的提示词请新增模式。
 modes.builtin_prompt_view: 查看内置任务提示词
 novels.home: 作品库
@@ -588,15 +593,30 @@ novels.no_results: 没有匹配的小说
 novels.broken_title: 无法读取的小说
 novels.broken_desc: 元数据损坏，其他作品仍可正常使用
 novels.active: 当前活动
-novels.continue: 继续写作
-novels.open: 打开
 novels.rename: 编辑信息
 novels.delete: 删除
 novels.delete_confirm: 将“{title}”及其数据移入系统回收站？
 novels.title: 标题
 novels.author: 作者（可选）
 novels.description: 简介（可选）
-novels.updated: 最近编辑：{date}
+novels.cover: 封面
+novels.cover_hint: 选择图片后可拖动、缩放取景，输出 3:4 竖版封面；支持 PNG / JPEG / WebP。
+novels.cover_set: 设置封面
+novels.cover_change: 更换封面
+novels.cover_remove: 移除封面
+novels.cover_updated: 封面已更新
+novels.cover_removed: 已恢复默认封面
+novels.crop_title: 调整封面
+novels.crop_desc: 拖动图片移动取景，滚轮或滑杆缩放；取景框内不会留白。
+novels.crop_viewport: 封面取景框
+novels.crop_zoom: 缩放
+novels.crop_reset: 重置
+novels.crop_use: 使用此封面
+novels.crop_failed: 无法读取这张图片，请换一张试试。
+novels.cover_unsupported: 请选择 PNG / JPEG / WebP 图片，单张不超过 24 MB。
+novels.unknown_author: 未署名
+novels.open_named: 打开《{title}》
+novels.card_hint: 点击进入作品；右键可编辑信息或删除。
 novels.mode: 创建模式
 novels.mode_hint: 先按写作需要选一个起点；之后可在「设定管理」里随时开启更多栏目。
 novels.mode_simple: 简易
@@ -711,13 +731,17 @@ manuscript.ai_scope_selection: 选中 {count} 字
 manuscript.ai_send: 开始改写
 manuscript.ai_view_diff: 查看改动
 manuscript.ai_writing: 正在改写…
+manuscript.agent_resize: 拖动调整高度（双击恢复默认）
 manuscript.autosaved: 已自动保存 {name}
 manuscript.autosaving: 自动保存中…
 manuscript.chapter_ai: 来自对话
 manuscript.chapter_ai_hint: 打开生成这一章的对话
+manuscript.chapter_default_name: 第 {number} 章
 manuscript.chapter_empty: 还没有章节。完整写作的结果会自动出现在这里。
 manuscript.chapter_drag_hint: 拖动调整章节顺序
 manuscript.chapter_name: 章节名称
+manuscript.chapter_new: 新建章节
+manuscript.chapter_new_hint: 新建一个空白章节
 manuscript.chapter_opened: 已打开章节：{name}
 manuscript.chapter_rename: 重命名章节
 manuscript.chapter_rename_prompt: 章节名称
@@ -882,6 +906,15 @@ records.apply_template: 套用模板补齐
 records.apply_template_title: 按「元素模板」页的模板补上缺的元素（不覆盖已填内容）
 records.autosave_hint: 编辑后自动保存
 records.broken_pointer: ⚠ 指针失效
+records.card_pick_empty: 还没有角色卡。角色卡跨小说保存，可以先去「角色卡」页创建一张。
+records.card_pick_failed: 角色卡加载失败：{reason}
+records.card_pick_go: 前往角色卡
+records.card_pick_hint: 选一张卡，把姓名、性别、年龄、身份、简介、标签和备注复制成当前小说的人物档案。
+records.card_pick_loading: 正在读取角色卡…
+records.card_pick_none: 没有匹配的角色卡。
+records.card_pick_open: 导入角色卡：{name}
+records.card_pick_search: 搜索角色卡
+records.card_supplement_heading: "从角色卡导入："
 records.choose_file_first: 请先选择要导入的文件。
 records.clear_selection: 清空选择
 records.content_label: 内容（原文 / 长文本）
@@ -896,9 +929,11 @@ records.filled_suffix: '{count}项'
 records.import_done: 导入完成
 records.import_failed: 导入失败
 records.import_failed_reason: 导入失败：{reason}
+records.import_from_cards: 从角色卡导入
 records.import_panel_title: '{title}　（{path} 里的文件）'
 records.import_title: 导入 JSON 到{label}
 records.import_title_other: 导入 Markdown / JSON 到其他设定
+records.imported_from_card: 已从角色卡导入「{name}」
 records.inventory_hint: 随身物品与穿戴不在这里编辑：请到左侧「人物背包」页，选中人物后入包 / 穿戴（两处共用同一份数据，这里不再重复）。
 records.json_format_hint: '支持 NovelHelper 导出的 JSON、{"items": [...]}，或 {"名称": {...}} 结构；格式错误会提示。'
 records.json_to_current: JSON → 当前设定
@@ -911,7 +946,10 @@ records.move_desc: 共 {count} 条。搬运会按目标集合的模板建立新�
 records.move_failed_reason: 搬运失败：{reason}
 records.move_selected: 搬运选中的条目到…
 records.new: ＋ 新建{singular}
+records.new_blank: 新建空白人物
+records.new_blank_desc: 从当前模板开始，得到一位空白人物。
 records.new_category_prompt: 新分类
+records.new_character: 新建人物
 records.no_import_files: （{path} 里没有可导入的文件）
 records.no_match: 没有匹配的条目
 records.pick_hint: 左侧选一条记录，或新建一条。
@@ -1288,6 +1326,8 @@ workstation.conversation_actions: "对话操作"
 workstation.rename_conversation: "重命名对话"
 
 workstation.conversations: "对话"
+workstation.conversations_collapse: "收起对话列表"
+workstation.conversations_expand: "展开对话列表"
 
 workstation.append_to_manuscript: "追加到当前稿件"
 workstation.effort_label: "推理强度"
@@ -1469,6 +1509,21 @@ relations.discarded: "已丢弃 {count} 条无效关联，其余关联已保存�
 relations.network_hint: "点击条目查看关联，点击空白预览全部关系；双击跳转关联页；点击连线命名，右键连线可编辑或删除。右键条目可添加关系或增加设定。拖动可平移，滚轮可缩放。"
 relations.radial_hint: "右键条目添加关系；点击连线命名，右键连线可编辑或删除；双击其他条目跳转。拖动调整位置，滚轮缩放。"
 relations.network_all_hint: "当前显示全部关系；点击条目查看单个条目的关联。"
+book.export_title: 导出全书
+book.export_desc: 按章节栏的顺序合并全部章节，自动生成书名页、章节标题和段落排版。
+book.format: 文件格式
+book.format_txt: TXT
+book.format_txt_desc: 纯文本，段落首行缩进，适合直接阅读或投稿。
+book.format_md: Markdown
+book.format_md_desc: 带标题层级的 .md 文件，方便继续编辑或发布到网页。
+book.format_docx: Word 文档
+book.format_docx_desc: .docx 文件，自动排版书名页、章节标题和正文。
+book.chapter_count: 将合并 {count} 个章节
+book.export_hint: 文件写入导出目录；同名文件自动编号，不会覆盖。
+book.chapter_heading: 第 {number} 章　{title}
+book.author_line: 作者：{author}
+book.untitled: 未命名作品
+book.untitled_chapter: 未命名章节
 cards.title: "角色卡"
 cards.description: "独立收藏你的 OC，跨小说保存。"
 cards.add: "添加角色卡"

@@ -29,6 +29,7 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>.
 <body>
 <div id="app">
   <aside id="sidebar">
+    <button id="sidebar-toggle" class="sidebar-toggle" type="button" aria-controls="sidebar" aria-expanded="true">«</button>
     <div class="brand" title="NovelHelper" role="button" tabindex="0" onclick="go('home')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();go('home')}">
       <div class="brand-title">NovelHelper</div>
       <div class="brand-sub" data-i18n="common.tagline"></div>
@@ -42,6 +43,7 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>.
   </aside>
   <main id="main"></main>
 </div>
+<button id="sidebar-open" class="sidebar-open" type="button" aria-controls="sidebar" aria-expanded="false">»</button>
 <div id="overlay-root"></div>
 <div id="toast-root" role="status" aria-live="polite" aria-relevant="additions"></div>
 <script src="/i18n/i18n.js"></script>

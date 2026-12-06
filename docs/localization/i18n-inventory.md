@@ -1134,3 +1134,21 @@ API Key 改为只读取应用配置、不再回退环境变量（见 CHANGELOG S
 新增 `defaults.agent.base_prompt`：Agent 基础提示词，按当前语言取词并拼在每个模式的系统提示词之前；它属于默认提示词，按第 2 节豁免规则不随界面语言即时切换（生成时按当前语言取词，与 `defaults.mode.*_prompt` 一致）。内置模式的系统提示词仍按首启语言冻结进 `data/modes.json`。
 
 回归：`scripts/test_localization.py`、`scripts/test_i18n.cjs`、`app/selftest.py`、`scripts/test_workstation_stream.py`。
+
+## v2611.2 角色卡导入人物
+
+新增（中英同 key、占位符一致）：`records.new_character`、`new_blank`、`new_blank_desc`、`import_from_cards`、`imported_from_card`（`{name}`）、`card_pick_hint`、`card_pick_search`、`card_pick_loading`、`card_pick_empty`、`card_pick_none`、`card_pick_failed`（`{reason}`）、`card_pick_go`、`card_pick_open`（`{name}`）、`card_supplement_heading`。
+
+角色卡姓名、标签与人物档案字段值都是用户数据；小说内条目继续叫「人物 / 人物档案」，全局功能仍叫「角色卡」。模板字段名随首次启动语言保存（中文或英文），导入时两种名称都参与匹配；模板缺少的字段统一以 `card_supplement_heading` 开头写进「其他 / 补充描述」。动态卡片列表在每次重绘后调用 `i18n.apply()`，并保留可见的搜索、空状态与键盘焦点。验证：`scripts/test_localization.py`、`scripts/test_record_forms.cjs` 与浏览器双语验收截图。
+
+## v2611.2 作品库、章节卡片与全书导出
+
+新增：`novels.cover`、`cover_hint`、`cover_set`、`cover_change`、`cover_remove`、`cover_updated`、`cover_removed`、`unknown_author`、`open_named`（`{title}`）、`card_hint`；`book.export_title`、`export_desc`、`format`、`format_txt`、`format_txt_desc`、`format_md`、`format_md_desc`、`format_docx`、`format_docx_desc`、`chapter_count`（`{count}`）、`export_hint`、`chapter_heading`（`{number}` / `{title}`）、`author_line`（`{author}`）、`untitled`、`untitled_chapter`；`errors.novel_cover_invalid`、`errors.book_empty`、`errors.book_format`。
+
+作品标题、作者、简介和章节名是用户数据，不做翻译；未填写作者时界面显示 `novels.unknown_author`。默认封面由前端按作品生成 SVG 渐变与几何图形，不含可翻译文案。全书导出的章标题与作者行在生成时按当前界面语言取词（中文「第 N 章」、英文「Chapter N:」），章节正文保持原文。验证：`scripts/test_localization.py`、`scripts/test_book_export.py` 与浏览器双语截图。
+
+## v2611.2 侧栏收起、新建章节与封面取景
+
+新增：`common.collapse_nav`、`expand_nav`；`manuscript.chapter_default_name`（`{number}`）、`chapter_new`、`chapter_new_hint`、`agent_resize`；`novels.crop_title`、`crop_desc`、`crop_viewport`、`crop_zoom`、`crop_reset`、`crop_use`、`crop_failed`、`cover_unsupported`。`novels.cover_hint` 改为描述取景流程，不再写「最大 2 MB」。
+
+侧栏按钮用「« / »」符号加 `aria-label`，标题随界面语言取词；章节默认名按当前语言生成（「第 4 章」/「Chapter 4」）。封面取景框、滑杆与缩放百分比没有业务文案，只有可翻译的标签与说明；读取失败的提示走 `novels.crop_failed`，格式或体积不符走 `novels.cover_unsupported`。验证：`scripts/test_localization.py`、`scripts/test_manuscript_ui.cjs`、`scripts/test_cover_crop_ui.cjs` 与浏览器双语截图。

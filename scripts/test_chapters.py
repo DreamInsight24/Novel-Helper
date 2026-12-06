@@ -72,6 +72,33 @@ class ChapterTests(unittest.TestCase):
         self.assertEqual(renamed.parent, self.store.out_dir())
         self.assertEqual(renamed.name, '_safe name.txt')
 
+    def test_create_empty_chapter_lands_last(self):
+        created = self.project.create_chapter('004-four')
+        self.assertEqual(created.name, '004-four.txt')
+        self.assertEqual(created.read_text(encoding='utf-8'), '')
+        self.assertEqual(self.names(), ['003-three.txt', '002-two.txt', '001-one.txt', '004-four.txt'])
+        second = self.project.create_chapter('005-five')
+        self.assertEqual(self.names()[-1], second.name)
+        self.assertEqual(self.names()[-2], '004-four.txt')
+
+    def test_create_chapter_keeps_explicit_order_after_rename(self):
+        self.project.reorder_chapters([str(self.one), str(self.three), str(self.two)])
+        created = self.project.create_chapter('004-four')
+        self.assertEqual([entry['name'] for entry in self.project.list_chapters()],
+                         ['001-one.txt', '003-three.txt', '002-two.txt', created.name])
+
+    def test_create_chapter_sanitizes_and_deduplicates_names(self):
+        created = self.project.create_chapter('../004:four?')
+        self.assertEqual(created.parent, self.store.out_dir())
+        self.assertEqual(created.name, '_004_four_.txt')
+        same = self.project.create_chapter('../004:four?')
+        self.assertEqual(same.name, '_004_four_ (2).txt')
+
+    def test_create_chapter_without_name_uses_next_number(self):
+        created = self.project.create_chapter('')
+        self.assertEqual(created.name, '004-chapter.txt')
+        self.assertEqual(self.names()[-1], '004-chapter.txt')
+
     def test_reorder_ignores_foreign_paths(self):
         outside = Path(self.runtime.name) / 'outside.txt'
         outside.write_text('outside', encoding='utf-8')

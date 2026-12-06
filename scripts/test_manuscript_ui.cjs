@@ -64,13 +64,21 @@ assert.deepEqual(JSON.parse(run(`JSON.stringify(manuscriptTextStats('\\n \\n'))`
   { chars: 3, han: 0, lines: 0, paras: 0 });
 console.log('PASS: blank lines are not counted as lines or paragraphs');
 
-// 2. The chapter bar can be collapsed and the choice is persisted in the draft.
+// 2. The chapter bar starts collapsed, and the expanded/collapsed choice is persisted in the draft.
 assert.equal(run("nodes(main).some(node=>node.props.class==='chapter-bar')"), true);
+assert.equal(run("nodes(main).some(node=>node.props.class==='chapter-bar-list')"), false, 'Default collapsed');
+assert.equal(run("nodes(main).some(node=>node.props.class==='chapter-bar-add')"), true,
+  'New-chapter button stays reachable even when the bar is collapsed');
+assert.equal(run("nodes(main).some(node=>node.props.class==='chapter-bar-head-row')"), true);
+run("find(node=>node.props.class==='chapter-bar-head').props.onclick();");
+assert.equal(run('state.ui.text.chapterCollapsed'), false);
+assert.equal(run('state.db.state.textPanel.chapterCollapsed'), false);
+assert.equal(run("nodes(main).some(node=>node.props.class==='chapter-bar-list')"), true);
 run("find(node=>node.props.class==='chapter-bar-head').props.onclick();");
 assert.equal(run('state.ui.text.chapterCollapsed'), true);
 assert.equal(run('state.db.state.textPanel.chapterCollapsed'), true);
 assert.equal(run("nodes(main).some(node=>node.props.class==='chapter-bar-list')"), false);
-console.log('PASS: no material shelf, draft intact, chapter bar collapses and persists');
+console.log('PASS: no material shelf, draft intact, chapter bar starts collapsed and persists');
 
 // 3. AI assist is the polish agent: one docked panel, no quick-rewrite mode.
 run("find(node=>String(node.props.class||'').indexOf('manuscript-ai-toggle')>=0).props.onclick();");
@@ -80,6 +88,8 @@ assert.equal(run("nodes(main).some(node=>node.props.class==='manuscript-agent-in
 assert.equal(run("nodes(main).some(node=>node.props.class==='revision-flow')"), true);
 assert.equal(run("nodes(main).some(node=>node.props.class==='revision-mode-switch')"), false);
 assert.equal(run("nodes(main).some(node=>node.props.class==='manuscript-agent-feed')"), false);
+assert.equal(run("nodes(main).some(node=>node.props.class==='manuscript-agent-resizer')"), true,
+  'The assistant panel exposes a drag handle for its height');
 assert.equal(run("nodes(main).some(node=>node.props.class==='manuscript-edit-bar')"), false);
 assert.equal(run('state.db.state.textPanel.assistant'), true);
 console.log('PASS: AI assist opens directly as the polish agent');

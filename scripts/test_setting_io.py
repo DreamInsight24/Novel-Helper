@@ -2,6 +2,7 @@
 """Member A regression: import/export HTTP roundtrip in an isolated two-novel library."""
 from __future__ import annotations
 
+import base64
 import json
 import os
 from pathlib import Path
@@ -183,6 +184,44 @@ class SettingIOTests(unittest.TestCase):
         self.assertEqual(renamed_path.read_text(encoding='utf-8'), 'one')
         self.request('/api/chapters/rename', {'path': paths[1], 'name': '001-renamed'}, status=400)
         self.request('/api/chapters/rename', {'path': paths[1], 'name': '   '}, status=400)
+
+        created = self.request('/api/chapters/new', {'name': '004-new'})
+        self.assertEqual(created['name'], '004-new.txt')
+        self.assertEqual([item['name'] for item in created['chapters']][-1], '004-new.txt')
+        created_path = Path(created['path'])
+        if not created_path.is_absolute():
+            created_path = self.store.PROJECT_ROOT / created_path
+        self.assertEqual(created_path.read_bytes(), b'')
+
+    def test_novel_cover_and_book_export_endpoints(self):
+        png = base64.b64decode(
+            'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aPioAAAAASUVORK5CYII=')
+        data_url = 'data:image/png;base64,' + base64.b64encode(png).decode()
+        saved = self.request('/api/novels/cover', {'id': self.novel, 'data_url': data_url})
+        cover = saved['novel']['cover']
+        self.assertTrue(cover.startswith('cover-') and cover.endswith('.png'))
+        self.assertTrue(any(item['id'] == self.novel and item.get('cover') == cover
+                            for item in saved['novels']))
+        with urlopen(self.base + '/api/novels/cover/' + self.novel + '/' + cover, timeout=15) as response:
+            self.assertEqual(response.headers.get_content_type(), 'image/png')
+            self.assertEqual(response.read(), png)
+        self.request('/api/novels/cover',
+                     {'id': self.novel, 'data_url': 'data:image/png;base64,AAAA'}, status=400)
+
+        for name, content in [('001-雨夜', '第一段。\n第二段。\n'), ('002-潮声', '潮声响起。\n')]:
+            self.request('/api/chapters', {'name': name, 'content': content})
+        exported = self.request('/api/book/export', {'format': 'txt'})
+        text = Path(exported['path']).read_text(encoding='utf-8')
+        self.assertIn('第 1 章', text)
+        self.assertIn('　　第一段。', text)
+        docx = self.request('/api/book/export', {'format': 'docx'})
+        self.assertEqual(Path(docx['path']).read_bytes()[:2], b'PK')
+        self.request('/api/book/export', {'format': 'pdf'}, status=400)
+
+        cleared = self.request('/api/novels/cover', {'id': self.novel, 'data_url': ''})
+        self.assertEqual(cleared['novel']['cover'], '')
+        with self.assertRaises(HTTPError):
+            urlopen(self.base + '/api/novels/cover/' + self.novel + '/' + cover, timeout=15)
 
 
 if __name__ == '__main__':

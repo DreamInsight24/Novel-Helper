@@ -17,6 +17,7 @@
 
 """Compatibility-facing API for project files, imports, exports, and text."""
 
+from ._book import FORMATS as BOOK_FORMATS, export_book
 from ._browse import browse, import_sources, list_io, list_text, write_external
 from ._exports import clean_json, export_text, save_json, save_txt
 from ._imports import (
@@ -27,6 +28,7 @@ from ._imports import (
     validate_import_records,
 )
 from ._outputs import (
+    create_chapter,
     list_chapters,
     next_chapter_number,
     rename_chapter,
@@ -59,6 +61,8 @@ from ._text import (
 
 __all__ = [
     "HEADING_RE",
+    "BOOK_FORMATS",
+    "export_book",
     "in_project",
     "rel_str",
     "safe_rel",
@@ -81,6 +85,7 @@ __all__ = [
     "save_json",
     "save_txt",
     "write_chapter",
+    "create_chapter",
     "write_auto_chapter",
     "rename_chapter",
     "reorder_chapters",

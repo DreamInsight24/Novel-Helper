@@ -306,7 +306,7 @@ def run() -> None:
                     and switched_state["collections"]["sections"]["items"][0]["label"]
                     == "World settings"
                     and switched_state["collections"]["modes"]["items"][0]["label"]
-                    == "Logic writing",
+                    == "Full draft",
                 )
                 novel_a_id = novel_created["novel"]["id"]
                 _json_request(

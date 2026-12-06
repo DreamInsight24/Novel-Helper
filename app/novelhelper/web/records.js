@@ -501,6 +501,50 @@ function newRecord(def) {
   return rec;
 }
 
+/** 角色卡字段 → 人物模板里的同名字段；模板没有的字段落到「其他 / 补充描述」。 */
+const CARD_RECORD_FIELDS = [
+  {field: 'gender', keys: ['gender'], labels: ['性别', 'Gender']},
+  {field: 'age', keys: ['age'], labels: ['年龄', 'Age']},
+  {field: 'role', keys: ['identity_tag', 'occupation', 'identity'], labels: ['身份标签', 'Identity tags', '职业', 'Occupation', '身份', 'Identity']}
+];
+
+function fillTemplateValue(nodes, labels, value) {
+  for (const node of nodes || []) {
+    if (!node) continue;
+    if (Array.isArray(node.children)) {
+      if (fillTemplateValue(node.children, labels, value)) return true;
+    } else if (!String(node.value || '').trim() && labels.includes(String(node.key || '').trim())) {
+      node.value = value;
+      return true;
+    }
+  }
+  return false;
+}
+
+/** 把一张全局角色卡复制成人物档案记录；单向复制，不与卡片保持同步。 */
+function recordFromCard(card, def) {
+  const rec = newRecord(def);
+  const name = String(card.name || '').trim();
+  if (name) rec.name = name;
+  rec.tags = recordTags({tags: card.tags});
+  rec.summary = String(card.summary || '');
+  rec.notes = String(card.notes || '');
+  const leftovers = [];
+  CARD_RECORD_FIELDS.forEach(({field, keys, labels}) => {
+    const value = String(card[field] || '').trim();
+    if (!value) return;
+    // 模板字段名随首次启动语言保存，中英文都认；当前语言也纳入匹配。
+    const names = labels.concat(keys.map(key => i18n.t('defaults.element.' + key)));
+    if (!fillTemplateValue(rec.elements, names, value)) {
+      leftovers.push(i18n.t('cards.' + field) + '：' + value);
+    }
+  });
+  if (leftovers.length) {
+    rec.content = [i18n.t('records.card_supplement_heading'), ...leftovers].join('\n');
+  }
+  return rec;
+}
+
 /** Temporary undo is scoped to the current novel and settings page, never serialized. */
 function recordEditSession() {
   const view=state.view, novel=state.activeNovelId || '';
@@ -650,6 +694,85 @@ if (typeof window !== 'undefined' && window && typeof window.addEventListener ==
   window.addEventListener('resize', () => { if (typeof state !== 'undefined') state.ui?.stripChrome?.(); });
 }
 
+function newCharacterPortrait(card) {
+  const source = card.image ? '/api/cards/images/' + encodeURIComponent(card.image) : '/card-default.svg';
+  const img = h('img', {src: source, alt: '', loading: 'lazy'});
+  img.addEventListener('error', () => { if (!img.src.endsWith('/card-default.svg')) img.src = '/card-default.svg'; });
+  return img;
+}
+
+/**
+ * 「新建人物」先给两个来源：空白人物，或从一张全局角色卡复制。
+ * 卡片只在这里读取，导入后就是独立的人物档案，不建立持续同步。
+ */
+function newCharacterDialog(createBlank, importCard) {
+  const body = h('div', {class: 'new-character'});
+  const blank = h('button', {class: 'primary new-character-blank', text: i18n.t('records.new_blank'),
+    onclick: () => { dialog.close(); createBlank(); }});
+  body.appendChild(h('div', {class: 'new-character-start'}, blank,
+    h('p', {class: 'small muted', text: i18n.t('records.new_blank_desc')})));
+  body.appendChild(h('div', {class: 'new-character-divider', text: i18n.t('records.import_from_cards')}));
+  const search = h('input', {type: 'search', placeholder: i18n.t('records.card_pick_search'),
+    'aria-label': i18n.t('records.card_pick_search'), oninput: () => draw()});
+  const list = h('div', {class: 'new-character-list'});
+  body.append(h('p', {class: 'small muted', text: i18n.t('records.card_pick_hint')}), search, list);
+
+  let cards = [], loading = true, failed = '';
+  const pick = card => { dialog.close(); importCard(card); };
+  const draw = () => {
+    if (!list.isConnected) return;
+    clear(list);
+    if (loading) {
+      list.appendChild(h('p', {class: 'muted new-character-status', text: i18n.t('records.card_pick_loading')}));
+      return;
+    }
+    if (failed) {
+      list.appendChild(h('p', {class: 'muted new-character-status', text: i18n.t('records.card_pick_failed', {reason: failed})}));
+      return;
+    }
+    if (!cards.length) {
+      list.appendChild(h('div', {class: 'new-character-empty'},
+        h('p', {class: 'muted', text: i18n.t('records.card_pick_empty')}),
+        h('button', {text: i18n.t('records.card_pick_go'), onclick: () => {
+          dialog.close(); if (typeof go === 'function') go('cards');
+        }})));
+      return;
+    }
+    const query = search.value.trim().toLocaleLowerCase();
+    const shown = cards.filter(card => [card.name, card.gender, card.role, card.age, card.summary, ...(Array.isArray(card.tags) ? card.tags : [])]
+      .join(' ').toLocaleLowerCase().includes(query));
+    if (!shown.length) {
+      list.appendChild(h('p', {class: 'muted new-character-status', text: i18n.t('records.card_pick_none')}));
+      return;
+    }
+    shown.forEach(card => list.appendChild(h('button', {type: 'button', class: 'new-character-item',
+      'aria-label': i18n.t('records.card_pick_open', {name: card.name}), onclick: () => pick(card)},
+      h('span', {class: 'new-character-portrait'}, newCharacterPortrait(card)),
+      h('span', {class: 'new-character-info'},
+        h('strong', {text: card.name || i18n.t('common.unnamed')}),
+        h('span', {class: 'small muted', text: [card.gender, card.role, card.age].filter(Boolean).join(' · ')}),
+        card.summary ? h('span', {class: 'small muted new-character-summary', text: card.summary}) : null,
+        (Array.isArray(card.tags) && card.tags.length)
+          ? h('span', {class: 'new-character-tags'}, card.tags.map(tag => h('span', {class: 'tag', text: tag})))
+          : null))));
+    i18n.apply(list);
+  };
+
+  const dialog = modal(i18n.t('records.new_character'), body,
+    [h('button', {text: i18n.t('common.cancel'), onclick: () => dialog.close()})], null, {size: 'form'});
+  search.addEventListener('keydown', event => {
+    if (event.key !== 'Enter') return;
+    event.preventDefault();
+    list.querySelector('.new-character-item')?.click();
+  });
+  requestAnimationFrame(() => blank.focus({preventScroll: true}));
+  draw();
+  api('/api/cards').then(result => { cards = result.items || []; })
+    .catch(error => { failed = error.message; })
+    .finally(() => { loading = false; draw(); });
+  return dialog;
+}
+
 function viewRecords(main, key) {
   const def = defFor(key);
   if (!def) { main.appendChild(h('div', { class: 'card muted', text: i18n.t('errors.unknown_collection', { name: key }) })); return; }
@@ -664,14 +787,27 @@ function viewRecords(main, key) {
   state.sel[key] = state.sel[key] || new Set();
 
   // 新建流程抽成一个函数：页头、筛选空态复用同一套逻辑。
-  const createRecord = () => {
-    const rec = newRecord(def);
-    if (def.hasCategory && ui.category != null) rec.category = ui.category;
+  const insertRecord = rec => {
     bucket.items.unshift(rec); ui.sel=rec.id; ui.q=''; ui.tag=''; ui.stripScroll=0;
     state.ui.recordTabs = state.ui.recordTabs || {}; state.ui.recordTabs[def.coll+':'+rec.id]='content';
     state.ui.recordNewRecord=def.coll+':'+rec.id;
     touch(def.coll); renderNav(); renderMain();
+  };
+  const createBlank = () => {
+    const rec = newRecord(def);
+    if (def.hasCategory && ui.category != null) rec.category = ui.category;
+    insertRecord(rec);
     requestAnimationFrame(() => { const input=main.querySelector('.record-name-input'); input?.focus(); input?.select(); });
+  };
+  // 人物档案多一个来源：空白人物，或从全局角色卡复制一位。
+  const createRecord = () => {
+    if (def.coll !== 'characters') { createBlank(); return; }
+    newCharacterDialog(createBlank, card => {
+      insertRecord(recordFromCard(card, def));
+      toast(i18n.t('records.imported_from_card', {name: card.name}), 'ok');
+      // 键盘用户导入后仍停在人物名字上，方便立刻改名或继续补充。
+      requestAnimationFrame(() => main.querySelector('.record-name-input')?.focus({preventScroll: true}));
+    });
   };
   main.appendChild(pageHead(settingLabel(key, def.label), '',
     h('div', { class: 'inline' },

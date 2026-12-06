@@ -7,6 +7,7 @@
 ```
 docs/
   README.md                    # 本文档：文档规范
+  product-intro.md             # 面向使用者的产品功能介绍
   architecture.md              # 包结构、边界、豁免清单、迁移记录
   code-map.md                  # 面向 AI Agent 的代码映射表：功能 → 文件/函数索引
   localization.md              # 本地化规范：key、yml、回退策略、新增语言 SOP
@@ -41,6 +42,7 @@ scripts/
 | 路径 | 职责 | 是否长期维护 |
 |---|---|---|
 | `docs/README.md` | 文档规范本身 | 是 |
+| `docs/product-intro.md` | 面向使用者的产品功能介绍 | 是 |
 | `docs/architecture.md` | 代码结构、包边界、行为不变约束、迁移记录 | 是 |
 | `docs/code-map.md` | 面向 AI Agent 的功能 → 文件/函数映射、API 路由与数据布局 | 是 |
 | `docs/localization.md` | 本地化规范与接口用法 | 是 |

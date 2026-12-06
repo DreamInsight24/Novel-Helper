@@ -29,6 +29,27 @@ assert.equal(run('bucket.items[0].tags.join(",")'),'y');
 assert.equal(run('bucket.items[1].tags.join(",")'),'y');
 run(`renameRecordTag(bucket,'y','');`);
 assert.equal(run('bucket.items.every(rec=>!rec.tags.length)'),true);
+// A character card is copied into the current template; unmatched card fields keep their data.
+run(`state.db={schema:{characters:{elements:[
+  {key:'身份',children:[{key:'性别'},{key:'年龄'},{key:'身份标签'}]},
+  {key:'背景',children:[{key:'自身故事'}]}]}}};
+ globalThis.card={name:'Aster',gender:'非二元',age:'27',role:'探险家',summary:'来自南方的旅人',notes:'怕黑',tags:['oc','oc','旅人','']};
+ globalThis.imported=recordFromCard(card,defFor('characters'));`);
+assert.equal(run('imported.name'),'Aster');
+assert.equal(run("imported.tags.join(',')"),'oc,旅人');
+assert.equal(run('imported.summary'),'来自南方的旅人');
+assert.equal(run('imported.notes'),'怕黑');
+assert.equal(run("imported.elements[0].children.map(node=>node.value).join('|')"),'非二元|27|探险家');
+assert.equal(run('imported.content'),'');
+assert.equal(run('state.db.schema.characters.elements[0].children.every(node=>node.value===undefined)'),true,'Import never writes into the shared template');
+assert.equal(run('card.tags.length'),4,'Import never mutates the card');
+run(`state.db.schema.characters.elements=[{key:'Only',children:[{key:'性别'}]}];
+ globalThis.imported2=recordFromCard(card,defFor('characters'));`);
+assert.equal(run("imported2.elements[0].children[0].value"),'非二元');
+assert.equal(run("imported2.content.split('\\n')[0]"),'records.card_supplement_heading','Fields missing from the template are kept');
+assert.equal(run("imported2.content.includes('cards.age')&&imported2.content.includes('27')"),true);
+assert.equal(run("imported2.content.includes('cards.role')&&imported2.content.includes('探险家')"),true);
+console.log('PASS: card-to-character copy maps template fields, keeps unmatched values and leaves template/cards untouched');
 const source=fs.readFileSync(path.join(__dirname,'../app/novelhelper/web/records.js'),'utf8');
 const view=source.slice(source.indexOf('function viewRecords('),source.indexOf('function recordRelations('));
 assert.ok(!view.includes('showRecordCreate(def,'),'New uses inline creation');

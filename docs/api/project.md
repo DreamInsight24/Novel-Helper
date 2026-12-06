@@ -54,7 +54,9 @@ output = project.write_output("一个新场景")
 | `write_txt_from_md(rel_md: str, blank_mode: str = "compact", keep_advice: bool = False) -> Path` | 将 Markdown 输出转换为文本并返回生成文件的路径。相对源路径受 `safe_rel` 约束。 |
 | `list_chapters() -> list` | 列出已识别的稿件/输出文件。存在 `output/.chapters.json` 时按该显式顺序返回，否则按最新优先排序。 |
 | `rename_chapter(path, name) -> Path` | 重命名输出目录内的 `.md` / `.txt` 章节，保留扩展名与显示位置；名称会清理路径分隔符和非法字符。同名或空名称抛出 `ValueError`，越界路径抛出 `PermissionError`。 |
+| `create_chapter(name: str = "") -> Path` | 在输出目录新建一个空白 `.txt` 章节；存在显式顺序时追加到末尾，没有时也先固定现有顺序再追加，保证手写新章不会插到最前。名称清理规则与 `write_chapter` 相同。 |
 | `reorder_chapters(paths) -> list` | 按给定路径顺序写入 `.chapters.json` 并返回新的章节列表；不属于输出目录的路径会忽略，未列出的现有章节保持原相对顺序。 |
+| `export_book(format: str = "txt") -> Path` | 按章节栏顺序把输出目录顶层的 `.md` / `.txt` 章节合并为一个 `txt` / `md` / `docx` 文件，自动生成书名页、章标题与段落排版；写入导出目录，同名自动编号。没有可导出章节或格式未知时抛 `ValueError`。 |
 
 ## 文本处理与浏览
 

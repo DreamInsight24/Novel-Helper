@@ -40,6 +40,7 @@ common.cancel: Cancel
 common.category: Category
 common.clear: Clear
 common.close: Close
+common.collapse_nav: Hide navigation
 common.compress_done: Compression complete
 common.compressing: Compressing…
 common.confirm: OK
@@ -60,6 +61,7 @@ common.disabled_suffix: ' (disabled)'
 common.doc_title: NovelHelper · AI Fiction Writing Studio
 common.doc_title_debug: NovelHelper [DEBUG] · AI Fiction Writing Studio
 common.empty_paren: (empty)
+common.expand_nav: Show navigation
 common.export: Export
 common.export_failed_reason: 'Export failed: {reason}'
 common.exported_to: 'Exported: {path}'
@@ -519,6 +521,8 @@ elements.value_placeholder: Content (multiline)
 errors.body_too_large: Request body too large
 errors.cells_bad_ref: 'cells references a nonexistent region id: {id}'
 errors.cells_key_invalid: Map cell keys must be "row|col" strings
+errors.book_empty: There are no chapters to export yet
+errors.book_format: Unsupported export format
 errors.chapter_exists: 'A chapter with this name already exists: {name}'
 errors.chapter_file_type: Chapter files must be .md or .txt
 errors.chapter_name_required: Chapter name is required
@@ -587,6 +591,7 @@ errors.novel_active_required: Open a novel first
 errors.novel_config_invalid: Novel configuration is invalid
 errors.novel_title_mismatch: Confirmation title does not match the novel title
 errors.novel_recycle_failed: The novel could not be moved to the system recycle bin; its data was kept
+errors.novel_cover_invalid: The cover image is invalid or larger than 2 MB
 modes.builtin_prompt_note: Built-in modes run on the fixed base prompt (agent behaviour plus this mode's task) and are not edited here. Add a mode when you need your own prompt.
 modes.builtin_prompt_view: View the built-in task prompt
 novels.home: Library
@@ -602,15 +607,30 @@ novels.no_results: No matching novels
 novels.broken_title: Unreadable novel
 novels.broken_desc: Its metadata is damaged; other novels remain available
 novels.active: Active
-novels.continue: Continue writing
-novels.open: Open
 novels.rename: Edit details
 novels.delete: Delete
 novels.delete_confirm: Move “{title}” and its data to the system recycle bin?
 novels.title: Title
 novels.author: Author (optional)
 novels.description: Description (optional)
-novels.updated: 'Last edited: {date}'
+novels.cover: Cover
+novels.cover_hint: After picking an image, drag and zoom to frame the 3:4 cover; PNG / JPEG / WebP.
+novels.cover_set: Set cover
+novels.cover_change: Change cover
+novels.cover_remove: Remove cover
+novels.cover_updated: Cover updated
+novels.cover_removed: Reverted to the default cover
+novels.crop_title: Frame the cover
+novels.crop_desc: Drag the image to move the frame, scroll or use the slider to zoom; the frame never shows blank space.
+novels.crop_viewport: Cover frame
+novels.crop_zoom: Zoom
+novels.crop_reset: Reset
+novels.crop_use: Use this cover
+novels.crop_failed: Could not read that image; please try another one.
+novels.cover_unsupported: Choose a PNG, JPEG, or WebP image up to 24 MB.
+novels.unknown_author: Unattributed
+novels.open_named: 'Open “{title}”'
+novels.card_hint: Click to open; right-click to edit or delete.
 novels.mode: Setup mode
 novels.mode_hint: Pick a starting point; more setting sections can be enabled later in Settings.
 novels.mode_simple: Simple
@@ -730,13 +750,17 @@ manuscript.ai_scope_selection: Selection, {count} chars
 manuscript.ai_send: Rewrite
 manuscript.ai_view_diff: View changes
 manuscript.ai_writing: Rewriting…
+manuscript.agent_resize: Drag to resize (double-click to reset)
 manuscript.autosaved: Auto-saved {name}
 manuscript.autosaving: Auto-saving…
 manuscript.chapter_ai: From chat
 manuscript.chapter_ai_hint: Open the conversation that wrote this chapter
+manuscript.chapter_default_name: 'Chapter {number}'
 manuscript.chapter_empty: No chapters yet. Full drafts land here automatically.
 manuscript.chapter_drag_hint: Drag to reorder chapters
 manuscript.chapter_name: Chapter name
+manuscript.chapter_new: New chapter
+manuscript.chapter_new_hint: Create a blank chapter
 manuscript.chapter_opened: 'Opened chapter: {name}'
 manuscript.chapter_rename: Rename chapter
 manuscript.chapter_rename_prompt: Chapter name
@@ -908,6 +932,15 @@ records.apply_template: Apply Template
 records.apply_template_title: Add missing elements from the Element Templates page (existing content is not overwritten)
 records.autosave_hint: Auto-saved after editing
 records.broken_pointer: ⚠ Broken pointer
+records.card_pick_empty: No character cards yet. Cards are shared across novels; create one on the Character cards page first.
+records.card_pick_failed: 'Could not load character cards: {reason}'
+records.card_pick_go: Open character cards
+records.card_pick_hint: Pick a card to copy its name, gender, age, identity, summary, tags and notes into this novel's character archive.
+records.card_pick_loading: Loading character cards…
+records.card_pick_none: No matching character cards.
+records.card_pick_open: 'Import character card: {name}'
+records.card_pick_search: Search character cards
+records.card_supplement_heading: 'From the character card:'
 records.choose_file_first: Choose a file to import first.
 records.clear_selection: Clear selection
 records.content_label: Content (original text / long text)
@@ -922,9 +955,11 @@ records.filled_suffix: '{count} filled'
 records.import_done: Import complete
 records.import_failed: Import failed
 records.import_failed_reason: 'Import failed: {reason}'
+records.import_from_cards: Import from character cards
 records.import_panel_title: '{title}　(files in {path})'
 records.import_title: Import JSON into {label}
 records.import_title_other: Import Markdown / JSON into Other Settings
+records.imported_from_card: 'Imported “{name}” from character cards.'
 records.inventory_hint: 'Carried items and worn equipment are not edited here: open the Inventory page on the left,
   select a character, then add to inventory / wear (both places share the same data).'
 records.json_format_hint: 'Supports NovelHelper-exported JSON, {"items": [...]}, or {"名称": {...}} structures; format
@@ -941,7 +976,10 @@ records.move_desc: '{count} entries. Moving creates new entries from the target 
 records.move_failed_reason: 'Move failed: {reason}'
 records.move_selected: Move selected entries to…
 records.new: + New {singular}
+records.new_blank: Create a blank character
+records.new_blank_desc: Start from the current template with an empty character.
 records.new_category_prompt: New category
+records.new_character: New character
 records.no_import_files: (no importable files in {path})
 records.no_match: No matching entries
 records.pick_hint: Select a record on the left, or create one.
@@ -1353,6 +1391,8 @@ workstation.conversation_actions: "Conversation actions"
 workstation.rename_conversation: "Rename conversation"
 
 workstation.conversations: "Conversations"
+workstation.conversations_collapse: "Collapse conversation list"
+workstation.conversations_expand: "Expand conversation list"
 
 workstation.append_to_manuscript: "Append to current manuscript"
 workstation.effort_label: "Reasoning effort"
@@ -1534,6 +1574,21 @@ relations.discarded: "Discarded {count} invalid relationships. The remaining lin
 relations.network_hint: "Select a record to inspect its links, or click empty space to preview every relationship. Double-click to open it, or click an edge to name it. Right-click an edge to edit or delete it, or a record to add a relationship or setting. Drag to pan; scroll to zoom."
 relations.radial_hint: "Right-click a record to add a relationship; click an edge to name it, or right-click it to edit or delete. Double-click another record to open it. Drag to reposition; scroll to zoom."
 relations.network_all_hint: "All relationships are shown; select a record to inspect its links."
+book.export_title: Export book
+book.export_desc: Merge every chapter in chapter-bar order with an automatic title page, chapter headings and paragraph layout.
+book.format: File format
+book.format_txt: TXT
+book.format_txt_desc: Plain text with indented first lines, ready to read or submit.
+book.format_md: Markdown
+book.format_md_desc: A .md file with heading levels for further editing or publishing.
+book.format_docx: Word document
+book.format_docx_desc: A .docx file with an automatic title page, chapter headings and body layout.
+book.chapter_count: '{count} chapters will be merged'
+book.export_hint: Files go to the export folder; existing names are numbered instead of overwritten.
+book.chapter_heading: 'Chapter {number}: {title}'
+book.author_line: 'By {author}'
+book.untitled: Untitled work
+book.untitled_chapter: Untitled chapter
 cards.title: "Character cards"
 cards.description: "A global home for your original characters, across novels."
 cards.add: "Add character card"

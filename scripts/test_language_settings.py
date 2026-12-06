@@ -166,12 +166,13 @@ class LanguagePersistenceTests(unittest.TestCase):
         self.assertEqual(store.load("schema")["characters"]["label"], "Character profiles")
         self.assertEqual(store.load("schema")["characters"]["elements"][0]["key"], "Identity")
         self.assertEqual(store.load("sections")["items"][0]["label"], "World settings")
-        self.assertEqual(store.load("modes")["items"][0]["label"], "Logic writing")
+        modes = {item["id"]: item for item in store.load("modes")["items"]}
+        self.assertEqual(modes["draft"]["label"], "Full draft")
         self.assertEqual(store.load("memories")["categories"][0], "Short-term memory")
         self.assertEqual(store.load("worldmap")["name"], "World map")
         self.assertEqual(store.load("worldmap")["rows"][:2], ["N5", "N4"])
         # 内置模式的系统提示词同样按初始语言生成，且不再包含 Markdown 标记
-        prompt = store.load("modes")["items"][0]["system_prompt"]
+        prompt = modes["draft"]["system_prompt"]
         self.assertTrue(prompt.startswith("Task:"))
         self.assertNotIn("##", prompt)
 
@@ -200,8 +201,9 @@ class LanguagePersistenceTests(unittest.TestCase):
         self.assertEqual(store.load("schema")["characters"]["label"], "人物档案")
         self.assertEqual(store.load("schema")["characters"]["elements"][0]["key"], "身份")
         self.assertEqual(store.load("sections")["items"][0]["label"], "世界设定")
-        self.assertEqual(store.load("modes")["items"][0]["label"], "逻辑写作")
-        self.assertTrue(store.load("modes")["items"][0]["system_prompt"].startswith("任务："))
+        modes = {item["id"]: item for item in store.load("modes")["items"]}
+        self.assertEqual(modes["draft"]["label"], "完整写作")
+        self.assertTrue(modes["draft"]["system_prompt"].startswith("任务："))
         self.assertEqual(store.load("memories")["categories"][0], "短期记忆")
         self.assertEqual(store.load("items")["categories"][0], "道具")
         self.assertEqual(store.load("equipment")["slots"][0], "头部")

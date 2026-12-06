@@ -89,6 +89,8 @@ print(config["server"]["port_mode"])  # auto
 | `create_novel(title, author="", description="", global_config=None, mode="normal") -> dict` | 创建小说数据、配置副本、按模式生成的内置预设和隔离工作区。 |
 | `open_novel(novel_id) -> dict` | 设置活动小说并更新最后打开时间。 |
 | `update_novel(novel_id, fields) -> dict` | 更新小说标题、作者或简介。 |
+| `save_novel_cover(novel_id, data_url) -> dict` | 校验并保存作品封面到小说数据目录，替换时删除旧文件；传空字符串清除封面。非法图片抛 `ValueError`，不存在的小说抛 `FileNotFoundError`。 |
+| `novel_cover_file(novel_id, filename) -> tuple[Path, str]` | 按元数据中的文件名读取封面，返回路径与 MIME；文件名不匹配或缺失时抛 `FileNotFoundError`。 |
 | `delete_novel(novel_id, title_confirmation) -> str` | 标题确认后将小说数据和工作区移入系统回收站。 |
 | `load_novel_config(novel_id) -> dict` / `save_novel_config(novel_id, value) -> Path` | 读写小说配置副本。 |
 | `current_config() -> dict` | 返回当前小说的有效配置；默认逐项跟随全局配置。 |

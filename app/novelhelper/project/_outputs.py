@@ -142,6 +142,23 @@ def write_chapter(content: str, name: str) -> Path:
             number += 1
 
 
+def create_chapter(name: str = "") -> Path:
+    """Create an empty chapter for hand authoring at the end of the current order.
+
+    ``write_chapter`` prepends new files when an explicit order exists (that is
+    right for AI results, which arrive "newest first"); a chapter the user just
+    made for writing belongs after the existing ones, so pin it last.
+    """
+    base = out_dir()
+    base.mkdir(parents=True, exist_ok=True)
+    before = _current_chapter_keys(base)
+    title = _chapter_stem(name) or f"{next_chapter_number():03d}-chapter"
+    target = write_chapter("", title)
+    key = _chapter_key(target, base)
+    _write_chapter_order(base, [*[item for item in before if item != key], key])
+    return target
+
+
 def rename_chapter(path: str | Path, name: str) -> Path:
     """Rename one chapter file in place and preserve its position in the bar."""
     base = out_dir()

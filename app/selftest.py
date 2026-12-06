@@ -679,7 +679,7 @@ def main() -> int:
 
         with urllib.request.urlopen(base + "/workstation.js", timeout=20) as resp:
             js = resp.read().decode("utf-8")
-        check("前端工作站静态资源可访问", "agent-workstation" in js and "renderWorkstationHistory" in js and "work-lock" not in js)
+        check("前端工作站静态资源可访问", "agent-workstation" in js and "agent-conversations" in js and "work-lock" not in js)
         with urllib.request.urlopen(base + "/manuscript.js", timeout=20) as resp:
             manuscript_js = resp.read().decode("utf-8")
         check("稿件处理前端静态资源可访问",

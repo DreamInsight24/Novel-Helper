@@ -121,6 +121,34 @@ app/novelhelper/
 - 全局图片存于 `card_images/<随机文件名>`，JSON 只存引用；限制 2 MB 的 PNG/JPEG/WebP，拒绝 SVG/data URL 持久化和路径文件名。默认图为 web/card-default.svg，现有 web 资源打包规则已覆盖新增 JS/SVG。
 - 全局卡片修改前快照到 `card_backups/<唯一标识>/cards.json`；JSON 与图片通过同目录临时文件原子替换，保存失败删除新上传图片。保留旧图片使历史快照可恢复，删除小说只触碰小说命名空间。
 
+### v2611.2 角色卡导入人物档案
+
+- 人物档案的「新建人物」先由 `web/records.js::newCharacterDialog` 询问来源：空白创建，或从 `/api/cards` 读取全局角色卡选择一张。导入只是前端复制，不新增 API、不改数据格式，随后沿用现有防抖保存写入当前小说。
+- `recordFromCard()` 复制姓名、简介、备注与标签；性别、年龄、身份按模板字段名填入，中英文首次启动生成的模板名都识别。模板缺少对应字段时，值写入「其他 / 补充描述」，不丢数据。
+- 导入是单向复制：记录不保存 card_id，也不与角色卡同步；角色卡本身仍是全局数据，不进入 AI 拼装。人物档案集合启用 `hasTags`，导入的标签可在编辑器里继续增删，并按标签筛选。
+
+### v2611.2 作品库封面、章节卡片与全书导出
+
+- 作品卡片改成竖版封面；封面未设置时由 `web/core.js::defaultNovelCover` 按小说 ID + 标题生成确定性的 SVG 渐变与几何图形，不落地任何文件。设置封面时 `store.save_novel_cover` 把图片写到该小说数据目录 `cover-<8位十六进制>.<png|jpg|webp>`，`novel.json` 只记录文件名；替换会清理旧文件，删除小说时随数据目录一起进入回收站。
+- 图片校验集中在 `novelhelper/media.py::decode_image`，角色卡与作品封面共用 PNG/JPEG/WebP 头校验、2 MB 上限和独立错误提示（作品封面在前端取景后输出 720×960 JPEG 再上传，很容易落在上限内）。封面通过 `GET /api/novels/cover/<novel_id>/<filename>` 提供，文件名必须与元数据一致，非法或越权名称返回 404。
+- 稿件处理的章节栏默认收起（`chapterCollapsed` 未保存时视为 true），展开后是竖版卡片网格；长标题用 3 行截断，卡片本身没有 `draggable`，只有左上角拖动柄会发起排序。顺序仍写 `.chapters.json`。
+- 全书导出 `project/_book.py` 只合并输出目录顶层的 `.md`/`.txt` 章节，顺序来自 `list_chapters()`（含 `.chapters.json` 顺序）；TXT/Markdown 由纯文本函数生成，DOCX 用标准库 `zipfile` 直接写最小 OOXML（不用 python-docx），自动生成书名页、章标题、首行缩进与分页，文件名按书名生成并自动编号。
+
+### v2611.2 侧栏收起、手写章节与封面取景
+
+- 侧栏收起是纯前端偏好：`web/core.js::applySidebarState` 给 `body` 加 `sidebar-collapsed`，收起时隐藏 `#sidebar`、显示固定在窗口左缘的 `#sidebar-open` 把手；选择写 `localStorage`（`novelhelper.sidebar-collapsed`），不进入小说数据或 `state.json`。
+- 稿件处理章节栏的「+」调用 `POST /api/chapters/new` → `project.create_chapter`：新建空白 `.txt` 后重写 `.chapters.json`，把新章节固定到末尾。没有显式顺序时先记录当前顺序再追加，避免按 mtime 排序把新章顶到最前；AI 生成章节仍沿用 `write_chapter` 的置顶行为。
+- 写作模式顺序在前端 `web/core.js::orderWriteModes` 统一为「draft → outline → logic → brainstorm」，内置模式按固定名次排序，自定义模式保持原相对顺序排在其后；`prompts.DEFAULT_MODES` 同步调整，新小说从源头就是同一顺序。模式页与工作站共用该排序。
+- AI 辅助面板高度由 `--agent-h` 控制（默认 `clamp(420px, calc(100vh - 320px), 900px)`，保证输入栏落在首屏），正文栏 `min-height` 跟随同一变量使两栏等高；面板底部 `.manuscript-agent-resizer` 用 Pointer Events 拖动改高度（底边跟随指针，向下拖变高；键盘 ↑/↓、双击复位），像素值存进 `state.json` 的 `textPanel.assistantHeight`。窄屏（≤1180px）上下堆叠时改用 50vh 起始。
+- 封面取景在浏览器内完成：`web/core.js::coverCropFit` 是纯函数，按「铺满取景框」的最小比例乘 zoom 计算图片位置，并把平移量夹紧到不露白边的区间，同时给出取景框对应的原图矩形；`cropCoverImage` 用 canvas 按该矩形输出 720×960 JPEG（先铺白底处理透明 PNG），再走原来的 `/api/novels/cover` 上传。取景弹窗单独挂在 `#overlay-root` 上，不经过 `modal()` 的清空逻辑，因此不会把下层的「编辑信息」关掉；Esc 只关取景层。
+
+### v2611.2 工作站页内对话列表
+
+- 对话记录从全局侧栏移入 AI 工作站页面：`web/workstation.js::viewWorkstation` 用 `.agent-layout` 把对话列表（`agentConversations`，`<aside id="agent-conversations">`）和对话主体并排摆放；列表来自 `state.ui.wsHistory`（`GET /api/history`），切换仍走 `POST /api/history/current`，不新增 API 或数据文件。
+- 列表的展开状态记在 `localStorage`（`novelhelper.ws-conversations-collapsed`），与侧栏偏好一样不进入小说数据；`«` / `☰` 按钮只重绘工作站。窄屏（≤820px）改为顶部横向卡片条，不遮挡输入栏。
+- 切换按钮曾在 `wsSwitching` 为真时调用 `go('writer')`，列表因此被画成 `disabled` 且之后没有重绘，表现为「选中一条后再也点不动」。现在先清标记再重绘，并在入口处用 `wsSwitching` 防止并发切换；成功后焦点回到当前条目。
+- `loadCurrentSession` 在客户端没有 `current_session` 时沿用 `/api/history` 返回的服务端 `current`，保证列表始终有一条高亮，不再出现「有列表但没有当前对话」的状态。
+
 ### v2610.3 桌面启动与端口
 
 - `ports.normalize_server_config` 在启动时把旧配置迁移为 `server.port_mode`：无端口或旧默认端口（普通 8765 / 调试 8766）转为 `auto`，其他合法端口保留为 `fixed`；无效显式端口抛出 `PortConfigError`，不静默回退。

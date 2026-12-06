@@ -5,7 +5,9 @@ import copy
 import ctypes
 import json
 import os
+import re
 import shutil
+import uuid
 from pathlib import Path
 
 from ._defaults import normalize_novel_mode
@@ -20,9 +22,11 @@ from ._paths import (
     novel_workspace_dir,
     validate_novel_id,
 )
+from .. import media
 
 _CONFIG_FILE = "config.json"
 _META_FILE = "novel.json"
+_COVER_NAME = re.compile(r'^cover-[a-f0-9]{8}\.(png|jpg|webp)$')
 _GLOBAL_ONLY_KEYS = {
     "active_novel_id", "initialized", "layout_version", "version", "onboarding",
     "language", "initial_language", "server",
@@ -151,6 +155,71 @@ def update_novel(novel_id: str, fields: dict) -> dict:
     meta["updated"] = now_str()
     _write_json(novel_data_dir(value) / _META_FILE, meta)
     return meta
+
+
+def _drop_cover_file(novel_id: str, filename: str) -> None:
+    if filename and _COVER_NAME.fullmatch(filename):
+        try:
+            (novel_data_dir(novel_id) / filename).unlink(missing_ok=True)
+        except OSError:
+            # The metadata no longer references this file; a locked leftover
+            # must not turn a successful cover change into an error response.
+            pass
+
+
+def save_novel_cover(novel_id: str, data_url: str) -> dict:
+    """Replace (or clear, with an empty data URL) the novel's cover image.
+
+    Files live beside ``novel.json`` so deleting the novel removes the cover
+    with the rest of its data.  A fresh random file name avoids stale browser
+    caches after a replacement.
+    """
+    value = validate_novel_id(novel_id)
+    meta = read_novel(value)
+    if not meta:
+        raise FileNotFoundError(value)
+    previous = str(meta.get("cover") or "")
+    if not data_url:
+        meta["cover"] = ""
+        meta["updated"] = now_str()
+        _write_json(novel_data_dir(value) / _META_FILE, meta)
+        _drop_cover_file(value, previous)
+        return meta
+    try:
+        content, extension = media.decode_image(data_url)
+    except ValueError as exc:
+        from ..localization import t
+        raise ValueError(t("errors.novel_cover_invalid")) from exc
+    filename = f"cover-{uuid.uuid4().hex[:8]}.{extension}"
+    path = novel_data_dir(value) / filename
+    temporary = path.with_suffix(path.suffix + ".tmp")
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        temporary.write_bytes(content)
+        os.replace(temporary, path)
+        meta["cover"] = filename
+        meta["updated"] = now_str()
+        _write_json(novel_data_dir(value) / _META_FILE, meta)
+    except Exception:
+        temporary.unlink(missing_ok=True)
+        path.unlink(missing_ok=True)
+        raise
+    if previous and previous != filename:
+        _drop_cover_file(value, previous)
+    return meta
+
+
+def novel_cover_file(novel_id: str, filename: str) -> tuple[Path, str]:
+    value = validate_novel_id(novel_id)
+    if not _COVER_NAME.fullmatch(str(filename or "")):
+        raise FileNotFoundError(filename)
+    meta = read_novel(value)
+    if not meta or meta.get("cover") != filename:
+        raise FileNotFoundError(filename)
+    path = novel_data_dir(value) / filename
+    if not path.is_file():
+        raise FileNotFoundError(filename)
+    return path, media.image_mime(filename)
 
 
 def _send_to_recycle_bin(paths: list[Path]) -> None:

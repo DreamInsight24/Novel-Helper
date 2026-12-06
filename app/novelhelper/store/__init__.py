@@ -63,8 +63,8 @@ from ._collections import (
 from ._backup import backup_all
 from ._novels import (
     create_novel, current_config, delete_novel, effective_config, list_novels, load_novel_config,
-    novel_config_template, open_novel, read_novel, save_novel_config,
-    set_active_novel, update_novel,
+    novel_config_template, novel_cover_file, open_novel, read_novel, save_novel_config,
+    save_novel_cover, set_active_novel, update_novel,
 )
 
 __all__ = [
@@ -84,6 +84,6 @@ __all__ = [
     'localized_default_for', 'seed_localized_defaults',
     'load_all', 'load_all_names', 'schema_for', 'known_collection', 'backup_all',
     'create_novel', 'current_config', 'delete_novel', 'effective_config', 'list_novels', 'load_novel_config',
-    'novel_config_template', 'open_novel', 'read_novel', 'save_novel_config',
-    'set_active_novel', 'update_novel',
+    'novel_config_template', 'novel_cover_file', 'open_novel', 'read_novel', 'save_novel_config',
+    'save_novel_cover', 'set_active_novel', 'update_novel',
 ]

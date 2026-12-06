@@ -153,7 +153,8 @@ function viewManuscript(main) {
       effort: saved.effort || '',
       revisionId: saved.revisionId || '',
       revision: null,
-      chapterCollapsed: !!saved.chapterCollapsed
+      chapterCollapsed: saved.chapterCollapsed !== false,
+      assistantHeight: Number(saved.assistantHeight) > 0 ? Number(saved.assistantHeight) : 0,
     };
   }
   const ui = state.ui.text;
@@ -191,6 +192,8 @@ function viewManuscript(main) {
     d.effort = ui.effort || '';
     d.revisionId = ui.revisionId || '';
     d.chapterCollapsed = !!ui.chapterCollapsed;
+    if (ui.assistantHeight) d.assistantHeight = ui.assistantHeight;
+    else delete d.assistantHeight;
     if (ui.pending) {
       const p = ui.pending;
       d.pending = {
@@ -256,6 +259,10 @@ function viewManuscript(main) {
   // ── 章节：完整写作的结果会自己出现在这里，也可以直接打开某一章 ──
   const chapterBooks = () => (state.chapters || []).filter(chapter =>
     /\.(md|txt)$/i.test(chapter.path || '') && !/(^|[\\/])plan[\\/]/.test(chapter.dir || ''));
+  // Whole-book export only merges top-level chapters; converted copies in
+  // output/txt and apart/* are separate artefacts and are not counted.
+  const bookChapterCount = () => chapterBooks()
+    .filter(chapter => !/(^|[\\/])(txt|apart)([\\/]|$)/.test(chapter.dir || '')).length;
   const chapterOrigins = () => ((state.db.state || {}).workstation || {}).chapters || {};
   const loadChapter = async (rel, name) => {
     if (!rel || ui.path === rel) return;
@@ -327,6 +334,30 @@ function viewManuscript(main) {
       });
   };
 
+  /** 新建空白章节：手写的章节不必先有正文，直接给一个空文件再打开。 */
+  const createChapter = async () => {
+    if (ui.pending) { toast(i18n.t('manuscript.ai_pending_block'), 'err'); return; }
+    if (ui.dirty) {
+      if (ui.path) { if (!await flushFile()) return; }
+      else if (!await manuscriptConfirm(i18n.t('manuscript.unsaved_clear'))) return;
+    }
+    const suggestion = i18n.t('manuscript.chapter_default_name', { number: chapterBooks().length + 1 });
+    askDialog(i18n.t('manuscript.chapter_new'), i18n.t('manuscript.chapter_name'), suggestion, async value => {
+      const name = String(value || '').trim();
+      if (!name) return;
+      try {
+        const res = await api('/api/chapters/new', { method: 'POST', body: { name } });
+        state.chapters = res.chapters || state.chapters;
+        // 新建后展开章节栏，否则用户看不到刚加的那一章。
+        ui.chapterCollapsed = false;
+        writeDraft(); touch('state', true);
+        await loadChapter(res.rel, res.name);
+      } catch (e) {
+        toast(e.message, 'err');
+      }
+    });
+  };
+
   const reorderChapter = async (sourcePath, targetPath, after) => {
     const books = chapterBooks();
     const sourceIndex = books.findIndex(book => book.path === sourcePath);
@@ -361,7 +392,7 @@ function viewManuscript(main) {
     const origins = chapterOrigins();
     const collapsed = ui.chapterCollapsed === true;
     const bar = h('section', { class: 'chapter-bar', 'aria-label': i18n.t('manuscript.chapters_title') });
-    bar.appendChild(h('button', {
+    const toggle = h('button', {
       class: 'chapter-bar-head', 'aria-expanded': String(!collapsed),
       title: i18n.t(collapsed ? 'manuscript.chapters_expand' : 'manuscript.chapters_collapse'),
       onclick: () => {
@@ -373,7 +404,15 @@ function viewManuscript(main) {
       h('span', { class: 'chapter-bar-caret', 'aria-hidden': 'true', text: collapsed ? '▸' : '▾' }),
       h('span', { class: 'chapter-bar-title', text: i18n.t('manuscript.chapters_title') }),
       h('span', { class: 'small muted', text: i18n.t('manuscript.chapters_count', { count: books.length }) }),
-      ui.path ? h('span', { class: 'chapter-bar-current small', text: manuscriptShortName(ui.path) }) : null));
+      ui.path ? h('span', { class: 'chapter-bar-current small', text: manuscriptShortName(ui.path) }) : null);
+    // 「+」放在标题栏里，收起时也能新建章节，不必先展开列表。
+    bar.appendChild(h('div', { class: 'chapter-bar-head-row' }, toggle,
+      h('button', {
+        class: 'chapter-bar-add', type: 'button', text: '+',
+        title: i18n.t('manuscript.chapter_new_hint'),
+        'aria-label': i18n.t('manuscript.chapter_new'),
+        onclick: createChapter
+      })));
     if (collapsed) return bar;
     const list = h('div', { class: 'chapter-bar-list' });
     let chapterDrag = null;
@@ -388,24 +427,16 @@ function viewManuscript(main) {
     books.forEach(chapter => {
       const origin = origins[chapter.path] || null;
       const index = books.indexOf(chapter);
+      // The card itself is not draggable: a long press must never start a drag.
+      // Only the small grip reorders; the card stays a normal click target.
       const chip = h('div', {
         class: 'chapter-chip' + (ui.path === chapter.path ? ' on' : ''),
-        draggable: 'true',
         oncontextmenu: event => {
           event.preventDefault();
           contextMenu([{
             label: i18n.t('manuscript.chapter_rename'),
             run: () => renameChapter(chapter)
           }], event);
-        },
-        ondragstart: event => {
-          if (event.target.closest?.('.chapter-chip-ai')) { event.preventDefault(); return; }
-          chapterDrag = chapter.path;
-          if (event.dataTransfer) {
-            event.dataTransfer.effectAllowed = 'move';
-            event.dataTransfer.setData('text/plain', chapter.path);
-          }
-          chip.classList.add('chapter-dragging');
         },
         ondragover: event => {
           if (!chapterDrag || chapterDrag === chapter.path) return;
@@ -429,13 +460,27 @@ function viewManuscript(main) {
           chapterDrag = null;
           clearChapterMarks();
           reorderChapter(source, chapter.path, after);
-        },
-        ondragend: () => { chapterDrag = null; clearChapterMarks(); }
+        }
       });
-      chip.appendChild(h('span', {
-        class: 'chapter-chip-drag', text: '⠿', title: i18n.t('manuscript.chapter_drag_hint'),
-        'aria-hidden': 'true'
-      }));
+      chip.appendChild(h('div', { class: 'chapter-chip-top' },
+        h('span', {
+          class: 'chapter-chip-drag', text: '⠿', draggable: 'true',
+          title: i18n.t('manuscript.chapter_drag_hint'), 'aria-hidden': 'true',
+          ondragstart: event => {
+            chapterDrag = chapter.path;
+            if (event.dataTransfer) {
+              event.dataTransfer.effectAllowed = 'move';
+              event.dataTransfer.setData('text/plain', chapter.path);
+              if (typeof event.dataTransfer.setDragImage === 'function') {
+                try { event.dataTransfer.setDragImage(chip, 16, 16); } catch (e) { /* optional */ }
+              }
+            }
+            chip.classList.add('chapter-dragging');
+          },
+          ondragend: () => { chapterDrag = null; clearChapterMarks(); }
+        }),
+        h('span', { class: 'chapter-chip-size small muted',
+          text: i18n.t('manuscript.chapter_size', { size: Math.ceil((chapter.size || 0) / 1024) }) })));
       chip.appendChild(h('button', {
         class: 'chapter-chip-open', title: chapter.path,
         onclick: () => loadChapter(chapter.path, chapter.name),
@@ -445,8 +490,7 @@ function viewManuscript(main) {
           const target = books[index + (event.key === 'ArrowLeft' ? -1 : 1)];
           if (target) reorderChapter(chapter.path, target.path, event.key === 'ArrowRight');
         }
-      }, h('span', { class: 'chapter-chip-name', text: manuscriptChapterName(chapter.path) }),
-         h('span', { class: 'chapter-chip-size small muted', text: i18n.t('manuscript.chapter_size', { size: Math.max(1, Math.round((chapter.size || 0) / 1024)) }) })));
+      }, h('span', { class: 'chapter-chip-name', text: manuscriptChapterName(chapter.path) })));
       if (origin && origin.session_id) {
         chip.appendChild(h('button', {
           class: 'chapter-chip-ai', text: i18n.t('manuscript.chapter_ai'),
@@ -920,7 +964,7 @@ function viewManuscript(main) {
       rows: 2, class: 'manuscript-agent-input', value: assistantPrompt,
       'aria-label': i18n.t('revision.placeholder'),
       placeholder: i18n.t('revision.placeholder'),
-      oninput: e => { assistantPrompt = e.target.value; ui.assistantPrompt = assistantPrompt; },
+      oninput: e => { assistantPrompt = e.target.value; ui.assistantPrompt = assistantPrompt; autoGrow(e.target); },
       onkeydown: e => {
         if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && !e.isComposing) {
           e.preventDefault();
@@ -973,6 +1017,66 @@ function viewManuscript(main) {
         { running: ui.revisionRunning, stage: ui.revisionStage }, revisionHandlers));
     };
     revisionPaint();
+    // 对话框高度可调：拖底部把手改变高度，正文栏跟着长高；双击恢复默认。
+    const workspaceOf = () => (typeof panel.closest === 'function' ? panel.closest('.manuscript-workspace') : null);
+    const applyHeight = value => {
+      const viewport = (typeof window !== 'undefined' && window.innerHeight) || 800;
+      const next = Math.max(320, Math.min(Math.round(viewport * 0.9), Math.round(value)));
+      const target = workspaceOf();
+      if (target && target.style && typeof target.style.setProperty === 'function') {
+        target.style.setProperty('--agent-h', next + 'px');
+      }
+      ui.assistantHeight = next;
+      return next;
+    };
+    const currentHeight = () => {
+      const box = typeof panel.getBoundingClientRect === 'function' ? panel.getBoundingClientRect() : null;
+      return (box && box.height) || ui.assistantHeight || 480;
+    };
+    const resizer = h('div', {
+      class: 'manuscript-agent-resizer', role: 'separator', tabindex: '0',
+      'aria-orientation': 'horizontal', 'aria-label': i18n.t('manuscript.agent_resize'),
+      title: i18n.t('manuscript.agent_resize'),
+      onpointerdown: event => {
+        if (event.button !== undefined && event.button !== 0) return;
+        event.preventDefault();
+        const startY = event.clientY;
+        const startHeight = currentHeight();
+        const pointerId = event.pointerId;
+        // 握把在面板底边：跟着指针走，向下拖变高、向上拖变矮。
+        const move = e => { applyHeight(startHeight + (e.clientY - startY)); };
+        const finish = () => {
+          resizer.removeEventListener('pointermove', move);
+          resizer.removeEventListener('pointerup', finish);
+          resizer.removeEventListener('pointercancel', finish);
+          try { resizer.releasePointerCapture?.(pointerId); } catch (e) { /* 指针已释放 */ }
+          writeDraft(); touch('state', true);
+        };
+        try { resizer.setPointerCapture?.(pointerId); } catch (e) { /* 部分环境不支持指针捕获 */ }
+        resizer.addEventListener('pointermove', move);
+        resizer.addEventListener('pointerup', finish);
+        resizer.addEventListener('pointercancel', finish);
+      },
+      onkeydown: event => {
+        // 与拖动同向：↓ 把底边往下推、变高；↑ 变矮。
+        const step = event.key === 'ArrowDown' ? 32 : event.key === 'ArrowUp' ? -32 : 0;
+        if (!step) return;
+        event.preventDefault();
+        applyHeight(currentHeight() + step);
+        writeDraft(); touch('state', true);
+      },
+      ondblclick: () => {
+        ui.assistantHeight = 0;
+        const target = workspaceOf();
+        if (target && target.style && typeof target.style.removeProperty === 'function') {
+          target.style.removeProperty('--agent-h');
+        }
+        writeDraft(); touch('state', true);
+      }
+    });
+    panel.appendChild(resizer);
+    // 输入框按内容长高（最多到 CSS 的 max-height），长提示词不必在两条里挤。
+    if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => autoGrow(chatInput));
     return panel;
   };
 
@@ -992,6 +1096,60 @@ function viewManuscript(main) {
   const redoBtn = h('button', {text:i18n.t('manuscript.redo'), title:'Ctrl+Shift+Z', onclick:() => undoEdit(true)});
   refreshUndoState = () => { undoBtn.disabled = !ui.undo.length; redoBtn.disabled = !ui.redo.length; };
   refreshUndoState();
+  // 全书导出：按章节栏的顺序合并，后端负责书名页、章节标题与段落排版。
+  const openBookExport = () => {
+    let format = 'txt';
+    const options = [
+      ['txt', 'book.format_txt', 'book.format_txt_desc'],
+      ['md', 'book.format_md', 'book.format_md_desc'],
+      ['docx', 'book.format_docx', 'book.format_docx_desc']
+    ];
+    const buttons = [];
+    const pick = id => {
+      format = id;
+      buttons.forEach(button => {
+        const on = button.dataset.format === id;
+        button.classList.toggle('on', on);
+        button.setAttribute('aria-pressed', String(on));
+      });
+    };
+    const picker = h('div', { class: 'book-format-picker', role: 'radiogroup', 'aria-label': i18n.t('book.format') },
+      options.map(([id, label, desc]) => {
+        const button = h('button', {
+          type: 'button', class: 'book-format-option', dataset: { format: id },
+          'aria-pressed': String(id === format), onclick: () => pick(id)
+        }, h('strong', { text: i18n.t(label) }), h('span', { text: i18n.t(desc) }));
+        buttons.push(button);
+        return button;
+      }));
+    pick(format);
+    const body = h('div', { class: 'book-export' },
+      h('p', { class: 'small muted', text: i18n.t('book.export_desc') }),
+      picker,
+      h('p', { class: 'small muted', text: i18n.t('book.chapter_count', { count: bookChapterCount() }) }),
+      h('p', { class: 'small muted', text: i18n.t('book.export_hint') }));
+    const exportButton = h('button', {
+      class: 'primary', text: i18n.t('common.export'), dataset: { noclose: '1' },
+      onclick: async () => {
+        exportButton.disabled = true;
+        try {
+          if (!await flushFile()) { exportButton.disabled = false; return; }
+          const result = await api('/api/book/export', { method: 'POST', body: { format } });
+          toast(i18n.t('manuscript.exported_size', {
+            path: result.path, size: ((result.size || 0) / 1024).toFixed(1)
+          }), 'ok');
+          dialog.close();
+        } catch (error) {
+          toast(i18n.t('common.export_failed_reason', { reason: error.message }), 'err');
+          exportButton.disabled = false;
+        }
+      }
+    });
+    const dialog = modal(i18n.t('book.export_title'), body, [
+      h('button', { text: i18n.t('common.cancel'), onclick: () => dialog.close() }),
+      exportButton
+    ], null, { size: 'form' });
+  };
   const toolbar = h('div', {class:'manuscript-toolbar'},
     h('button', {
       class: 'primary manuscript-ai-toggle' + (ui.assistant ? ' on' : ''),
@@ -1010,10 +1168,17 @@ function viewManuscript(main) {
     h('span', {class:'toolbar-sep'}),
     h('button', {text:i18n.t('common.save'), onclick:saveLocal}),
     h('button', {text:i18n.t('manuscript.export_txt_btn'), onclick:() => exportAs(ui.value)}),
+    h('button', {text:i18n.t('book.export_title'), onclick:openBookExport}),
     h('button', {text:i18n.t('manuscript.to_chapter'), onclick:importToChapter}));
   const workspace = h('div', { class: 'manuscript-workspace' + (ui.assistant ? '' : ' assistant-off') },
     h('div', { class: 'manuscript-main' }, editBox),
     ui.assistant ? assistantPanel() : null);
+  if (ui.assistant && ui.assistantHeight > 0 && workspace.style &&
+      typeof workspace.style.setProperty === 'function') {
+    const viewport = (typeof window !== 'undefined' && window.innerHeight) || 800;
+    const height = Math.max(320, Math.min(Math.round(viewport * 0.9), ui.assistantHeight));
+    workspace.style.setProperty('--agent-h', height + 'px');
+  }
   const panel = h('div', {class:'card manuscript-editor-panel'},
     toolbar, cleanTools, h('div', {class:'manuscript-document-name'}, pathHint), workspace, statLine);
   main.appendChild(panel);

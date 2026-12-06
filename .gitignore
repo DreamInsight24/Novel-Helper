@@ -24,3 +24,5 @@ Thumbs.db
 
 # 面向小组
 docs/requirements2gm/
+.shots-tmp/
+.tools/

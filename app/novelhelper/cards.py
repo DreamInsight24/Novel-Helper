@@ -3,8 +3,6 @@
 """Global OC cards and local images, independent from novel collections."""
 from __future__ import annotations
 
-import base64
-import binascii
 import json
 import os
 from pathlib import Path
@@ -13,11 +11,11 @@ import tempfile
 import threading
 import uuid
 
-from . import store
+from . import media, store
 from .localization import t
 
 _LOCK = threading.RLock()
-IMAGE_LIMIT = 2 * 1024 * 1024
+IMAGE_LIMIT = media.IMAGE_LIMIT
 _IMAGE_NAME = re.compile(r'^[a-f0-9]{32}\.(png|jpg|webp)$')
 
 
@@ -105,22 +103,11 @@ def save_image(rid: str, data_url: str) -> dict:
         card = next((item for item in data['items'] if item['id'] == rid), None)
         if card is None:
             raise ValueError(t('cards.not_found'))
-        if not isinstance(data_url, str) or len(data_url) > IMAGE_LIMIT * 4 // 3 + 100:
-            raise ValueError(t('cards.image_invalid'))
-        match = re.fullmatch(r'data:image/(png|jpeg|webp);base64,([A-Za-z0-9+/=\r\n]+)', data_url)
-        if not match:
-            raise ValueError(t('cards.image_invalid'))
         try:
-            content = base64.b64decode(match[2], validate=True)
-        except (ValueError, binascii.Error) as exc:
+            content, extension = media.decode_image(data_url)
+        except ValueError as exc:
             raise ValueError(t('cards.image_invalid')) from exc
-        kind = match[1]
-        valid = (kind == 'png' and content.startswith(b'\x89PNG\r\n\x1a\n') and len(content) >= 24
-                 or kind == 'jpeg' and content.startswith(b'\xff\xd8\xff') and content.endswith(b'\xff\xd9')
-                 or kind == 'webp' and content.startswith(b'RIFF') and content[8:12] == b'WEBP')
-        if not valid or len(content) > IMAGE_LIMIT:
-            raise ValueError(t('cards.image_invalid'))
-        filename = uuid.uuid4().hex + ('.jpg' if kind == 'jpeg' else '.' + kind)
+        filename = uuid.uuid4().hex + '.' + extension
         path = store.DATA_DIR / 'card_images' / filename
         _atomic(path, content)
         card['image'] = filename

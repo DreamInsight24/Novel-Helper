@@ -142,11 +142,11 @@ BRAINSTORM_WORK_PROMPT = """任务：给出若干条彼此有差异的后续走�
 
 DEFAULT_MODES = [
     {
-        "id": "logic", "label": "逻辑写作", "kind": "write",
-        "desc": "核对设定一致性，整理约束、风险与推进节点",
-        "prompt_key": "defaults.mode.logic_prompt", "fallback_prompt": LOGIC_WORK_PROMPT,
-        "model": "", "effort": "high", "max_tokens": 8192,
-        "top_p": 0.95, "temperature": None, "thinking": True, "use_target_chars": False,
+        "id": "draft", "label": "完整写作", "kind": "write",
+        "desc": "根据设定与提示词生成完整正文",
+        "prompt_key": "defaults.mode.draft_prompt", "fallback_prompt": DRAFT_WORK_PROMPT,
+        "model": "", "effort": "low", "max_tokens": 100000,
+        "top_p": 0.95, "temperature": None, "thinking": True, "use_target_chars": True,
         "builtin": True,
     },
     {
@@ -158,19 +158,11 @@ DEFAULT_MODES = [
         "builtin": True,
     },
     {
-        "id": "draft", "label": "完整写作", "kind": "write",
-        "desc": "根据设定与提示词生成完整正文",
-        "prompt_key": "defaults.mode.draft_prompt", "fallback_prompt": DRAFT_WORK_PROMPT,
-        "model": "", "effort": "low", "max_tokens": 100000,
-        "top_p": 0.95, "temperature": None, "thinking": True, "use_target_chars": True,
-        "builtin": True,
-    },
-    {
-        "id": "polish", "label": "润色修订", "kind": "process",
-        "desc": "按指定问题修订文本，保留事实与情节",
-        "prompt_key": "defaults.mode.polish_prompt", "fallback_prompt": POLISH_WORK_PROMPT,
-        "model": "", "effort": "medium", "max_tokens": 100000,
-        "top_p": 0.95, "temperature": None, "thinking": False, "use_target_chars": False,
+        "id": "logic", "label": "逻辑写作", "kind": "write",
+        "desc": "核对设定一致性，整理约束、风险与推进节点",
+        "prompt_key": "defaults.mode.logic_prompt", "fallback_prompt": LOGIC_WORK_PROMPT,
+        "model": "", "effort": "high", "max_tokens": 8192,
+        "top_p": 0.95, "temperature": None, "thinking": True, "use_target_chars": False,
         "builtin": True,
     },
     {
@@ -178,6 +170,14 @@ DEFAULT_MODES = [
         "desc": "给出多条有差异的后续方向供选择",
         "prompt_key": "defaults.mode.brainstorm_prompt", "fallback_prompt": BRAINSTORM_WORK_PROMPT,
         "model": "", "effort": "high", "max_tokens": 32768,
+        "top_p": 0.95, "temperature": None, "thinking": False, "use_target_chars": False,
+        "builtin": True,
+    },
+    {
+        "id": "polish", "label": "润色修订", "kind": "process",
+        "desc": "按指定问题修订文本，保留事实与情节",
+        "prompt_key": "defaults.mode.polish_prompt", "fallback_prompt": POLISH_WORK_PROMPT,
+        "model": "", "effort": "medium", "max_tokens": 100000,
         "top_p": 0.95, "temperature": None, "thinking": False, "use_target_chars": False,
         "builtin": True,
     },

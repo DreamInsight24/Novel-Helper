@@ -320,7 +320,9 @@ function viewModes(main) {
   state.ui.modes = state.ui.modes || {};
   const ui = state.ui.modes;
   ui.kind = ui.kind === 'process' ? 'process' : 'write';
-  const listModes = () => modes.filter(m => modeKind(m) === ui.kind);
+  const listModes = () => ui.kind === 'write'
+    ? orderWriteModes(modes.filter(m => modeKind(m) === 'write'))
+    : modes.filter(m => modeKind(m) === ui.kind);
   if (!listModes().some(m => m.id === ui.sel)) {
     ui.sel = listModes().length ? listModes()[0].id : '';
   }

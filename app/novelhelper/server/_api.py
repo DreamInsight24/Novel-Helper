@@ -167,6 +167,21 @@ class _ApiMixin:
             logger.log_event("NOVEL", "update", novel_id=novel["id"])
             self._json({"ok": True, "novel": novel})
             return
+        if method == "POST" and path == "/api/novels/cover":
+            body = self._body()
+            if not isinstance(body, dict):
+                raise ValueError(t("errors.novel_cover_invalid"))
+            novel = store.save_novel_cover(body.get("id") or "", body.get("data_url") or "")
+            logger.log_event("NOVEL", "cover", novel_id=novel["id"])
+            self._json({"ok": True, "novel": novel, "novels": store.list_novels()})
+            return
+        if method == "GET" and path.startswith("/api/novels/cover/"):
+            parts = path[len("/api/novels/cover/"):].split("/")
+            if len(parts) != 2:
+                raise FileNotFoundError(path)
+            target, content_type = store.novel_cover_file(parts[0], parts[1])
+            self._send(200, target.read_bytes(), content_type)
+            return
         if method == "POST" and path == "/api/novels/delete":
             if _RUN_STATE.get("busy"):
                 self._error(t("errors.generation_locked"), status=409)
@@ -360,6 +375,14 @@ class _ApiMixin:
                         "chapters": project.list_chapters()})
             return
 
+        if path == "/api/chapters/new" and method == "POST":
+            body = self._body()
+            target = project.create_chapter(str(body.get("name") or ""))
+            logger.log_event("DATA", "chapter_new", path=str(target))
+            self._json({"ok": True, "path": str(target), "rel": project.rel_str(target),
+                        "name": target.name, "chapters": project.list_chapters()})
+            return
+
         if path == "/api/chapters/rename" and method == "POST":
             body = self._body()
             rel = str(body.get("path") or "")
@@ -381,6 +404,18 @@ class _ApiMixin:
                 raise ValueError(t('errors.chapter_order_invalid'))
             chapters = project.reorder_chapters([str(item) for item in paths if item])
             self._json({"ok": True, "chapters": chapters})
+            return
+
+        if path == "/api/book/export" and method == "POST":
+            if not store.active_novel_id():
+                self._error(t('errors.novel_active_required'), status=409)
+                return
+            body = self._body()
+            fmt = str(body.get("format") or "txt").lower()
+            target = project.export_book(fmt)
+            logger.log_event("DATA", "book_export", format=fmt, path=str(target))
+            self._json({"ok": True, "format": fmt, "path": str(target),
+                        "rel": project.rel_str(target), "size": target.stat().st_size})
             return
 
         if path == "/api/output" and method == "POST":

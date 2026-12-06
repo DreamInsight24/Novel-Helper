@@ -69,6 +69,7 @@ const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
     await page.evaluate(id=>switchNovel(id),novel);
     await page.evaluate(()=>go('characters'));
     await page.getByRole('button',{name:await page.evaluate(()=>i18n.t('records.new',{singular:defFor('characters').singular})),exact:true}).click();
+    await (await button('records.new_blank',page.getByRole('dialog'))).click();
     await page.locator('.record-name-input').fill('A');
     await page.getByRole('tab',{name:await text('records.tab_relations'),exact:true}).click();
     const newLink=async name=>{

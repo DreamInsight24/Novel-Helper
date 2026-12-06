@@ -388,6 +388,19 @@ function modesOfKind(kind) {
   return allModes().filter(mode => modeKind(mode) === kind);
 }
 
+// 写稿模式的展示顺序：成稿在前，再往下才是框架、逻辑与灵感。
+// 内置模式按这个顺序排，自定义模式保持原顺序排在后面。
+const WRITE_MODE_ORDER = ['draft', 'outline', 'logic', 'brainstorm'];
+
+function modeRank(id) {
+  const index = WRITE_MODE_ORDER.indexOf(String(id || ''));
+  return index < 0 ? WRITE_MODE_ORDER.length : index;
+}
+
+function orderWriteModes(items) {
+  return (items || []).slice().sort((a, b) => modeRank(a.id) - modeRank(b.id));
+}
+
 function findById(name, id) { return collItems(name).find(r => r.id === id) || null; }
 
 function presetsOf(name) {
@@ -673,6 +686,60 @@ window.addEventListener('unhandledrejection', e => {
 // ═══════════════════════════════════════════
 // 侧栏与路由
 // ═══════════════════════════════════════════
+const SIDEBAR_KEY = 'novelhelper.sidebar-collapsed';
+
+/** 侧栏收起只是界面偏好：记在 localStorage，刷新后保持，不写进小说数据。 */
+function sidebarCollapsed() {
+  if (typeof state.ui.sidebarCollapsed === 'boolean') return state.ui.sidebarCollapsed;
+  let collapsed = false;
+  try { collapsed = localStorage.getItem(SIDEBAR_KEY) === '1'; }
+  catch (e) { collapsed = false; }
+  state.ui.sidebarCollapsed = collapsed;
+  return collapsed;
+}
+
+function applySidebarState() {
+  const collapsed = sidebarCollapsed();
+  if (document.body && document.body.classList) {
+    document.body.classList.toggle('sidebar-collapsed', collapsed);
+  }
+  const toggle = document.getElementById('sidebar-toggle');
+  if (toggle) {
+    toggle.title = i18n.t('common.collapse_nav');
+    toggle.setAttribute('aria-label', i18n.t('common.collapse_nav'));
+    toggle.setAttribute('aria-expanded', String(!collapsed));
+  }
+  const open = document.getElementById('sidebar-open');
+  if (open) {
+    open.title = i18n.t('common.expand_nav');
+    open.setAttribute('aria-label', i18n.t('common.expand_nav'));
+    open.setAttribute('aria-expanded', String(!collapsed));
+  }
+}
+
+function setSidebarCollapsed(collapsed) {
+  state.ui.sidebarCollapsed = !!collapsed;
+  try { localStorage.setItem(SIDEBAR_KEY, collapsed ? '1' : '0'); }
+  catch (e) { /* 无存储环境时只在本次会话生效 */ }
+  applySidebarState();
+  // 收起/展开后正文宽度变了，把当前可见的导航项重新滚进视野。
+  if (!collapsed) {
+    const nav = document.getElementById('nav');
+    nav?.querySelector('.nav-item.active')?.scrollIntoView?.({ block: 'nearest' });
+  }
+}
+
+function wireSidebarToggle() {
+  if (typeof document === 'undefined' || !document.getElementById) return;
+  document.getElementById('sidebar-toggle')?.addEventListener('click', () => setSidebarCollapsed(true));
+  document.getElementById('sidebar-open')?.addEventListener('click', () => setSidebarCollapsed(false));
+  applySidebarState();
+}
+
+if (typeof document !== 'undefined' && document && typeof document.getElementById === 'function') {
+  wireSidebarToggle();
+}
+
 const HOME_NAV = [
   { id: 'home', label: i18n.t('novels.home') },
   { id: 'cards', label: i18n.t('nav.cards') },
@@ -680,7 +747,6 @@ const HOME_NAV = [
 ];
 
 const NOVEL_NAV = [
-  { history: true },
   { group: i18n.t('nav.group_writing'), groupKey: 'writing' },
   { id: 'writer', label: i18n.t('nav.writer') },
   { id: 'text', label: i18n.t('nav.text') },
@@ -714,7 +780,6 @@ function renderNav() {
   }
   let skip = false;
   for (const entry of items) {
-    if (entry.history) { renderWorkstationHistory(nav); continue; }
     if (entry.settings) {
       const collapsed = state.ui.navCollapsed.settings === true;
       nav.appendChild(h('div', { class: 'nav-group nav-settings-head' },
@@ -905,6 +970,280 @@ async function openSettings() {
   go('settings');
 }
 
+/** Deterministic hue so a novel keeps the same generated cover across renames and visits. */
+function novelCoverHue(item) {
+  const seed = String((item && item.id) || (item && item.title) || '');
+  let hash = 0;
+  for (const char of seed) hash = (hash * 31 + char.codePointAt(0)) >>> 0;
+  return hash % 360;
+}
+
+/** Minimal geometric cover drawn locally; no extra files or global images. */
+function defaultNovelCover(item) {
+  const hue = novelCoverHue(item);
+  const hue2 = (hue + 38) % 360;
+  const cx = 214 + (hue % 4) * 16;
+  const cy = 70 + (hue % 5) * 9;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 400">
+<defs>
+<linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+<stop offset="0" stop-color="hsl(${hue}, 52%, 81%)"/>
+<stop offset="1" stop-color="hsl(${hue2}, 46%, 58%)"/>
+</linearGradient>
+<linearGradient id="fade" x1="0" y1="0" x2="0" y2="1">
+<stop offset="0.4" stop-color="#0f172a" stop-opacity="0"/>
+<stop offset="1" stop-color="#0f172a" stop-opacity="0.26"/>
+</linearGradient>
+</defs>
+<rect width="300" height="400" fill="url(#bg)"/>
+<rect width="300" height="400" fill="url(#fade)"/>
+<circle cx="${cx}" cy="${cy}" r="118" fill="#ffffff" fill-opacity="0.12"/>
+<circle cx="${cx}" cy="${cy}" r="66" fill="none" stroke="#ffffff" stroke-opacity="0.4" stroke-width="1.4"/>
+<path d="M-30 300 C 60 268 130 306 200 280 S 300 256 330 272" fill="none" stroke="#ffffff" stroke-opacity="0.34" stroke-width="2"/>
+<path d="M-30 330 C 70 302 140 334 210 312 S 300 292 330 306" fill="none" stroke="#ffffff" stroke-opacity="0.18" stroke-width="1.2"/>
+<circle cx="62" cy="336" r="3" fill="#ffffff" fill-opacity="0.5"/>
+<circle cx="50" cy="352" r="1.6" fill="#ffffff" fill-opacity="0.35"/>
+<path d="M36 58 h30" stroke="#ffffff" stroke-opacity="0.5" stroke-width="2" stroke-linecap="round"/>
+</svg>`;
+  return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+}
+
+function novelCoverSource(item) {
+  if (item && item.cover) {
+    return '/api/novels/cover/' + encodeURIComponent(item.id) + '/' + encodeURIComponent(item.cover);
+  }
+  return defaultNovelCover(item);
+}
+
+function novelCoverImage(item) {
+  const img = h('img', { src: novelCoverSource(item), alt: '', loading: 'lazy', draggable: 'false' });
+  img.addEventListener('error', () => {
+    if (!img.src.startsWith('data:')) img.src = defaultNovelCover(item);
+  });
+  return img;
+}
+
+// ═══════════════════════════════════════════
+// 封面取景：导入前在 3:4 取景框里拖动 / 缩放，取景框内始终铺满图片
+// ═══════════════════════════════════════════
+const COVER_CROP_MAX_ZOOM = 4;
+const COVER_CROP_SIZE = { width: 252, height: 336 };
+const COVER_CROP_OUTPUT = { width: 720, height: 960 };
+
+/**
+ * 取景框与图片的几何关系。zoom=1 表示「刚好铺满取景框」，
+ * 返回图片在屏幕上的尺寸/位置，以及取景框对应的原图矩形（供 canvas 裁切）。
+ */
+function coverCropFit(natural, stage, zoom, dx, dy) {
+  const nw = Math.max(1, Number(natural && natural.width) || 1);
+  const nh = Math.max(1, Number(natural && natural.height) || 1);
+  const sw = Math.max(1, Number(stage && stage.width) || 1);
+  const sh = Math.max(1, Number(stage && stage.height) || 1);
+  const z = Math.max(1, Math.min(COVER_CROP_MAX_ZOOM, Number(zoom) || 1));
+  // 覆盖取景框的最小比例；再乘 zoom 保证框内没有空白。
+  const scale = Math.max(sw / nw, sh / nh) * z;
+  const width = nw * scale;
+  const height = nh * scale;
+  const centerX = (sw - width) / 2;
+  const centerY = (sh - height) / 2;
+  // 夹紧到「左/上不露底、右/下不露底」的区间。
+  const x = Math.min(0, Math.max(sw - width, centerX + (Number(dx) || 0)));
+  const y = Math.min(0, Math.max(sh - height, centerY + (Number(dy) || 0)));
+  return {
+    zoom: z, scale, x, y, width, height,
+    dx: x - centerX, dy: y - centerY,
+    source: {
+      x: -x / scale, y: -y / scale,
+      width: sw / scale, height: sh / scale
+    }
+  };
+}
+
+/**
+ * 选择图片后先取景：拖动移动、滚轮/滑杆缩放，确认后输出 720×960 的 3:4 JPEG。
+ * 取消或读图失败时 resolve(null)。
+ */
+function cropCoverImage(file) {
+  return new Promise((resolve, reject) => {
+    let url = '';
+    try { url = URL.createObjectURL(file); }
+    catch (e) { reject(new Error(i18n.t('novels.crop_failed'))); return; }
+    let released = false;
+    const release = () => {
+      if (released) return;
+      released = true;
+      try { URL.revokeObjectURL(url); } catch (e) { /* 已经释放 */ }
+    };
+    const image = new Image();
+    image.onerror = () => { release(); reject(new Error(i18n.t('novels.crop_failed'))); };
+    image.onload = () => {
+      const natural = { width: image.naturalWidth, height: image.naturalHeight };
+      if (!natural.width || !natural.height) {
+        release();
+        reject(new Error(i18n.t('novels.crop_failed')));
+        return;
+      }
+      let zoom = 1, dx = 0, dy = 0;
+      let fit = coverCropFit(natural, COVER_CROP_SIZE, zoom, dx, dy);
+      let settled = false;
+      const finish = value => {
+        if (settled) return;
+        settled = true;
+        release();
+        resolve(value);
+      };
+
+      const photo = h('img', { class: 'cover-crop-photo', alt: '', draggable: 'false', src: url });
+      const stage = h('div', {
+        class: 'cover-crop-stage', tabindex: '0', role: 'application',
+        'aria-label': i18n.t('novels.crop_viewport')
+      }, photo);
+      const slider = h('input', {
+        type: 'range', min: '100', max: String(COVER_CROP_MAX_ZOOM * 100), step: '1', value: '100',
+        'aria-label': i18n.t('novels.crop_zoom')
+      });
+      const zoomLabel = h('span', { class: 'small muted cover-crop-zoom-label', text: '100%' });
+
+      function apply() {
+        fit = coverCropFit(natural, COVER_CROP_SIZE, zoom, dx, dy);
+        dx = fit.dx; dy = fit.dy;
+        photo.style.width = fit.width + 'px';
+        photo.style.height = fit.height + 'px';
+        photo.style.transform = 'translate3d(' + fit.x + 'px, ' + fit.y + 'px, 0)';
+        slider.value = String(Math.round(fit.zoom * 100));
+        zoomLabel.textContent = Math.round(fit.zoom * 100) + '%';
+      }
+      const setZoom = value => {
+        zoom = Math.max(1, Math.min(COVER_CROP_MAX_ZOOM, Number(value) || 1));
+        apply();
+      };
+      const reset = () => { zoom = 1; dx = 0; dy = 0; apply(); };
+      const renderCrop = () => {
+        const canvas = document.createElement('canvas');
+        canvas.width = COVER_CROP_OUTPUT.width;
+        canvas.height = COVER_CROP_OUTPUT.height;
+        const ctx = typeof canvas.getContext === 'function' ? canvas.getContext('2d') : null;
+        if (!ctx) return '';
+        // 先铺白底：带透明通道的 PNG 不会变成黑块。
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.imageSmoothingEnabled = true;
+        if ('imageSmoothingQuality' in ctx) ctx.imageSmoothingQuality = 'high';
+        ctx.drawImage(image, fit.source.x, fit.source.y, fit.source.width, fit.source.height,
+          0, 0, canvas.width, canvas.height);
+        try { return canvas.toDataURL('image/jpeg', 0.9); }
+        catch (e) { return ''; }
+      };
+
+      slider.addEventListener('input', () => setZoom(Number(slider.value) / 100));
+      let drag = null;
+      stage.addEventListener('pointerdown', event => {
+        if (event.button !== undefined && event.button !== 0) return;
+        event.preventDefault();
+        drag = { x: event.clientX, y: event.clientY, dx, dy };
+        try { stage.setPointerCapture?.(event.pointerId); } catch (e) { /* 可选能力 */ }
+      });
+      stage.addEventListener('pointermove', event => {
+        if (!drag) return;
+        dx = drag.dx + (event.clientX - drag.x);
+        dy = drag.dy + (event.clientY - drag.y);
+        apply();
+      });
+      const endDrag = () => { drag = null; };
+      stage.addEventListener('pointerup', endDrag);
+      stage.addEventListener('pointercancel', endDrag);
+      stage.addEventListener('wheel', event => {
+        event.preventDefault();
+        setZoom(zoom * (event.deltaY < 0 ? 1.1 : 1 / 1.1));
+      }, { passive: false });
+      stage.addEventListener('keydown', event => {
+        const step = event.shiftKey ? 40 : 12;
+        if (event.key === 'ArrowLeft') dx -= step;
+        else if (event.key === 'ArrowRight') dx += step;
+        else if (event.key === 'ArrowUp') dy -= step;
+        else if (event.key === 'ArrowDown') dy += step;
+        else return;
+        event.preventDefault();
+        apply();
+      });
+      stage.addEventListener('dblclick', reset);
+
+      const previousFocus = typeof document !== 'undefined' ? document.activeElement : null;
+      let closed = false;
+      const overlay = h('div', { class: 'overlay crop-overlay' });
+      const closeDialog = () => {
+        if (closed) return;
+        closed = true;
+        overlay.remove();
+        document.removeEventListener('keydown', onKey, true);
+        finish(null);
+        try { previousFocus?.focus?.({ preventScroll: true }); } catch (e) { /* 原元素可能已移除 */ }
+      };
+      const onKey = event => {
+        if (event.key !== 'Escape') return;
+        // 取景框叠在「编辑信息」上：Esc 只关最上面这一层。
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        closeDialog();
+      };
+      const useButton = h('button', {
+        class: 'primary', text: i18n.t('novels.crop_use'), dataset: { noclose: '1' },
+        onclick: () => {
+          const dataUrl = renderCrop();
+          if (!dataUrl) { toast(i18n.t('novels.crop_failed'), 'err'); return; }
+          finish(dataUrl);
+          closeDialog();
+        }
+      });
+      const body = h('div', { class: 'cover-crop' },
+        h('div', { class: 'cover-crop-frame' }, stage),
+        h('div', { class: 'cover-crop-controls' },
+          h('label', { class: 'cover-crop-zoom' },
+            h('span', { class: 'small muted', text: i18n.t('novels.crop_zoom') }),
+            slider, zoomLabel),
+          h('button', { type: 'button', class: 'mini', text: i18n.t('novels.crop_reset'), onclick: reset })),
+        h('p', { class: 'small muted', text: i18n.t('novels.crop_desc') }));
+      const foot = h('div', { class: 'dlg-foot' },
+        h('button', { text: i18n.t('common.cancel'), onclick: closeDialog }),
+        useButton);
+      foot.addEventListener('click', event => {
+        const button = event.target.closest('button');
+        if (button && button.dataset.noclose === undefined) closeDialog();
+      });
+      const dialog = h('div', {
+        class: 'dialog', role: 'dialog', 'aria-modal': 'true',
+        'aria-label': i18n.t('novels.crop_title'), dataset: { size: 'form' }
+      }, h('h3', { text: i18n.t('novels.crop_title') }), body, foot);
+      dialog.addEventListener('keydown', event => {
+        if (event.key !== 'Tab') return;
+        const controls = [...dialog.querySelectorAll('button, input, [tabindex="0"]')]
+          .filter(node => !node.disabled);
+        const first = controls[0], last = controls[controls.length - 1];
+        if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); }
+        else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
+      });
+      overlay.appendChild(dialog);
+      overlay.addEventListener('click', event => { if (event.target === overlay) closeDialog(); });
+      const root = document.getElementById('overlay-root') || document.body;
+      root.appendChild(overlay);
+      document.addEventListener('keydown', onKey, true);
+      apply();
+      requestAnimationFrame(() => { if (!closed) useButton.focus({ preventScroll: true }); });
+    };
+    image.src = url;
+  });
+}
+
+function novelMenuItems(item) {
+  if (item.ok === false) {
+    return [{ label: i18n.t('novels.delete'), run: () => confirmDeleteNovel(item), danger: true }];
+  }
+  return [
+    { label: i18n.t('novels.rename'), run: () => editNovel(item) },
+    { label: i18n.t('novels.delete'), run: () => confirmDeleteNovel(item), danger: true }
+  ];
+}
+
 function viewHome(main) {
   main.appendChild(pageHead(i18n.t('novels.home'), i18n.t('novels.home_desc'),
     h('button', { class: 'primary', text: i18n.t('novels.create'), onclick: showCreateNovel })));
@@ -920,7 +1259,7 @@ function viewHome(main) {
   const sort = h('select', { onchange: renderCards },
     h('option', { value: 'updated', text: i18n.t('novels.sort_updated') }),
     h('option', { value: 'created', text: i18n.t('novels.sort_created') }));
-  tools.append(search, sort);
+  tools.append(search, sort, h('span', { class: 'small muted novel-hint', text: i18n.t('novels.card_hint') }));
   const cards = h('div', { class: 'novel-grid' });
   main.append(tools, cards);
   function renderCards() {
@@ -933,22 +1272,30 @@ function viewHome(main) {
       return;
     }
     items.forEach(item => {
-      const card = h('article', { class: 'novel-card' });
-      card.appendChild(h('div', { class: 'novel-card-head' },
-        h('h2', { text: item.ok === false ? i18n.t('novels.broken_title') : (item.title || i18n.t('common.unnamed')) }),
-        item.id === state.activeNovelId ? h('span', { class: 'novel-active', text: i18n.t('novels.active') }) : null));
-      if (item.ok === false) {
-        card.appendChild(h('p', { class: 'muted', text: i18n.t('novels.broken_desc') }));
-        card.appendChild(h('div', { class: 'novel-actions' },
-          h('button', { class: 'danger', text: i18n.t('novels.delete'), onclick: () => confirmDeleteNovel(item) })));
-      } else {
-        if (item.author) card.appendChild(h('div', { class: 'muted', text: item.author }));
-        card.appendChild(h('div', { class: 'novel-date', text: i18n.t('novels.updated', { date: item.updated || item.created || '' }) }));
-        card.appendChild(h('div', { class: 'novel-actions' },
-          h('button', { class: 'primary', text: item.id === state.activeNovelId ? i18n.t('novels.continue') : i18n.t('novels.open'), onclick: () => switchNovel(item.id) }),
-          h('button', { text: i18n.t('novels.rename'), onclick: () => editNovel(item) }),
-          h('button', { class: 'danger', text: i18n.t('novels.delete'), onclick: () => confirmDeleteNovel(item) })));
-      }
+      const broken = item.ok === false;
+      const title = broken ? i18n.t('novels.broken_title') : (item.title || i18n.t('common.unnamed'));
+      const author = broken ? i18n.t('novels.broken_desc') : (item.author || i18n.t('novels.unknown_author'));
+      const card = h('article', {
+        class: 'novel-card' + (item.id === state.activeNovelId ? ' active' : '') + (broken ? ' broken' : ''),
+        role: 'button', tabindex: '0',
+        'aria-label': broken ? title : i18n.t('novels.open_named', { title }),
+        onclick: () => { if (!broken) switchNovel(item.id); },
+        onkeydown: event => {
+          if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); card.click(); return; }
+          if (event.key !== 'ContextMenu' && !(event.shiftKey && event.key === 'F10')) return;
+          event.preventDefault();
+          const bounds = card.getBoundingClientRect();
+          contextMenu(novelMenuItems(item), { clientX: bounds.left + 24, clientY: bounds.top + 24 });
+        },
+        oncontextmenu: event => { event.preventDefault(); contextMenu(novelMenuItems(item), event); }
+      },
+        h('div', { class: 'novel-cover' },
+          novelCoverImage(item),
+          item.id === state.activeNovelId
+            ? h('span', { class: 'novel-cover-active', text: i18n.t('novels.active') }) : null),
+        h('div', { class: 'novel-card-info' },
+          h('h2', { class: 'novel-card-title', text: title }),
+          h('div', { class: 'novel-card-author', text: author })));
       cards.appendChild(card);
     });
   }
@@ -1009,10 +1356,62 @@ function editNovel(item) {
   const title = h('input', { type: 'text', value: item.title || '' });
   const author = h('input', { type: 'text', value: item.author || '' });
   const description = h('textarea', { rows: 4, value: item.description || '' });
-  const body = h('div', null,
-    h('div', { class: 'field' }, h('label', { text: i18n.t('novels.title') }), title),
-    h('div', { class: 'field' }, h('label', { text: i18n.t('novels.author') }), author),
-    h('div', { class: 'field' }, h('label', { text: i18n.t('novels.description') }), description));
+  const preview = h('div', { class: 'novel-edit-preview' });
+  const drawPreview = () => { clear(preview); preview.appendChild(novelCoverImage(item)); };
+  drawPreview();
+  const upload = h('input', { type: 'file', accept: 'image/png,image/jpeg,image/webp', hidden: true });
+  const uploadButton = h('button', { class: 'mini', text: i18n.t(item.cover ? 'novels.cover_change' : 'novels.cover_set'),
+    onclick: () => upload.click() });
+  const removeButton = h('button', { class: 'mini danger', text: i18n.t('novels.cover_remove'), hidden: !item.cover });
+  const refreshHome = async () => {
+    await loadNovelList();
+    if (state.view === 'home') renderMain();
+  };
+  upload.addEventListener('change', async () => {
+    const file = upload.files && upload.files[0];
+    upload.value = '';
+    if (!file) return;
+    if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type) || file.size > 24 * 1024 * 1024) {
+      toast(i18n.t('novels.cover_unsupported'), 'err');
+      return;
+    }
+    // 先取景再上传：缩放、移动后的画面就是最终封面，取景框里不会有空白。
+    let dataUrl = '';
+    try { dataUrl = await cropCoverImage(file); }
+    catch (error) { toast(error.message || i18n.t('novels.crop_failed'), 'err'); return; }
+    if (!dataUrl) return;   // 用户取消取景
+    uploadButton.disabled = true;
+    try {
+      const result = await api('/api/novels/cover', { method: 'POST', body: { id: item.id, data_url: dataUrl } });
+      item.cover = (result.novel && result.novel.cover) || '';
+      drawPreview();
+      uploadButton.textContent = i18n.t('novels.cover_change');
+      removeButton.hidden = false;
+      toast(i18n.t('novels.cover_updated'), 'ok');
+      await refreshHome();
+    } catch (error) { toast(error.message, 'err'); }
+    finally { uploadButton.disabled = false; }
+  });
+  removeButton.addEventListener('click', async () => {
+    removeButton.disabled = true;
+    try {
+      await api('/api/novels/cover', { method: 'POST', body: { id: item.id, data_url: '' } });
+      item.cover = '';
+      drawPreview();
+      uploadButton.textContent = i18n.t('novels.cover_set');
+      removeButton.hidden = true;
+      toast(i18n.t('novels.cover_removed'), 'ok');
+      await refreshHome();
+    } catch (error) { toast(error.message, 'err'); }
+    finally { removeButton.disabled = false; }
+  });
+  const body = h('div', { class: 'novel-edit' },
+    h('div', { class: 'novel-edit-cover' }, preview, upload, h('div', { class: 'inline' }, uploadButton, removeButton),
+      h('p', { class: 'small muted', text: i18n.t('novels.cover_hint') })),
+    h('div', { class: 'novel-edit-fields' },
+      h('div', { class: 'field' }, h('label', { text: i18n.t('novels.title') }), title),
+      h('div', { class: 'field' }, h('label', { text: i18n.t('novels.author') }), author),
+      h('div', { class: 'field' }, h('label', { text: i18n.t('novels.description') }), description)));
   const dialog = modal(i18n.t('novels.rename'), body, [
     h('button', { text: i18n.t('common.cancel'), onclick: () => dialog.close() }),
     h('button', { class: 'primary', dataset: { noclose: '1' }, text: i18n.t('common.save'), onclick: async () => {
@@ -1022,6 +1421,7 @@ function editNovel(item) {
       } catch (error) { toast(error.message, 'err'); }
     } })
   ]);
+  title.focus();
 }
 
 function confirmDeleteNovel(item) {
@@ -1254,7 +1654,7 @@ const COLLECTIONS = {
     coll: 'characters', singular: i18n.t('collections.singular_character'), label: i18n.t('nav.characters'), idPrefix: 'ch',
     desc: i18n.t('collections.characters.desc'),
     tagLabel: i18n.t('collections.characters.tag_label'), notesLabel: i18n.t('collections.notes'),
-    hasInventory: true, hasEquipment: true
+    hasInventory: true, hasEquipment: true, hasTags: true
   },
   factions: {
     coll: 'factions', singular: i18n.t('collections.singular_faction'), label: i18n.t('nav.factions'), idPrefix: 'fa',
