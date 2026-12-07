@@ -1,0 +1,176 @@
+/*
+ * Copyright (C) 2026 DreamInsight24 and NovelHelper contributors
+ *
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+// Run with node scripts/test_settings_dialog_ui.cjs. No browser or user data required.
+// 设置改成弹窗 + 分类、界面主题换成变量化（白天 / 黑夜）之后的守护测试：
+//   1. 设置不再是右侧视图，齿轮直达弹窗；
+//   2. 分类是数据，标签都是真实存在的翻译键；
+//   3. 主题只靠 <html data-theme> + CSS 变量，两套主题的变量名必须对齐（加主题不会漏项）；
+//   4. CSS 里选择器不再写死颜色（除节点圆内文字与实心按钮上的白字）。
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+
+const ROOT = path.join(__dirname, '..');
+const WEB = path.join(ROOT, 'app/novelhelper/web');
+// 仓库开了 core.autocrlf，工作区里可能是 CRLF：读进来先归一成 LF，按行解析才稳。
+const read = file => fs.readFileSync(file, 'utf8').replace(/\r\n/g, '\n');
+const catalog = lang => {
+  const text = read(path.join(ROOT, 'app/resources/localization', lang + '.yml'));
+  const keys = new Set();
+  for (const line of text.split('\n')) {
+    const match = /^([a-zA-Z][\w.]*):/.exec(line);
+    if (match) keys.add(match[1]);
+  }
+  return keys;
+};
+
+const context = vm.createContext({ i18n: { t: key => key }, window: { addEventListener() {} } });
+context.document = {
+  documentElement: { dataset: {}, style: { setProperty() {}, removeProperty() {} } }
+};
+const storage = new Map();
+context.localStorage = {
+  getItem: key => (storage.has(key) ? storage.get(key) : null),
+  setItem: (key, value) => storage.set(key, String(value))
+};
+for (const name of ['core', 'records', 'config']) {
+  vm.runInContext(read(path.join(WEB, name + '.js')), context);
+}
+const run = code => vm.runInContext(code, context);
+const plain = value => JSON.parse(JSON.stringify(value));
+
+// ── 1. 设置是弹窗，不再占用右侧主区 ─────────────────────
+const sources = fs.readdirSync(WEB).filter(name => name.endsWith('.js')).map(name => read(path.join(WEB, name)));
+sources.forEach((source, index) => {
+  assert.ok(!/go\(\s*'settings'\s*\)/.test(source), 'no JS file may navigate to a settings view any more');
+  assert.ok(!/view\s*===\s*'settings'/.test(source), 'settings is not a view any more');
+});
+const indexHtml = read(path.join(WEB, 'index.html'));
+assert.match(indexHtml, /id="settings-gear"[^>]*onclick="openSettings\(\)"/,
+  'the gear opens the settings dialog directly');
+assert.match(indexHtml, /localStorage\.getItem\('novelhelper\.theme'\)/,
+  'the first paint reads the theme mirror so a dark user does not see a white flash');
+
+const core = read(path.join(WEB, 'core.js'));
+assert.match(core, /async function openSettings\([\s\S]{0,400}openSettingsDialog\(/, 'openSettings opens the dialog');
+assert.ok(!/settings: viewAI/.test(core), 'the settings view is no longer wired into renderMain');
+assert.match(read(path.join(WEB, 'config.js')), /function openSettingsDialog\(/);
+
+// ── 2. 分类是数据，标签都是真实翻译键 ────────────────────
+const tabs = plain(run('settingsTabs()'));
+assert.deepEqual(tabs.map(tab => tab.id), ['appearance', 'api', 'models', 'app', 'about'],
+  'categories are ordered by what people look for first');
+assert.equal(run('settingsTabs().every(tab => typeof tab.build === "function")'), true,
+  'every category knows how to build its pane');
+assert.equal(run('settingsTabs().every(tab => typeof tab.icon === "string" && tab.icon.length > 0)'), true,
+  'every category has a line icon');
+
+const zh = catalog('zh-CN');
+const en = catalog('en-US');
+for (const tab of tabs) {
+  assert.ok(zh.has(tab.label), 'missing zh-CN label for ' + tab.id + ': ' + tab.label);
+  assert.ok(en.has(tab.label), 'missing en-US label for ' + tab.id + ': ' + tab.label);
+}
+for (const key of ['settings.autosave_hint', 'settings.theme_section', 'settings.theme_hint',
+  'settings.backup_section', 'settings.backup_hint', 'settings.width_section']) {
+  assert.ok(zh.has(key) && en.has(key), 'missing dialog copy: ' + key);
+}
+
+// ── 3. 主题：只改 <html data-theme>，值全在 CSS 变量里 ─────────
+const themes = plain(run('THEMES'));
+assert.deepEqual(themes.map(theme => theme.id), ['light', 'dark'], 'light and dark are the shipped themes');
+for (const theme of themes) {
+  assert.ok(zh.has(theme.labelKey), 'missing zh-CN theme label: ' + theme.labelKey);
+  assert.ok(en.has(theme.labelKey), 'missing en-US theme label: ' + theme.labelKey);
+}
+
+run(`state.db = {config: {appearance: {}}}`);
+assert.equal(run('themeValue()'), 'light', 'light is the default when nothing is configured');
+run(`state.db.config.appearance.theme = 'dark'`);
+assert.equal(run('themeValue()'), 'dark', 'a configured theme is honoured');
+run(`state.db.config.appearance.theme = 'neon'`);
+assert.equal(run('themeValue()'), 'light', 'an unknown theme falls back instead of leaving the UI unstyled');
+run(`state.db.config.appearance.theme = 'dark'; applyAppearance();`);
+assert.equal(context.document.documentElement.dataset.theme, 'dark', 'the theme lands on the root element only');
+assert.equal(storage.get('novelhelper.theme'), 'dark', 'and is mirrored for the next first paint');
+run(`state.db.config.appearance = {theme: 'light', sidebar_width: 300}; applyAppearance();`);
+assert.equal(context.document.documentElement.dataset.theme, 'light');
+assert.equal(run('appearanceValue("sidebar_width")'), 300, 'appearance still drives the column widths');
+
+// ── 4. CSS：两套主题变量名对齐，选择器里不再写死颜色 ──────────
+const css = read(path.join(WEB, 'style.css'));
+const block = selector => {
+  const start = css.indexOf(selector + ' {');
+  assert.ok(start >= 0, 'missing CSS block: ' + selector);
+  return css.slice(start, css.indexOf('\n}', start));
+};
+// 一行里可能连着写好几个变量（--radius-sm/md/lg/xl），所以按「--名字: 值」逐个抓。
+const declarations = text => [...text.matchAll(/(--[\w-]+)\s*:\s*([^;\n]+)/g)]
+  .map(match => ({ name: match[1], value: match[2].trim() }));
+// 颜色令牌 = 值里带颜色字面的那些；圆角、缓动、时长、栏宽这些是结构值，两套主题共用。
+const colourVars = text => declarations(text)
+  .filter(entry => /#|rgba?\(|hsla?\(/.test(entry.value))
+  .map(entry => entry.name)
+  .sort();
+const lightVars = declarations(block(':root')).map(entry => entry.name);
+const darkVars = declarations(block(':root[data-theme="dark"]')).map(entry => entry.name).sort();
+assert.ok(lightVars.length > 30, 'the palette is a named token set');
+assert.deepEqual(darkVars, colourVars(block(':root')),
+  'the dark theme must define exactly the colour tokens of light, or a new token silently stays light');
+
+const darkBlock = block(':root[data-theme="dark"]');
+assert.match(darkBlock, /--bg:\s*#000000/, 'dark mode is a真 black background');
+assert.match(darkBlock, /--text:\s*#f5f5f5/, 'dark mode uses white text');
+assert.match(darkBlock, /color-scheme:\s*dark/, 'native widgets (scrollbars, inputs) follow the theme');
+assert.match(block(':root'), /color-scheme:\s*light/);
+
+// 两套主题都存在的变量、且每个 var() 都能解析到定义（无兜底的引用必须存在）。
+const declared = new Set(lightVars);
+// 这几个由 JS 在运行时写进 <html style>，所以不在 :root 里声明。
+const fromJs = new Set(['--rail-w', '--agent-w', '--zoom-scale', '--zoom-tx', '--zoom-ty']);
+const missing = new Set();
+for (const match of css.matchAll(/var\((--[\w-]+)\s*\)/g)) {
+  if (!declared.has(match[1]) && !fromJs.has(match[1])) missing.add(match[1]);
+}
+assert.deepEqual([...missing], [], 'every var() without a fallback must be declared on :root');
+
+// 颜色都走变量：残留的字面色只允许出现在「白字压在实心色块上」这类地方。
+const literals = [];
+const lines = css.split('\n');
+lines.forEach((line, index) => {
+  if (/^\s*--[\w-]+\s*:/.test(line)) return;             // 变量定义本身
+  if (/var\([^()]*#[0-9a-fA-F]{3,8}/.test(line)) return;  // var() 里的兜底色
+  const hit = /#[0-9a-fA-F]{3,8}\b/.exec(line);
+  if (hit) literals.push(index + 1 + ': ' + line.trim());
+});
+// 允许的例外：白字压在实心色块上、关系图节点里的深色字（画在节点自带的浅色圆上），
+// 以及主题选择器的小样（它必须显示「另一套主题」的颜色，所以不能跟当前主题走）。
+const allowed = literals.filter(line => !/color:\s*#fff\b|fill:\s*(#2b405c|#6b7e96|#dce7ff|white)\b|#3b6ef018|linear-gradient\(#000|\.theme-swatch-/.test(line));
+assert.deepEqual(allowed, [], 'stray literal colours (they would not follow the theme)');
+
+// 实心按钮用更深的 accent-solid：黑夜主题里 --accent 会调亮当文字用。
+assert.match(css, /button\.primary\s*\{[^}]*background:\s*var\(--accent-solid\)/,
+  'filled primary buttons use accent-solid so white text keeps its contrast');
+assert.match(css, /\.theme-choice\[aria-checked=["']?true["']?\]/, 'the theme picker shows its selected state');
+assert.match(css, /\.settings-body\s*\{[^}]*grid-template-columns:\s*188px/, 'settings is a two-column dialog');
+assert.match(css, /\.settings-pane\s*\{[^}]*overflow-y:\s*auto/, 'only the right pane scrolls');
+
+console.log('settings dialog + theme: all assertions passed');

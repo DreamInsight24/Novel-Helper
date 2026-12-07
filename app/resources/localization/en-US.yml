@@ -1132,10 +1132,14 @@ settings.about_oss: 'NovelHelper is a free, open-source tool. Source:'
 settings.advanced: Advanced request parameters
 settings.api_section: API & Providers
 settings.app_section: Application
+settings.autosave_hint: Changes save automatically
+settings.backup_hint: Pack all data into a single backup file, for moving to another machine or rolling back.
+settings.backup_section: Data backup
 settings.width_sidebar: Sidebar width
 settings.width_rail: List width (conversations / chapters)
 settings.width_agent: AI panel width
 settings.width_hint: In pixels. On small screens or with display scaling, shrink these to give the workspace more room; changes apply and save immediately.
+settings.width_section: Interface size
 settings.backed_up_to: 'Backed up to: {path}'
 settings.backup_all: Back up all data
 settings.backup_failed_reason: 'Backup failed: {reason}'
@@ -1213,6 +1217,11 @@ settings.provider_short: Provider
 settings.refresh_models: Refresh model options
 settings.save: Save configuration
 settings.saved: Configuration saved
+settings.tab_about: About
+settings.tab_api: API
+settings.tab_app: App
+settings.tab_appearance: Appearance
+settings.tab_models: Models
 settings.target_chars_hint: The default is used as the initial target length in the Workstation; it can be changed
   for each generation.
 settings.target_chars_label: Default target length (characters)
@@ -1222,6 +1231,11 @@ settings.test_failed: Test failed
 settings.test_failed_reason: 'Test failed: {reason}'
 settings.test_ok: 'Connected: {model} ({elapsed}s)'
 settings.test_ok_short: Connected
+settings.theme: Theme
+settings.theme_dark: Dark
+settings.theme_hint: Dark mode uses a pure black background with white text, which is easier on the eyes at night. Switching applies immediately and is saved in the global config.
+settings.theme_light: Light
+settings.theme_section: Interface theme
 settings.timeout_label: Timeout (seconds)
 settings.url_label: API URL (leave empty to use the preset, or enter your own)
 settings.wizard: Setup wizard

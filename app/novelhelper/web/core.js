@@ -238,9 +238,15 @@ function modal(title, bodyNode, footNodes, onClose, opts) {
     }
   };
   let closed = false;
+  // 关掉弹窗要把焦点还给打开它的那个控件（齿轮等），否则焦点落到 <body>，键盘用户会丢失位置。
+  const returnFocus = document.activeElement;
   function close() {
     if (closed) return;
     closed = true; clear(root); document.removeEventListener('keydown', onKey);
+    if (returnFocus && returnFocus.isConnected && typeof returnFocus.focus === 'function'
+      && !root.contains(returnFocus)) {
+      returnFocus.focus({ preventScroll: true });
+    }
     if (onClose) onClose();
   }
   const dlg = h('div', { class: 'dialog', role: 'dialog', 'aria-modal': 'true', 'aria-label': title,
@@ -504,6 +510,17 @@ const APPEARANCE_LIMITS = {
   agent_width: [280, 720]
 };
 
+/** 界面主题。目前只做「白天 / 黑夜」两套；以后要加主题色，这里加一行、
+ *  style.css 里补一个 :root[data-theme="xxx"] 变量块就够了，别处不用动。 */
+const THEMES = [
+  { id: 'light', labelKey: 'settings.theme_light' },
+  { id: 'dark', labelKey: 'settings.theme_dark' }
+];
+const THEME_DEFAULT = 'light';
+/** 主题写在 config.json 里；localStorage 只是给首帧上色用的镜像：
+ *  index.html 的内联脚本先按它把 data-theme 挂上，免得黑夜模式启动时闪一帧白。 */
+const THEME_MIRROR_KEY = 'novelhelper.theme';
+
 function appearanceValue(key) {
   const appearance = (state.db && state.db.config && state.db.config.appearance) || {};
   const limits = APPEARANCE_LIMITS[key] || [100, 1000];
@@ -512,8 +529,24 @@ function appearanceValue(key) {
   return Math.round(Math.min(limits[1], Math.max(limits[0], value)));
 }
 
+/** 当前主题 id：认不出来的值一律回落到白天，别让一份坏配置把界面留成全白字。 */
+function themeValue() {
+  const appearance = (state.db && state.db.config && state.db.config.appearance) || {};
+  const id = typeof appearance.theme === 'string' ? appearance.theme : '';
+  return THEMES.some(theme => theme.id === id) ? id : THEME_DEFAULT;
+}
+
+/** 主题只改 <html data-theme>，配色全在 CSS 变量里；顺手更新首帧镜像。 */
+function applyTheme() {
+  if (typeof document === 'undefined' || !document.documentElement) return;
+  const id = themeValue();
+  if (document.documentElement.dataset.theme !== id) document.documentElement.dataset.theme = id;
+  try { localStorage.setItem(THEME_MIRROR_KEY, id); } catch (e) { /* 取不到存储时忽略 */ }
+}
+
 function applyAppearance() {
   if (typeof document === 'undefined' || !document.documentElement) return;
+  applyTheme();
   const root = document.documentElement.style;
   root.setProperty('--sidebar-w', appearanceValue('sidebar_width') + 'px');
   root.setProperty('--rail-w', appearanceValue('rail_width') + 'px');
@@ -940,7 +973,7 @@ function renderNav() {
       'aria-current': active ? 'page' : null,
       'aria-busy': generating ? 'true' : null,
       title: generating ? i18n.t('workstation.generating') : null,
-      onclick: () => entry.id === 'settings' ? openSettings() : go(entry.id)
+      onclick: () => go(entry.id)
     },
       h('span', { text: entry.label }),
       generating ? h('span', { class: 'nav-generating', 'aria-hidden': 'true' }) : null,
@@ -974,9 +1007,12 @@ async function flushPendingSaves() {
   }
 }
 
-async function openSettings() {
+/** 设置只有一份（全局），入口是左下角齿轮：先拉一次全局配置，再在弹窗里打开。
+ *  弹窗不换页、不动 state.view：关掉之后右侧还是原来那一页。 */
+async function openSettings(tab) {
   await refreshConfigMeta();
-  go('settings');
+  if (typeof openSettingsDialog !== 'function') return;
+  openSettingsDialog(typeof tab === 'string' ? tab : undefined);
 }
 
 /** Deterministic hue so a novel keeps the same generated cover across renames and visits. */
@@ -1506,8 +1542,6 @@ function go(view) {
   if (view === 'home' || view === 'cards') {
     // 「作品库 / 角色卡」属于库级页面，两者都不依赖当前小说。
     state.level = 'home';
-  } else if (view === 'settings') {
-    // 设置页沿用当前层级：首页=全局配置，小说内=本小说配置。
   } else if (!state.activeNovelId) {
     view = 'home';
     state.level = 'home';
@@ -1550,7 +1584,7 @@ function renderMain(opts) {
     writer: viewWorkstation, text: viewManuscript,
     relations: viewRelations,
     inventory: viewInventory, world: viewWorld,
-    elements: viewElements, sections: viewSections, settings: viewAI
+    elements: viewElements, sections: viewSections
   };
   if (map[state.view]) map[state.view](main);
   else if (defFor(state.view)) viewRecords(main, state.view);

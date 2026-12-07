@@ -155,12 +155,21 @@ app/novelhelper/
 * **停止**：用户点「停止」或断开连接时，should_stop 让循环在下一轮开始前收手，已执行的改动仍可撤销。
 
 
+### v2612.1 设置弹窗与界面主题
+
+- 设置从「右侧一个页面」改成「弹窗」：`openSettings()` 只做两件事——拉一次全局配置（`refreshConfigMeta()`）、打开 `openSettingsDialog()`；`go('settings')` 与 `renderMain()` 里的 `settings: viewAI` 一并删除，所以关掉弹窗后主区仍是原来那一页，`state.view` 全程不变。弹窗沿用 `modal()` 的 Esc、Tab 循环与关闭后焦点归还（`returnFocus` 记在 `modal()` 里，关掉时还给齿轮）。
+- 分类是纯数据：`settingsTabs()` 返回 `{id, label, icon, build}`，`openSettingsDialog()` 只负责左侧 `role="tablist"` + 右侧 `role="tabpanel"` 的骨架与键盘（↑/↓/Home/End，roving tabindex），每个 `settingsPaneXxx(pane, refresh)` 自己往面板里塞卡片；需要重画时调用 `refresh()`（只重画右侧，不动弹窗）。分类与标签键由 `scripts/test_settings_dialog_ui.cjs` 守着：新分类必须给出 `settings.tab_*` 的两份翻译。
+- 主题只认 `<html data-theme>`：`core.js::THEMES` 是唯一的主题清单，`themeValue()` 把 `config.appearance.theme` 收敛到清单里（认不出来就回落到白天，避免坏配置把界面留成白字白底），`applyTheme()` 只写 `data-theme` 并同步 `localStorage` 镜像；`applyAppearance()` 在每次渲染前调用它，所以切主题立即生效。
+- 配色全部收敛成 CSS 变量：`:root` 定义白天那一组，`:root[data-theme="dark"]` 只覆盖颜色类变量（圆角、缓动、栏宽这些结构值共用）。测试会比对两块的颜色变量名是否完全一致——新加一个变量却忘了给黑夜值会直接失败。另有断言禁止选择器里出现字面色，例外只有三类：白字压在实心色块上（`color: #fff`）、关系图节点圆里的深色文字、主题选择器的小样（它必须显示另一套主题的颜色）。
+- 黑夜模式把 `--accent` 调亮当文字/链接色用，实心按钮另用 `--accent-solid`（危险按钮同理用 `--danger-strong`），否则白字压在亮蓝上只有 2.4:1 的对比度；黑夜下正文对比度 19.3:1、主按钮 5.7:1。
+- 首帧不闪白：`index.html` 在 `<head>` 里读 `localStorage['novelhelper.theme']` 先挂 `data-theme`，等 `config.json` 到手再由 `applyTheme()` 校正。`localStorage` 只是镜像，`config.json` 才是唯一来源。
+
 ### v2612.1 稿件处理三栏与栏宽设置
 
 - 稿件处理由「页面头 + 顶部章节栏 + 卡片」改为整屏三栏：`#main.main-bleed` 取消内边距并禁止外层滚动，`.manuscript-page` 用横向 flex 摆出 `.manuscript-rail`（章节竖栏）、`.manuscript-editor`（正文）、`.manuscript-agent`（AI 面板）。三栏各自滚动，滚轮只影响指针所在的那一栏；正文 `textarea` 无边框、无圆角、`overflow-y: auto`，高亮层 `manuscript-edit-layer` 的 padding 与字号必须与它保持一致。
 - 章节列表 `chapterRail()` 沿用原 `chapterBar()` 的数据与拖拽/改名/「来自对话」逻辑，只是容器换成竖栏：`rail-head`（标题、计数、「+」）与 `rail-list`（每条一行）。`ui.chapterCollapsed` 仍记在稿件草稿里。
 - 三处可收起的左栏共用一套边缘把手：`#sidebar-handle`（fixed）、`.ws-rail-handle`（工作站对话列表）、`.manuscript-rail-handle`（章节列表），视觉由 `.edge-handle` 统一；展开时 `left: calc(<列宽> - 把手宽/2)` 骑在列表右缘，收起时停在正文左缘并向下错开半个把手，避免与侧栏把手重叠。垂直居中用 `margin-top` 而不是 `transform`：全局 `button:active` 的 `scale(.96)` 会覆盖 `transform`，按下瞬间会跳位、`click` 落空。
-- 栏宽不再写死：`config.appearance.sidebar_width/rail_width/agent_width`（默认 226/248/372）由 `core.js::applyAppearance()` 写入 `--sidebar-w`、`--rail-w`、`--agent-w`；设置页「应用」卡片可直接改，小说设置页同样可改但只写全局配置，避免在小说配置里制造覆盖。窄屏另有 `min(var(--rail-w), 38vw)` 之类的兜底，手动值只作为上限。
+- 栏宽不再写死：`config.appearance.sidebar_width/rail_width/agent_width`（默认 226/248/372）由 `core.js::applyAppearance()` 写入 `--sidebar-w`、`--rail-w`、`--agent-w`；「设置 → 外观」可直接改（设置是全局唯一一份，只写全局配置）。窄屏另有 `min(var(--rail-w), 38vw)` 之类的兜底，手动值只作为上限。
 - AI 面板标题取词改为「AI 辅助 / AI assist」（`revision.panel_title`），不再出现「润色修订 Agent」；面板不再提供高度握把（整列高度 + 独立滚动），宽度由上一条的栏宽设置控制。
 
 ### v2612.1 侧栏收起、手写章节与封面取景

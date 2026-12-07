@@ -25,6 +25,14 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>.
 <title data-i18n="common.doc_title"></title>
 <link rel="stylesheet" href="/style.css">
 <link rel="icon" type="image/png" href="/icon.png">
+<script>
+/* 首帧主题：config.json 还在路上，先把上次的主题挂到 <html data-theme> 上，
+   否则黑夜模式启动 / 刷新时会先闪一帧白。真正的取值见 core.js 的 applyTheme()。 */
+try {
+  var savedTheme = localStorage.getItem('novelhelper.theme');
+  if (savedTheme) document.documentElement.dataset.theme = savedTheme;
+} catch (error) { /* 取不到存储时按默认白天渲染 */ }
+</script>
 </head>
 <body>
 <div id="app">
@@ -37,7 +45,7 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>.
     <nav id="nav"></nav>
     <div class="side-foot">
       <div id="status-mini" class="status-mini" role="status" aria-live="polite" aria-atomic="true" data-i18n="common.ready"></div>
-      <button id="settings-gear" class="side-gear" type="button" onclick="go('settings')">
+      <button id="settings-gear" class="side-gear" type="button" onclick="openSettings()">
         <svg class="side-gear-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
           <circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="1.7"></circle>
           <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"></path>

@@ -1092,10 +1092,14 @@ settings.about_oss: NovelHelper 是免费开源工具。开源地址：
 settings.advanced: 高级请求参数
 settings.api_section: 接口与提供商
 settings.app_section: 应用
+settings.autosave_hint: 改动会自动保存
+settings.backup_hint: 把全部数据打包成一个备份文件，换机或回滚时用。
+settings.backup_section: 数据备份
 settings.width_sidebar: 侧栏宽度
 settings.width_rail: 列表宽度（对话 / 章节）
 settings.width_agent: AI 面板宽度
 settings.width_hint: 单位 px。小屏或高分屏缩放下，调小栏宽就能给右侧工作区留出空间；改完立即生效并保存。
+settings.width_section: 界面尺寸
 settings.backed_up_to: 已备份到：{path}
 settings.backup_all: 备份全部数据
 settings.backup_failed_reason: 备份失败：{reason}
@@ -1163,6 +1167,11 @@ settings.provider_short: 提供商
 settings.refresh_models: 刷新模型选项
 settings.save: 保存配置
 settings.saved: 配置已保存
+settings.tab_about: 关于
+settings.tab_api: 接口
+settings.tab_app: 应用
+settings.tab_appearance: 外观
+settings.tab_models: 模型
 settings.target_chars_hint: 默认值会作为工作站目标字数的初始值；每次生成仍可单独修改。
 settings.target_chars_label: 默认目标字数（字符）
 settings.target_strict: 默认作为硬性要求
@@ -1171,6 +1180,11 @@ settings.test_failed: 测试失败
 settings.test_failed_reason: 测试失败：{reason}
 settings.test_ok: 连通成功：{model}（{elapsed}s）
 settings.test_ok_short: 连通正常
+settings.theme: 主题
+settings.theme_dark: 黑夜
+settings.theme_hint: 黑夜模式是全黑底、白字，夜里写作更舒服；切换立即生效，并记在全局配置里。
+settings.theme_light: 白天
+settings.theme_section: 界面主题
 settings.timeout_label: 超时（秒）
 settings.url_label: 接口 URL（可留空使用预设，也可以自己填）
 settings.wizard: 设置向导

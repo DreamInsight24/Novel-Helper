@@ -353,48 +353,230 @@ function loadProviderProfile(cfg, providerId) {
   cfg.api.max_tokens_field = saved.max_tokens_field || preset.max_tokens_field || 'max_tokens';
 }
 
-function viewAI(main) {
-  // 设置页由左下角齿轮打开，始终是全局设置：接口、密钥、模型与界面尺寸都只有这一份。
-  const isGlobal = true;
+// ═══════════════════════════════════════════
+// 设置：弹窗 + 分类（不再占用右侧主区）
+// ═══════════════════════════════════════════
+/* 设置原来是一个右侧页面：点齿轮会把当前页面换掉，关掉还得再切回来。
+   现在改成弹窗：左侧分类、右侧内容，关掉之后原先那一页原封不动留在原地。
+   分类是纯数据——加一个分类 = settingsTabs() 里加一行 + 一个 settingsPaneXxx()；
+   每个 pane 只往右侧面板里塞卡片，需要重画自己这一段时调用传进来的 refresh()。 */
+const SETTINGS_ICONS = {
+  // 半明半暗的圆：一眼看出是「主题 / 外观」。
+  appearance: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 3v18',
+  api: 'M9 3v5M15 3v5M7 8h10v3a5 5 0 0 1-10 0V8zM12 16v5',
+  models: 'M12 3l8 4.5v9L12 21 4 16.5v-9L12 3zM4 7.5l8 4.5 8-4.5M12 12v9',
+  app: 'M4 5h16v14H4zM4 9.5h16',
+  about: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 11v6M12 7.5v.2'
+};
+
+/** 设置分类。顺序按查找习惯排：外观（看得见的先改）→ 接口 → 模型 → 应用 → 关于。 */
+function settingsTabs() {
+  return [
+    { id: 'appearance', label: i18n.t('settings.tab_appearance'), icon: SETTINGS_ICONS.appearance, build: settingsPaneAppearance },
+    { id: 'api', label: i18n.t('settings.tab_api'), icon: SETTINGS_ICONS.api, build: settingsPaneApi },
+    { id: 'models', label: i18n.t('settings.tab_models'), icon: SETTINGS_ICONS.models, build: settingsPaneModels },
+    { id: 'app', label: i18n.t('settings.tab_app'), icon: SETTINGS_ICONS.app, build: settingsPaneApp },
+    { id: 'about', label: i18n.t('settings.tab_about'), icon: SETTINGS_ICONS.about, build: settingsPaneAbout }
+  ];
+}
+
+/** 一处算好接口面板要用的判断：预设、是否自定义 URL、Key 是否可以留空。 */
+function settingsContext() {
   const cfg = state.db.config = state.db.config || {};
   ensureApiProfiles(cfg);
   const api = cfg.api;
   const preset = providerById(api.provider) || { label: i18n.t('settings.custom_preset'), base_url: '', models: [] };
-  const customUrl = !preset || preset.id === 'custom' ||
-    (api.base_url && preset.base_url && !sameProviderUrl(api.base_url, preset.base_url));
   const host = (() => {
     try { return new URL(api.base_url || preset.base_url || '').hostname.toLowerCase(); }
     catch (e) { return ''; }
   })();
-  const keyOptional = preset.generic || preset.id === 'custom' ||
-    ['127.0.0.1', 'localhost', '::1'].includes(host);
-  const models = currentModels();
+  return {
+    cfg, api, preset,
+    customUrl: !preset || preset.id === 'custom' ||
+      (api.base_url && preset.base_url && !sameProviderUrl(api.base_url, preset.base_url)),
+    keyOptional: preset.generic || preset.id === 'custom' ||
+      ['127.0.0.1', 'localhost', '::1'].includes(host)
+  };
+}
 
-  main.appendChild(pageHead(i18n.t('settings.global_settings'),
-    i18n.t('settings.page_desc'),
-    h('div', { class: 'inline' },
-      h('button', {
-        text: i18n.t('settings.wizard'),
-        onclick: () => showOnboarding(true)
-      }),
-      h('button', {
-        text: i18n.t('settings.backup_all'),
-        onclick: async () => {
-          try { const r = await apiCall('/api/backup', { method: 'POST' }); toast(i18n.t('settings.backed_up_to', { path: r.path }), 'ok'); }
-          catch (e) { toast(i18n.t('settings.backup_failed_reason', { reason: e.message }), 'err'); }
+/** 界面偏好（主题 / 栏宽）都写进全局配置的 appearance：改完立即生效，随后自动保存。 */
+function commitAppearance(key, value) {
+  (state.db.config.appearance = state.db.config.appearance || {})[key] = value;
+  applyAppearance();
+  touch('config');
+}
+
+/**
+ * 设置弹窗。`tab` 指定打开哪一类（默认回到上次看的那一类）。
+ * 改动一律走既有的自动保存（touch('config')），所以底部只有「关闭」——
+ * 关掉弹窗不会丢改动，也不会把主区切走。
+ */
+function openSettingsDialog(tab) {
+  const tabs = settingsTabs();
+  const remembered = typeof tab === 'string' ? tab : state.ui.settingsTab;
+  let current = tabs.some(item => item.id === remembered) ? remembered : tabs[0].id;
+  state.ui.settingsTab = current;
+
+  const nav = h('div', { class: 'settings-nav', role: 'tablist', 'aria-orientation': 'vertical',
+    'aria-label': i18n.t('settings.open') });
+  const pane = h('div', { class: 'settings-pane', role: 'tabpanel', id: 'settings-pane', tabindex: '0' });
+  const buttons = new Map();
+  let dialog = null;
+
+  // 只重画右侧：换分类、改完需要刷新字段（比如换提供商、换端口模式）都走这里。
+  const paint = () => {
+    const item = tabs.find(entry => entry.id === current) || tabs[0];
+    buttons.forEach((button, id) => {
+      const active = id === item.id;
+      button.classList.toggle('active', active);
+      button.setAttribute('aria-selected', String(active));
+      // roving tabindex：整个分类列表在 Tab 顺序里只占一格。
+      button.tabIndex = active ? 0 : -1;
+    });
+    pane.setAttribute('aria-labelledby', 'settings-tab-' + item.id);
+    clear(pane);
+    item.build(pane, paint);
+    i18n.apply(pane);
+    pane.scrollTop = 0;
+  };
+  const select = id => {
+    current = state.ui.settingsTab = id;
+    paint();
+    buttons.get(id)?.focus({ preventScroll: true });
+  };
+
+  tabs.forEach((item, index) => {
+    const button = h('button', {
+      type: 'button', id: 'settings-tab-' + item.id, class: 'settings-tab', role: 'tab',
+      'aria-selected': 'false', 'aria-controls': 'settings-pane',
+      onclick: () => select(item.id),
+      // 上下键在分类之间走，Home / End 跳到首尾；左右键沿用浏览器的默认行为。
+      onkeydown: event => {
+        const step = event.key === 'ArrowDown' ? 1
+          : event.key === 'ArrowUp' ? -1
+            : event.key === 'Home' ? -index
+              : event.key === 'End' ? tabs.length - 1 - index : 0;
+        if (!step) return;
+        event.preventDefault();
+        select(tabs[(index + step + tabs.length) % tabs.length].id);
+      }
+    }, item.icon ? svgIcon(item.icon, 16) : null, h('span', { class: 'settings-tab-label', text: item.label }));
+    buttons.set(item.id, button);
+    nav.appendChild(button);
+  });
+
+  const foot = [
+    h('span', { class: 'settings-foot-hint', text: i18n.t('settings.autosave_hint') }),
+    h('button', {
+      class: 'ghost', text: i18n.t('settings.wizard'), dataset: { noclose: '1' },
+      // 向导自己是一个弹窗，会把遮罩层整块换掉：先关设置，再开向导。
+      onclick: () => { dialog?.close(); showOnboarding(true); }
+    }),
+    h('button', { class: 'primary', text: i18n.t('common.close'), onclick: () => dialog?.close() })
+  ];
+
+  dialog = modal(i18n.t('settings.open'), h('div', { class: 'settings-body' }, nav, pane), foot, null,
+    { size: 'settings' });
+  paint();
+  buttons.get(current)?.focus({ preventScroll: true });
+  return dialog;
+}
+
+// ── 分类 1：外观（主题 / 语言 / 栏宽） ──────────────
+function settingsPaneAppearance(pane) {
+  const themeCard = h('div', { class: 'card' });
+  themeCard.appendChild(h('h2', null, i18n.t('settings.theme_section')));
+  const choices = h('div', { class: 'theme-choices', role: 'radiogroup', 'aria-label': i18n.t('settings.theme') });
+  THEMES.forEach(theme => {
+    choices.appendChild(h('button', {
+      type: 'button', class: 'theme-choice', role: 'radio',
+      'aria-checked': String(theme.id === themeValue()), dataset: { theme: theme.id },
+      onclick: () => {
+        if (themeValue() === theme.id) return;
+        // 立即生效：弹窗自己也跟着换色，不用关掉再开。
+        commitAppearance('theme', theme.id);
+        choices.querySelectorAll('.theme-choice').forEach(node =>
+          node.setAttribute('aria-checked', String(node.dataset.theme === theme.id)));
+      }
+    },
+      h('span', { class: 'theme-swatch theme-swatch-' + theme.id, 'aria-hidden': 'true' }),
+      h('span', { text: i18n.t(theme.labelKey) })));
+  });
+  themeCard.appendChild(choices);
+  themeCard.appendChild(h('p', { class: 'small muted', text: i18n.t('settings.theme_hint') }));
+  pane.appendChild(themeCard);
+
+  // 语言切换（任务 3.2）：选项来自后端语言清单，不硬编码；切换后刷新页面立即生效。
+  const languageCard = h('div', { class: 'card' });
+  languageCard.appendChild(h('h2', null, i18n.t('settings.language')));
+  languageCard.appendChild(h('div', { class: 'field' },
+    h('select', {
+      'aria-label': i18n.t('settings.language'),
+      value: i18n.defaults.current || 'zh-CN',
+      onchange: async e => {
+        const select = e.target;
+        select.disabled = true;
+        try {
+          await apiCall('/api/settings/language', { method: 'POST', body: { language: select.value } });
+          location.reload();
+        } catch (err) {
+          select.disabled = false;
+          select.value = i18n.defaults.current || 'zh-CN';
+          toast(i18n.t('language.switch_failed_reason', { reason: err.message }), 'err');
         }
-      }))));
+      }
+    }, (i18n.defaults.languages || []).map(l => h('option', {
+      value: l.id, text: l.name, selected: l.id === (i18n.defaults.current || 'zh-CN')
+    })))));
+  languageCard.appendChild(h('p', { class: 'small muted', text: i18n.t('settings.language_hint') }));
+  pane.appendChild(languageCard);
 
+  // 界面尺寸：小屏或高分屏缩放下，固定栏宽会把右侧工作区挤没，所以给出可调项。
+  const widthCard = h('div', { class: 'card' });
+  widthCard.appendChild(h('h2', null, i18n.t('settings.width_section')));
+  const appearanceField = (key, labelKey) => {
+    const limits = APPEARANCE_LIMITS[key];
+    const input = h('input', {
+      type: 'number', min: limits[0], max: limits[1], step: 4, value: appearanceValue(key),
+      oninput: e => {
+        const raw = Number(e.target.value);
+        if (!Number.isFinite(raw) || raw <= 0) {
+          e.target.setAttribute('aria-invalid', 'true');
+          return;
+        }
+        e.target.removeAttribute('aria-invalid');
+        commitAppearance(key, Math.round(Math.min(limits[1], Math.max(limits[0], raw))));
+      },
+      onblur: e => {
+        e.target.value = String(appearanceValue(key));
+        e.target.removeAttribute('aria-invalid');
+      }
+    });
+    return h('div', { class: 'field' }, h('label', { text: i18n.t(labelKey) }), input);
+  };
+  widthCard.appendChild(h('div', { class: 'inline appearance-fields' },
+    appearanceField('sidebar_width', 'settings.width_sidebar'),
+    appearanceField('rail_width', 'settings.width_rail'),
+    appearanceField('agent_width', 'settings.width_agent')));
+  widthCard.appendChild(h('p', { class: 'small muted', text: i18n.t('settings.width_hint') }));
+  pane.appendChild(widthCard);
+}
+
+// ── 分类 2：接口与提供商 ──────────────────────────
+function settingsPaneApi(pane, refresh) {
+  const { cfg, api, preset, customUrl, keyOptional } = settingsContext();
   const apiCard = h('div', { class: 'card' });
   apiCard.appendChild(h('h2', null, i18n.t('settings.api_section')));
   apiCard.appendChild(h('div', { class: 'field' },
     h('label', { text: i18n.t('settings.provider_label') }),
     h('select', {
+      'aria-label': i18n.t('settings.provider_label'),
       onchange: e => {
         saveProviderProfile(cfg, api.provider);
         api.provider = e.target.value;
         loadProviderProfile(cfg, api.provider);
-        touch('config'); renderMain();
+        touch('config');
+        refresh();
       }
     }, (state.providers || []).map(p => h('option', {
       value: p.id, text: p.label, selected: p.id === api.provider
@@ -455,8 +637,12 @@ function viewAI(main) {
         onchange: e => { api.send_thinking = e.target.checked; touch('config'); }
       }), i18n.t('settings.force_thinking'))));
   apiCard.appendChild(adv);
-  main.appendChild(apiCard);
+  pane.appendChild(apiCard);
+}
 
+// ── 分类 3：可用模型 ──────────────────────────────
+function settingsPaneModels(pane, refresh) {
+  const { cfg, api } = settingsContext();
   const modelCard = h('div', { class: 'card' });
   modelCard.appendChild(h('h2', null, i18n.t('settings.models_section'),
     h('span', { class: 'hint', text: i18n.t('settings.models_hint') })));
@@ -471,7 +657,8 @@ function viewAI(main) {
           const res = await apiCall('/api/models', { method: 'POST', body: { config: cfg } });
           api.models = res.models || [];
           if (!api.models.includes(api.default_model)) api.default_model = api.models[0] || '';
-          touch('config'); renderMain();
+          touch('config');
+          refresh();
           toast(i18n.t('settings.fetched_models', { count: api.models.length }), 'ok');
           status(i18n.t('settings.models_updated'), 'ok');
         } catch (e) {
@@ -485,7 +672,7 @@ function viewAI(main) {
   modelCard.appendChild(h('div', { class: 'field' },
     h('label', { text: i18n.t('settings.models_label') }),
     h('textarea', {
-      rows: 6, value: (api.models || []).join('\n'),
+      rows: 8, value: (api.models || []).join('\n'),
       oninput: e => {
         api.models = e.target.value.split('\n').map(s => s.trim()).filter(Boolean);
         if (!api.models.includes(api.default_model)) api.default_model = api.models[0] || '';
@@ -494,7 +681,7 @@ function viewAI(main) {
     }),
     h('button', {
       class: 'mini', text: i18n.t('settings.refresh_models'),
-      onclick: () => renderMain()
+      onclick: () => refresh()
     })));
   modelCard.appendChild(h('div', { class: 'inline' },
     h('button', {
@@ -506,7 +693,7 @@ function viewAI(main) {
           saveProviderProfile(cfg, api.provider);
           await saveNow('config');
           await refreshConfigMeta();
-          renderMain();
+          refresh();
           toast(i18n.t('settings.saved'), 'ok');
         } catch (e) { toast(i18n.t('common.save_failed_reason', { reason: e.message }), 'err'); }
       }
@@ -530,149 +717,91 @@ function viewAI(main) {
         } finally { btn.disabled = false; }
       }
     })));
-  main.appendChild(modelCard);
+  pane.appendChild(modelCard);
+}
 
-  const sCard = h('div', { class: 'card' });
-  sCard.appendChild(h('h2', null, i18n.t('settings.app_section'),
+// ── 分类 4：应用（端口 / 备份 / 目录） ─────────────────
+function settingsPaneApp(pane, refresh) {
+  const cfg = state.db.config;
+  const portCard = h('div', { class: 'card' });
+  portCard.appendChild(h('h2', null, i18n.t('settings.app_section'),
     h('span', { class: 'hint', text: i18n.t('settings.port_hint') })));
-  // 端口是进程级设置，只写入全局配置；小说设置页只读展示，避免产生无效覆盖。
-  if (state.level === 'home') {
-    const fixed = cfg.server.port_mode === 'fixed';
-    const fixedWrap = h('div', { class: 'field' },
-      h('label', { text: i18n.t('settings.port_fixed_label') }));
-    const portInput = h('input', {
-      type: 'number', min: 1, max: 65535, value: cfg.server.port || 8765,
-      oninput: e => {
-        const value = validPortNumber(e.target.value);
-        if (value === null) {
-          e.target.setAttribute('aria-invalid', 'true');
-          portError.hidden = false;
-          return;
-        }
-        e.target.removeAttribute('aria-invalid');
-        portError.hidden = true;
-        cfg.server.port = value;
-        touch('config');
-      },
-      onblur: e => {
-        if (validPortNumber(e.target.value) !== null) return;
-        e.target.value = String(cfg.server.port || 8765);
-        e.target.removeAttribute('aria-invalid');
-        portError.hidden = true;
+  // 端口是进程级设置，只写入全局配置。
+  const fixed = cfg.server.port_mode === 'fixed';
+  const portError = h('span', { class: 'small settings-error', hidden: true,
+    text: i18n.t('settings.port_invalid') });
+  const portInput = h('input', {
+    type: 'number', min: 1, max: 65535, value: cfg.server.port || 8765,
+    'aria-label': i18n.t('settings.port_fixed_label'),
+    oninput: e => {
+      const value = validPortNumber(e.target.value);
+      if (value === null) {
+        e.target.setAttribute('aria-invalid', 'true');
+        portError.hidden = false;
+        return;
       }
-    });
-    const portError = h('span', { class: 'small settings-error', hidden: true,
-      text: i18n.t('settings.port_invalid') });
-    fixedWrap.append(portInput, portError);
-    fixedWrap.hidden = !fixed;
-    const modeSelect = h('select', {
-      value: cfg.server.port_mode || 'auto',
-      'aria-label': i18n.t('settings.port_mode'),
-      onchange: e => {
-        const mode = e.target.value === 'fixed' ? 'fixed' : 'auto';
-        cfg.server.port_mode = mode;
-        if (mode === 'auto') {
-          delete cfg.server.port;
-        } else if (validPortNumber(cfg.server.port) === null) {
-          cfg.server.port = 8765;
-        }
-        touch('config');
-        renderMain();
-      }
+      e.target.removeAttribute('aria-invalid');
+      portError.hidden = true;
+      cfg.server.port = value;
+      touch('config');
     },
-      h('option', { value: 'auto', text: i18n.t('settings.port_mode_auto'),
-        selected: !fixed }),
-      h('option', { value: 'fixed', text: i18n.t('settings.port_mode_fixed'),
-        selected: fixed }));
-    sCard.appendChild(h('div', { class: 'inline' },
-      h('div', { class: 'field' },
-        h('label', { text: i18n.t('settings.port_mode') }),
-        modeSelect),
-      h('span', { class: 'small muted', text: i18n.t('settings.port_desc') })));
-    sCard.appendChild(fixedWrap);
-  } else {
-    const mode = cfg.server.port_mode === 'fixed'
-      ? i18n.t('settings.port_mode_fixed_value', { port: cfg.server.port || '' })
-      : i18n.t('settings.port_mode_auto');
-    sCard.appendChild(h('div', { class: 'small muted',
-      text: i18n.t('settings.port_global_current', { mode }) }));
-    sCard.appendChild(h('div', { class: 'small muted',
-      text: i18n.t('settings.port_global_note') }));
-  }
-  sCard.appendChild(h('div', { class: 'small muted',
-    text: i18n.t('settings.port_effective_hint') }));
-  // 语言切换（任务 3.2）：选项来自后端语言清单，不硬编码；切换后刷新页面立即生效。
-  sCard.appendChild(h('div', { class: 'inline' },
+    onblur: e => {
+      if (validPortNumber(e.target.value) !== null) return;
+      e.target.value = String(cfg.server.port || 8765);
+      e.target.removeAttribute('aria-invalid');
+      portError.hidden = true;
+    }
+  });
+  const fixedWrap = h('div', { class: 'field' },
+    h('label', { text: i18n.t('settings.port_fixed_label') }), portInput, portError);
+  fixedWrap.hidden = !fixed;
+  portCard.appendChild(h('div', { class: 'inline' },
     h('div', { class: 'field' },
-      h('label', { text: i18n.t('settings.language') }),
+      h('label', { text: i18n.t('settings.port_mode') }),
       h('select', {
-        value: i18n.defaults.current || 'zh-CN',
-        onchange: async e => {
-          const select = e.target;
-          select.disabled = true;
-          try {
-            await apiCall('/api/settings/language', { method: 'POST', body: { language: select.value } });
-            location.reload();
-          } catch (err) {
-            select.disabled = false;
-            select.value = i18n.defaults.current || 'zh-CN';
-            toast(i18n.t('language.switch_failed_reason', { reason: err.message }), 'err');
+        value: cfg.server.port_mode || 'auto',
+        'aria-label': i18n.t('settings.port_mode'),
+        onchange: e => {
+          const mode = e.target.value === 'fixed' ? 'fixed' : 'auto';
+          cfg.server.port_mode = mode;
+          if (mode === 'auto') {
+            delete cfg.server.port;
+          } else if (validPortNumber(cfg.server.port) === null) {
+            cfg.server.port = 8765;
           }
-        },
-      }, (i18n.defaults.languages || []).map(l => h('option', {
-        value: l.id, text: l.name, selected: l.id === (i18n.defaults.current || 'zh-CN')
-      })))),
-    h('span', { class: 'small muted',
-      text: i18n.t('settings.language_hint') })));
-  // 界面尺寸：小屏或高分屏缩放下，固定栏宽会把右侧工作区挤没，所以给出可调项。
-  // 栏宽是全局偏好：小说设置页也允许改，但直接写全局配置，不在小说配置里制造覆盖。
-  {
-    const commitAppearance = (key, value) => {
-      (state.db.config.appearance = state.db.config.appearance || {})[key] = value;
-      applyAppearance();
-      if (state.level === 'home') { touch('config'); return; }
-      api('/api/settings/config').then(ref => {
-        const global = ref.global || {};
-        global.appearance = { ...(global.appearance || {}), [key]: value };
-        return api('/api/settings/config', { method: 'POST', body: { scope: 'global', config: global } });
-      }).catch(() => {});
-    };
-    const appearanceField = (key, labelKey) => {
-      const limits = APPEARANCE_LIMITS[key];
-      const input = h('input', {
-        type: 'number', min: limits[0], max: limits[1], step: 4, value: appearanceValue(key),
-        oninput: e => {
-          const raw = Number(e.target.value);
-          if (!Number.isFinite(raw) || raw <= 0) {
-            e.target.setAttribute('aria-invalid', 'true');
-            return;
-          }
-          e.target.removeAttribute('aria-invalid');
-          commitAppearance(key, Math.round(Math.min(limits[1], Math.max(limits[0], raw))));
-        },
-        onblur: e => {
-          e.target.value = String(appearanceValue(key));
-          e.target.removeAttribute('aria-invalid');
+          touch('config');
+          refresh();
         }
-      });
-      return h('div', { class: 'field' }, h('label', { text: i18n.t(labelKey) }), input);
-    };
-    sCard.appendChild(h('div', { class: 'inline appearance-fields' },
-      appearanceField('sidebar_width', 'settings.width_sidebar'),
-      appearanceField('rail_width', 'settings.width_rail'),
-      appearanceField('agent_width', 'settings.width_agent')));
-    sCard.appendChild(h('p', { class: 'small muted', text: i18n.t('settings.width_hint') }));
-  }
+      },
+        h('option', { value: 'auto', text: i18n.t('settings.port_mode_auto'), selected: !fixed }),
+        h('option', { value: 'fixed', text: i18n.t('settings.port_mode_fixed'), selected: fixed }))),
+    h('span', { class: 'small muted', text: i18n.t('settings.port_desc') })));
+  portCard.appendChild(fixedWrap);
+  portCard.appendChild(h('div', { class: 'small muted', text: i18n.t('settings.port_effective_hint') }));
+  pane.appendChild(portCard);
 
-  main.appendChild(sCard);
+  const backupCard = h('div', { class: 'card' });
+  backupCard.appendChild(h('h2', null, i18n.t('settings.backup_section')));
+  backupCard.appendChild(h('p', { class: 'small muted', text: i18n.t('settings.backup_hint') }));
+  backupCard.appendChild(h('button', {
+    text: i18n.t('settings.backup_all'),
+    onclick: async () => {
+      try { const r = await apiCall('/api/backup', { method: 'POST' }); toast(i18n.t('settings.backed_up_to', { path: r.path }), 'ok'); }
+      catch (e) { toast(i18n.t('settings.backup_failed_reason', { reason: e.message }), 'err'); }
+    }
+  }));
+  pane.appendChild(backupCard);
 
-  const pCard = h('div', { class: 'card settings-pending', id: 'settings-directories' });
-  pCard.appendChild(h('h2', null, i18n.t('settings.dirs_section'),
+  const pendingCard = h('div', { class: 'card settings-pending', id: 'settings-directories' });
+  pendingCard.appendChild(h('h2', null, i18n.t('settings.dirs_section'),
     h('span', { class: 'hint', text: i18n.t('settings.pending_badge') })));
-  pCard.appendChild(h('p', { class: 'small muted', text: i18n.t('settings.dirs_pending') }));
-  pCard.appendChild(h('button', { class: 'mini', disabled: true, text: i18n.t('settings.pending_action') }));
-  main.appendChild(pCard);
+  pendingCard.appendChild(h('p', { class: 'small muted', text: i18n.t('settings.dirs_pending') }));
+  pendingCard.appendChild(h('button', { class: 'mini', disabled: true, text: i18n.t('settings.pending_action') }));
+  pane.appendChild(pendingCard);
+}
 
+// ── 分类 5：关于 ─────────────────────────────────
+function settingsPaneAbout(pane) {
   const about = h('div', { class: 'card about-card' });
   about.appendChild(h('h2', null, i18n.t('settings.about')));
   about.appendChild(h('div', { class: 'about-links' },
@@ -700,9 +829,9 @@ function viewAI(main) {
         href: 'https://github.com/DreamInsight24/Novel-Helper/blob/main/LICENSE',
         target: '_blank', rel: 'noopener noreferrer', text: 'LICENSE'
       }))));
-  // 原来每个视图底部重复一行；集中到「关于」里出现一次。
+  // 版权与数据归属只在「关于」里出现一次。
   about.appendChild(h('div', { class: 'legal-note', text: i18n.t('common.data_content') }));
-  main.appendChild(about);
+  pane.appendChild(about);
 }
 
 /** 设置页永远读全局配置：进入设置前先拉一次，避免把小说侧的旧覆盖写回全局。 */

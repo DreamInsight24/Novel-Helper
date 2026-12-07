@@ -425,7 +425,8 @@ function relationGraph(center,pool,large=false,options={}) {
           ],event);
         },
         onkeydown:event=>{if(event.key==='Enter'){event.preventDefault();cancelLink();relationDialog(edge.source,changed,edge);}}});
-      const line=svgNode('path',{fill:'none',stroke:'#a6b6ca','stroke-width':1.5,...(edge.directed!==false?{'marker-end':`url(#${markerId})`}:{})});
+      // 颜色交给样式表（.relation-edge 的 path 规则），主题切换才能跟着变。
+      const line=svgNode('path',{fill:'none','stroke-width':1.5,...(edge.directed!==false?{'marker-end':`url(#${markerId})`}:{})});
       const hit=svgNode('path',{fill:'none',stroke:'#000','stroke-opacity':0,'stroke-width':14,'pointer-events':'stroke',class:'relation-edge-hit'});
       const label=svgNode('text',{'text-anchor':'middle',class:'relation-edge-label'},edge.type.slice(0,10));
       const update=()=>{
@@ -498,7 +499,7 @@ function relationGraph(center,pool,large=false,options={}) {
       group.addEventListener('lostpointercapture',()=>{start=null;});
       layer.appendChild(group);
     });
-    linkPreview=svgNode('path',{class:'relation-link-preview',fill:'none',stroke:'#547eb6','stroke-width':2,
+    linkPreview=svgNode('path',{class:'relation-link-preview',fill:'none','stroke-width':2,
       'stroke-dasharray':'7 5','marker-end':`url(#${markerId})`,opacity:0});
     layer.appendChild(linkPreview);
     let panStart=null;
