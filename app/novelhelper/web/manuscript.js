@@ -556,8 +556,24 @@ function viewManuscript(main) {
     syncLayer();
   };
   const statLine = h('div', { class: 'small muted' });
-  const pathHint = h('span', { class: 'hint' });
-  const refreshHint = () => { pathHint.textContent = ui.path || i18n.t('manuscript.unnamed_draft'); };
+  // 顶部文档信息：本章标题 + 绑定文件的相对路径（小字）。标题就是文件名去掉扩展名，
+  // 没有绑定章节时退回「未命名草稿」。
+  const docTitle = h('h1', { class: 'manuscript-doc-title' });
+  const docPath = h('div', { class: 'manuscript-doc-path small muted' });
+  const refreshHint = () => {
+    const raw = String(ui.path || '');
+    docPath.textContent = raw || i18n.t('manuscript.unnamed_draft');
+    const name = raw ? manuscriptChapterName(raw) : '';
+    docTitle.textContent = name || i18n.t('manuscript.doc_untitled');
+  };
+  // 一章都没有、也没有在写的草稿：正文区显示空状态，直接从中间新建章节。
+  const docEmpty = !chapterBooks().length && !ui.path && !String(ui.value || '').trim()
+    ? h('div', { class: 'manuscript-empty' },
+        h('div', { class: 'empty-icon' }, svgIcon(ICONS.pen)),
+        h('h2', { text: i18n.t('manuscript.doc_empty_title') }),
+        h('p', { class: 'muted', text: i18n.t('manuscript.doc_empty_hint') }),
+        h('button', { class: 'primary', text: i18n.t('manuscript.chapter_new'), onclick: createChapter }))
+    : null;
 
   const updateStat = () => {
     const t = ui.value;
@@ -1124,11 +1140,13 @@ function viewManuscript(main) {
       }
     }, edgeHandleIcon()),
     h('section', { class: 'manuscript-editor' },
+      // 空状态没有文档可指：标题与路径只会显示「未命名草稿」，不如整块省掉。
+      docEmpty ? null : h('header', { class: 'manuscript-doc-head' },
+        h('div', { class: 'manuscript-doc-meta' }, docTitle, docPath),
+        cleanTools),
       toolbar,
-      cleanTools,
-      h('div', { class: 'manuscript-document-name' }, pathHint),
-      editBox,
-      statLine),
+      docEmpty || editBox,
+      docEmpty ? null : statLine),
     ui.assistant ? assistantPanel() : null);
   main.appendChild(page);
 

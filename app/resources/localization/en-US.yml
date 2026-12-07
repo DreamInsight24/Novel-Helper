@@ -839,7 +839,7 @@ manuscript.autosaving: Auto-saving…
 manuscript.chapter_ai: From chat
 manuscript.chapter_ai_hint: Open the conversation that wrote this chapter
 manuscript.chapter_default_name: 'Chapter {number}'
-manuscript.chapter_empty: No chapters yet. Full drafts land here automatically.
+manuscript.chapter_empty: No chapters yet.
 manuscript.chapter_drag_hint: Drag to reorder chapters
 manuscript.chapter_name: Chapter name
 manuscript.chapter_new: New chapter
@@ -866,6 +866,9 @@ manuscript.clean_trim_indent: Remove leading indentation
 manuscript.current_dir: Current directory
 manuscript.dir_label: Target directory (click through, or edit the path directly)
 manuscript.draft_staged: Draft auto-staged (unnamed — click "Save" to make it a file)
+manuscript.doc_empty_hint: Create a chapter to start writing, or import an existing draft.
+manuscript.doc_empty_title: No chapters yet
+manuscript.doc_untitled: Untitled draft
 manuscript.editor_label: Manuscript editor
 manuscript.editor_placeholder: Write or paste your manuscript here…
 manuscript.empty_unnamed: Empty (unnamed)

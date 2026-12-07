@@ -820,7 +820,7 @@ manuscript.autosaving: 自动保存中…
 manuscript.chapter_ai: 来自对话
 manuscript.chapter_ai_hint: 打开生成这一章的对话
 manuscript.chapter_default_name: 第 {number} 章
-manuscript.chapter_empty: 还没有章节。完整写作的结果会自动出现在这里。
+manuscript.chapter_empty: 还没有章节。
 manuscript.chapter_drag_hint: 拖动调整章节顺序
 manuscript.chapter_name: 章节名称
 manuscript.chapter_new: 新建章节
@@ -847,6 +847,9 @@ manuscript.clean_trim_indent: 去掉行首缩进
 manuscript.current_dir: 当前目录
 manuscript.dir_label: 目标目录（可以一路点进去，也可以直接改路径）
 manuscript.draft_staged: 草稿已自动暂存（未命名，点「保存」定成文件）
+manuscript.doc_empty_hint: 新建一章开始写，或者把已有的稿子导入到章节里。
+manuscript.doc_empty_title: 还没有章节
+manuscript.doc_untitled: 未命名草稿
 manuscript.editor_label: 正文编辑区
 manuscript.editor_placeholder: 在这里写 / 贴入要处理的稿件…
 manuscript.empty_unnamed: 空（未命名）

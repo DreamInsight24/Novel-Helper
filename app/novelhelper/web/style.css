@@ -42,8 +42,8 @@
 
   /* 侧栏宽度与收起把手尺寸；窄屏会单独覆盖侧栏宽度。 */
   --sidebar-w: 226px;
-  --handle-w: 24px;
-  --handle-h: 60px;
+  --handle-w: 18px;
+  --handle-h: 54px;
 }
 
 * { box-sizing: border-box; }
@@ -86,7 +86,7 @@ html, body {
 }
 .edge-handle:hover { color: var(--accent); background: var(--accent-soft); border-color: var(--accent-soft); }
 .edge-handle:focus-visible { outline: var(--ring); outline-offset: 2px; }
-.edge-handle-icon { width: 16px; height: 16px; transition: transform var(--dur-base) var(--ease-out); }
+.edge-handle-icon { width: 15px; height: 15px; transition: transform var(--dur-base) var(--ease-out); }
 
 /* 侧栏：把手骑在侧栏右缘，收起后停在窗口左缘。 */
 .sidebar-handle {
@@ -1004,10 +1004,35 @@ textarea.agent-prompt { width: 100%; min-height: 72px; max-height: 180px; resize
 
 .manuscript-editor { flex: 1 1 auto; min-width: 0; min-height: 0;
   display: flex; flex-direction: column; padding: 10px 16px 8px; background: var(--panel); }
-.manuscript-editor .manuscript-toolbar { flex: none; gap: 7px; margin-bottom: 8px; flex-wrap: wrap; }
-.manuscript-editor .manuscript-process-tools { flex: none; margin: 0 0 8px; }
-.manuscript-document-name { flex: none; font-size: 12px; padding: 0 0 6px; color: var(--muted); overflow-wrap: anywhere; }
-.manuscript-document-name .hint { margin: 0; }
+.manuscript-editor .manuscript-toolbar { flex: none; gap: 7px; margin-bottom: 8px; flex-wrap: wrap; padding-bottom: 0; border-bottom: 0; }
+
+/* 文档头：左上是本章标题与绑定文件的小字，右上是「文本处理工具」折叠菜单。 */
+.manuscript-doc-head { flex: none; display: flex; align-items: flex-start; gap: 12px;
+  padding: 2px 0 8px; margin-bottom: 8px; border-bottom: 1px solid var(--line); }
+.manuscript-doc-meta { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.manuscript-doc-title { margin: 0; font-size: 15px; font-weight: 650; line-height: 1.45;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.manuscript-doc-path { font-size: 11.5px; line-height: 1.45; overflow-wrap: anywhere; }
+
+/* 文本处理工具：收在右上角，展开时浮在正文上方，不占正文高度。 */
+.manuscript-editor .manuscript-process-tools { flex: none; position: relative; margin: 0; }
+.manuscript-process-tools > summary { list-style: none; display: inline-flex; align-items: center; gap: 5px;
+  padding: 4px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel);
+  color: var(--muted); font-size: 12px; line-height: 1.6; cursor: pointer; white-space: nowrap; }
+.manuscript-process-tools > summary::-webkit-details-marker { display: none; }
+.manuscript-process-tools > summary::after { content: '▾'; font-size: 10px; opacity: .75; }
+.manuscript-process-tools[open] > summary { color: var(--accent); border-color: var(--accent-soft); background: var(--accent-soft); }
+.process-tools-body { position: absolute; right: 0; top: calc(100% + 6px); z-index: 30;
+  width: min(420px, calc(100vw - 120px)); padding: 10px 12px; display: flex; flex-direction: column; gap: 8px;
+  border: 1px solid var(--line); border-radius: 10px; background: var(--panel); box-shadow: var(--shadow); }
+.process-tools-actions { flex-wrap: wrap; gap: 6px; }
+
+/* 一章都没有时的空状态：占满正文区，正中给一个新建入口。 */
+.manuscript-empty { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 6px; text-align: center; padding: 24px; }
+.manuscript-empty .empty-icon { color: var(--muted); opacity: .55; margin-bottom: 2px; }
+.manuscript-empty h2 { margin: 0; font-size: 16px; }
+.manuscript-empty p { margin: 0 0 8px; max-width: 34em; }
 .manuscript-edit-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
   margin: 0 0 8px; padding: 8px 12px; border: 1px solid #cfe6d6; border-radius: 9px;
   background: #f2faf4; font-size: 12px; }

@@ -81,6 +81,17 @@ assert.equal(run('state.db.state.textPanel.chapterCollapsed'), true);
 assert.equal(run("nodes(main).some(node=>node.props.class==='rail-list')"), false);
 console.log('PASS: no material shelf, draft intact, chapter rail starts collapsed and persists');
 
+// 2b. 顶部文档头：章节标题 + 文件路径在左上，文本处理工具收在右上（不再占正文一行）。
+assert.equal(run("nodes(main).some(node=>node.props.class==='manuscript-doc-head')"), true);
+assert.equal(run("nodes(main).some(node=>node.props.class==='manuscript-doc-title')"), true);
+assert.equal(run("nodes(main).some(node=>String(node.props.class||'').indexOf('manuscript-doc-path')>=0)"), true);
+assert.equal(run(`(() => {
+  const head = nodes(main).find(node=>node.props.class==='manuscript-doc-head');
+  const tools = nodes(main).find(node=>String(node.props.class||'').indexOf('manuscript-process-tools')===0);
+  return !!(head && tools && nodes(head).includes(tools));
+})()`), true, '文本处理工具挂在文档头里（右上角），不占用正文');
+console.log('PASS: document head holds the title, path and a right-aligned text-tools menu');
+
 // 3. AI assist is the docked panel: one column on the right, no quick-rewrite mode.
 run("find(node=>String(node.props.class||'').indexOf('manuscript-ai-toggle')>=0).props.onclick();");
 assert.equal(run("typeof lastModal === 'undefined'"), true);
@@ -136,6 +147,17 @@ console.log('PASS: AI assist opens directly as the docked panel');
   assert.equal(run('state.ui.text.value'), '第一段。\n第二段。\n\n新内容');
   assert.equal(run('state.ui.text.pending'), null);
   console.log('PASS: workstation output appends and restores a pending revision first');
+
+// 7. 一章都没有、也没有草稿时：正文区正中显示空状态，并给一个新建入口。
+run(`state.db.state.textPanel = {value: ''}; state.ui = {}; state.chapters = []; draw();`);
+assert.equal(run("nodes(main).some(node=>node.props.class==='manuscript-empty')"), true);
+assert.equal(run("nodes(main).some(node=>node.props.class==='manuscript-edit-box')"), false);
+assert.equal(run(`(() => {
+  const empty = nodes(main).find(node=>node.props.class==='manuscript-empty');
+  const button = nodes(empty).find(node=>node.tag==='button' && node.props.class==='primary');
+  return !!(button && typeof button.props.onclick === 'function');
+})()`), true, '空状态里有可点击的新建章节按钮');
+console.log('PASS: empty manuscript shows a centered empty state with a create button');
 })().catch(error => {
   console.error(error);
   process.exitCode = 1;
