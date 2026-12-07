@@ -39,8 +39,24 @@ SPLASH_LOAD_TIMEOUT = 5.0
 SPLASH_FADE_SECONDS = 0.18
 SPLASH_BACKGROUND = "#0B1220"
 WEBVIEW2_URL = "https://go.microsoft.com/fwlink/p/?LinkId=2124703"
+APP_USER_MODEL_ID = "DreamInsight24.NovelHelper"
 _ERROR_ALREADY_EXISTS = 183
 _SW_RESTORE = 9
+
+# 窗口图标只能靠 WM_SETICON 分大、小两档设置：任务栏、Alt+Tab 与窗口预览用
+# 大图标（ICON_BIG，通常 32/48 px），标题栏左上角用小图标（ICON_SMALL）。
+_WM_SETICON = 0x0080
+_ICON_SMALL = 0
+_ICON_BIG = 1
+_IMAGE_ICON = 1
+_LR_LOADFROMFILE = 0x00000010
+_LR_DEFAULTSIZE = 0x00000040
+_SM_CXICON, _SM_CYICON = 11, 12
+_SM_CXSMICON, _SM_CYSMICON = 49, 50
+
+# WM_SETICON 只记住图标句柄、不复制图像数据：句柄一旦 DestroyIcon 窗口图标就变
+# 空白，所以加载出来的句柄必须按进程生命周期一直保留。
+_ICON_HANDLES: list[int] = []
 
 _RESOURCE_DIR = (
     Path(getattr(sys, "_MEIPASS")) / "resources"
@@ -108,6 +124,17 @@ def _kernel32() -> Any:
     if _KERNEL32 is None:
         _KERNEL32 = ctypes.WinDLL("kernel32", use_last_error=True)
     return _KERNEL32
+
+
+_USER32: Any = None
+
+
+def _user32() -> Any:
+    """Cached ``user32`` for the window-icon calls."""
+    global _USER32
+    if _USER32 is None:
+        _USER32 = ctypes.WinDLL("user32", use_last_error=True)
+    return _USER32
 
 
 class SingleInstance:
@@ -179,6 +206,100 @@ def focus_existing_window(title: str = WINDOW_TITLE, timeout: float = 2.0) -> bo
         if time.monotonic() >= deadline:
             return False
         time.sleep(0.1)
+
+
+def set_app_user_model_id(app_id: str = APP_USER_MODEL_ID) -> bool:
+    """登记本进程独立的任务栏身份（AppUserModelID）。
+
+    为什么需要这一步：以 ``python app/run.py`` 方式运行时进程是 python.exe，
+    Windows 默认拿 exe 路径当 AUMID，于是任务栏按钮按 python 分组、图标也沿用
+    python.exe 的图标。显式设置 AUMID 之后，任务栏、Alt+Tab 和任务管理器
+    「应用」分组才把我们当成独立应用，改用窗口自己设置的大图标（见
+    :func:`apply_window_icon`）。冻结成 exe 后同样适用：AUMID 只改变分组身份，
+    不会让 exe 自带的图标丢失。
+
+    必须在创建窗口之前调用；重复调用是幂等的。非 Windows 或调用失败时返回
+    ``False``，绝不抛异常（它只是尽力而为，不能影响启动）。
+    """
+    if os.name != "nt":
+        return False
+    try:
+        shell32 = ctypes.WinDLL("shell32", use_last_error=True)
+        shell32.SetCurrentProcessExplicitAppUserModelID.argtypes = (wintypes.LPCWSTR,)
+        shell32.SetCurrentProcessExplicitAppUserModelID.restype = ctypes.c_long
+        return shell32.SetCurrentProcessExplicitAppUserModelID(app_id) == 0  # S_OK
+    except Exception:  # noqa: BLE001 - AUMID 只是展示层的增强
+        return False
+
+
+def _set_window_icons(user32: Any, hwnd: int) -> bool:
+    """Load the ico at the system big/small icon sizes and set it on ``hwnd``."""
+    applied = False
+    for cx_metric, cy_metric, which in (
+        (_SM_CXICON, _SM_CYICON, _ICON_BIG),
+        (_SM_CXSMICON, _SM_CYSMICON, _ICON_SMALL),
+    ):
+        cx = max(1, int(user32.GetSystemMetrics(cx_metric)))
+        cy = max(1, int(user32.GetSystemMetrics(cy_metric)))
+        handle = user32.LoadImageW(
+            None, str(ICON_PATH), _IMAGE_ICON, cx, cy,
+            _LR_LOADFROMFILE | _LR_DEFAULTSIZE)
+        if not handle:
+            continue
+        _ICON_HANDLES.append(int(handle))
+        user32.SendMessageW(hwnd, _WM_SETICON, which, handle)
+        applied = True
+    return applied
+
+
+def apply_window_icon(
+    window_title: str = WINDOW_TITLE,
+    timeout: float = 5.0,
+) -> bool:
+    """把 ``ICON_PATH`` 设成窗口的大、小图标（任务栏/Alt+Tab/标题栏）。
+
+    先轮询 ``FindWindowW`` 等窗口出现（最多 ``timeout`` 秒，0 表示只查一次），
+    再对 ICON_BIG 与 ICON_SMALL 各 ``LoadImageW`` + ``WM_SETICON`` 一次。为什么
+    不能只依赖 pywebview：WinForms 只在窗体构造时写过一次 ``Form.Icon``，而任务
+    栏按钮在窗口出现的那一刻就可能已经按进程图标（python.exe）建好并缓存，必须
+    在 HWND 出现后再显式设置一次才能覆盖。
+
+    图标句柄保存在 ``_ICON_HANDLES`` 里直到进程退出：WM_SETICON 不复制图像，
+    提前 DestroyIcon 会让图标变成空白。返回是否至少设置成功一档图标；非
+    Windows、找不到窗口或加载失败都返回 ``False``，绝不抛异常。
+    """
+    if os.name != "nt" or not ICON_PATH.is_file():
+        return False
+    try:
+        user32 = _user32()
+        user32.FindWindowW.argtypes = (wintypes.LPCWSTR, wintypes.LPCWSTR)
+        user32.FindWindowW.restype = wintypes.HWND
+        user32.GetSystemMetrics.argtypes = (ctypes.c_int,)
+        user32.GetSystemMetrics.restype = ctypes.c_int
+        user32.LoadImageW.argtypes = (
+            wintypes.HINSTANCE, wintypes.LPCWSTR, wintypes.UINT,
+            ctypes.c_int, ctypes.c_int, wintypes.UINT)
+        user32.LoadImageW.restype = wintypes.HANDLE
+        user32.SendMessageW.argtypes = (
+            wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM)
+        user32.SendMessageW.restype = wintypes.LPARAM
+    except Exception:  # noqa: BLE001 - 图标设置失败不影响窗口本身
+        return False
+    deadline = time.monotonic() + max(0.0, float(timeout))
+    while True:
+        try:
+            hwnd = user32.FindWindowW(None, window_title)
+        except Exception:  # noqa: BLE001 - 图标设置失败不影响窗口本身
+            return False
+        if hwnd:
+            break
+        if time.monotonic() >= deadline:
+            return False
+        time.sleep(0.05)
+    try:
+        return _set_window_icons(user32, hwnd)
+    except Exception:  # noqa: BLE001 - 图标设置失败不影响窗口本身
+        return False
 
 
 def window_bounds(work_area: tuple[int, int, int, int]) -> WindowBounds:
@@ -302,6 +423,9 @@ def open_window(
     minimum = SPLASH_MIN_SECONDS if splash_seconds is None else max(0.0, float(splash_seconds))
     bounds = window_bounds(primary_work_area())
     icon = str(ICON_PATH) if ICON_PATH.is_file() else None
+    # 任务栏身份必须早于窗口创建：窗口一出现 Windows 就按当前 AUMID 分组并取
+    # 图标，晚一步就得重新固定任务栏才看得到变化。
+    set_app_user_model_id()
 
     try:
         window = webview.create_window(
@@ -357,6 +481,18 @@ def open_window(
         threading.Thread(
             target=_switch_to_app,
             name="novelhelper-splash",
+            daemon=True,
+        ).start()
+
+        def _apply_window_icon() -> None:
+            apply_window_icon()
+            # 窗口显示、任务栏按钮建立之后再补一次，盖掉创建那一刻的竞态。
+            time.sleep(0.8)
+            apply_window_icon(timeout=1.0)
+
+        threading.Thread(
+            target=_apply_window_icon,
+            name="novelhelper-icon",
             daemon=True,
         ).start()
 

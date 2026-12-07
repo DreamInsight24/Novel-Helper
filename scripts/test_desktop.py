@@ -247,6 +247,110 @@ def test_window_contract_without_gui() -> None:
         raise AssertionError("broken webview should raise WindowError")
 
 
+def test_app_user_model_id_and_window_icon() -> None:
+    assert desktop.APP_USER_MODEL_ID == "DreamInsight24.NovelHelper"
+    assert desktop.ICON_PATH.is_file(), desktop.ICON_PATH
+    assert isinstance(desktop._ICON_HANDLES, list)
+
+    if os.name == "nt":
+        import ctypes
+        from ctypes import wintypes
+
+        shell32 = ctypes.WinDLL("shell32", use_last_error=True)
+        shell32.GetCurrentProcessExplicitAppUserModelID.argtypes = (
+            ctypes.POINTER(ctypes.c_wchar_p), ctypes.POINTER(wintypes.DWORD))
+        shell32.GetCurrentProcessExplicitAppUserModelID.restype = ctypes.c_long
+
+        def read_app_id() -> str:
+            value, size = ctypes.c_wchar_p(), wintypes.DWORD(0)
+            assert shell32.GetCurrentProcessExplicitAppUserModelID(
+                ctypes.byref(value), ctypes.byref(size)) == 0
+            return value.value or ""
+
+        assert desktop.set_app_user_model_id() is True
+        assert read_app_id() == desktop.APP_USER_MODEL_ID, read_app_id()
+        assert desktop.set_app_user_model_id() is True  # 幂等：重复设置不报错
+        assert read_app_id() == desktop.APP_USER_MODEL_ID
+    else:
+        assert desktop.set_app_user_model_id() is False
+        assert desktop.apply_window_icon(timeout=0) is False
+
+    # 找不到窗口时必须立刻返回 False，既不抛异常也不阻塞调用方。
+    assert desktop.apply_window_icon("NovelHelper-No-Such-Window", timeout=0) is False
+    original_icon = desktop.ICON_PATH
+    desktop.ICON_PATH = Path(original_icon).with_name("NovelHelper-missing.ico")
+    try:
+        assert desktop.apply_window_icon(timeout=0) is False
+    finally:
+        desktop.ICON_PATH = original_icon
+
+
+def test_open_window_wires_app_identity_and_icon() -> None:
+    events: list[str] = []
+
+    class FakeLoaded:
+        def __init__(self):
+            self.handlers = []
+
+        def __iadd__(self, handler):
+            self.handlers.append(handler)
+            return self
+
+        def set(self):
+            for handler in self.handlers:
+                handler()
+
+    class FakeWindow:
+        def __init__(self):
+            self.events = type("Events", (), {})()
+            self.events.loaded = FakeLoaded()
+
+        def evaluate_js(self, script):
+            pass
+
+        def load_url(self, url):
+            pass
+
+    class FakeWebview:
+        def __init__(self):
+            self.window = None
+
+        def create_window(self, title, url=None, **kwargs):
+            events.append("create_window")
+            self.window = FakeWindow()
+            return self.window
+
+        def start(self, icon=None):
+            events.append("start")
+            self.window.events.loaded.set()
+
+    original_work_area = desktop.primary_work_area
+    original_set_id = desktop.set_app_user_model_id
+    original_apply_icon = desktop.apply_window_icon
+    desktop.primary_work_area = lambda: (0, 0, 1440, 912)
+    desktop.set_app_user_model_id = lambda *args, **kwargs: events.append("aumid") or True
+    desktop.apply_window_icon = lambda *args, **kwargs: events.append("icon") or True
+    try:
+        desktop.open_window(
+            "http://127.0.0.1:43211/",
+            webview_module=FakeWebview(),
+            splash_seconds=0,
+        )
+        # 图标线程在窗口句柄出现后会再补设一次，这里等两次都跑完。
+        deadline = time.time() + 3
+        while events.count("icon") < 2 and time.time() < deadline:
+            time.sleep(0.01)
+    finally:
+        desktop.primary_work_area = original_work_area
+        desktop.set_app_user_model_id = original_set_id
+        desktop.apply_window_icon = original_apply_icon
+
+    # AUMID 必须早于窗口创建，否则任务栏会先按 python.exe 分组。
+    assert events[:2] == ["aumid", "create_window"], events
+    assert "start" in events, events
+    assert events.count("icon") >= 2, events
+
+
 def test_store_config_migration_and_global_scope() -> None:
     store.ensure_dirs()
     config = store.load("config")
@@ -385,12 +489,14 @@ def main() -> int:
     test_fixed_port_conflict_stops()
     test_window_bounds_and_splash_assets()
     test_window_contract_without_gui()
+    test_app_user_model_id_and_window_icon()
+    test_open_window_wires_app_identity_and_icon()
     test_single_instance_guard()
     test_store_config_migration_and_global_scope()
     test_cli_failures()
     test_no_window_process()
     print("PASS: port migration, precedence, conflicts, dynamic bind, single instance, "
-          "window contract, and --no-window")
+          "window contract, taskbar icon wiring, and --no-window")
     return 0
 
 

@@ -51,7 +51,7 @@
 |---|---|
 | `app/run.py` | CLI 入口；`--debug` 设置 `NOVELHELPER_DEBUG/HOME/DATA`；`--clean-debug` |
 | `app/novelhelper/app.py` | `main()`、`_check_install()`、`_run_service()`、`_stop_server()` |
-| `app/novelhelper/desktop.py` | `ServerRuntime`、`open_window()`、`window_bounds()`、`splash_html()`、`load_webview()`、`show_error_dialog()` |
+| `app/novelhelper/desktop.py` | `ServerRuntime`、`open_window()`、`set_app_user_model_id()`、`apply_window_icon()`、`window_bounds()`、`splash_html()`、`load_webview()`、`show_error_dialog()` |
 | `app/novelhelper/ports.py` | `normalize_server_config()`、`resolve_listen_port()`、`PortConfigError` |
 | `app/novelhelper/server/_handler.py` | `Handler`（mixin 组合）、`serve()`、`_Server` |
 
