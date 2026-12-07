@@ -4,8 +4,7 @@
 function relationKey(ref) { return (ref?.collection || '') + ':' + (ref?.id || ''); }
 function relationCatalog() {
   const entries = settingEntries(true).filter(entry=>entry.coll && entry.coll!=='worldmap');
-  entries.push({coll:'memories',label:i18n.t('nav.memories')});
-  const nodes = entries.flatMap(entry=>collItems(entry.coll).map(rec=>({
+    const nodes = entries.flatMap(entry=>collItems(entry.coll).map(rec=>({
     collection:entry.coll,id:rec.id,name:recordName(rec),label:entry.label,rec
   })));
   Object.entries(state.db.worldmap?.regions || {}).forEach(([id,rec])=>nodes.push({
@@ -93,7 +92,7 @@ async function relationRemove(edge, changed) {
   catch(error){if(novel===state.activeNovelId)state.db.relations=previous;toast(error.message,'err');}
 }
 function openRelationRecord(ref) {
-  const modalOnly=ref.collection==='memories'||ref.collection==='worldmap';
+  const modalOnly=ref.collection==='worldmap';
   state.ui[ref.collection]={...(state.ui[ref.collection]||{}),sel:ref.id,...(modalOnly?{}:{q:'',category:null,tag:''})};
   state.ui.recordTabs=state.ui.recordTabs||{};state.ui.recordTabs[relationKey(ref)]='relations';
   if(modalOnly) {
@@ -106,7 +105,6 @@ function openRelationRecord(ref) {
 /** Categories shown in relationship pickers: only settings the user can currently see. */
 function relationCollectionChoices() {
   const choices=settingEntries(false).filter(entry=>entry.coll);
-  if(!choices.some(entry=>entry.coll==='memories'))choices.push({coll:'memories',label:i18n.t('nav.memories')});
   return choices;
 }
 function relationDialog(center, changed, existing=null) {
@@ -140,8 +138,7 @@ function relationDialog(center, changed, existing=null) {
       let record;
       if(def){record=newRecord(def);record.name=name;}
       else if(coll==='worldmap')record=newRegionRecord(name);
-      else if(coll==='memories')record={id:newId('mm'),title:name,category:i18n.t('defaults.memory.short'),content:'',tags:[],created:nowStr(),updated:nowStr()};
-      if(!record)return;
+          if(!record)return;
       if(presetsOf(coll).length){record.elements=record.elements||[];applyPreset(record.elements,presetsOf(coll));}
       if(coll==='worldmap'){
         state.db.worldmap=state.db.worldmap||{regions:{}};state.db.worldmap.regions[record.id]=record;
@@ -445,7 +442,7 @@ function relationGraph(center,pool,large=false,options={}) {
       group.appendChild(label);
       lines.appendChild(group);
     });
-    const colors={characters:'#d9e9ff',factions:'#dbefe8',worldmap:'#f1e4d7',items:'#ffedcb',equipment:'#e6e2fa',memories:'#f7dfe8'};
+    const colors={characters:'#d9e9ff',factions:'#dbefe8',worldmap:'#f1e4d7',items:'#ffedcb',equipment:'#e6e2fa'};
     view.nodes.forEach(node=>{
       const key=relationKey(node),pos=ui.positions[key],isRoot=key===root,r=isRoot?46:34;
       const group=svgNode('g',{'data-key':key,class:'relation-node'+(isRoot?' is-center':'')+(ui.selected===key?' selected':''),transform:`translate(${pos.x} ${pos.y})`,role:'button',tabindex:0,'aria-label':node.name+' · '+node.label,

@@ -1788,7 +1788,7 @@ function moveBar(coll, key) {
 function moveDialog(fromColl, ids, done) {
   const builtins = [
     ['characters', i18n.t('nav.characters')], ['factions', i18n.t('nav.factions')], ['items', i18n.t('nav.items')],
-    ['memories', i18n.t('nav.memories')], ['other', i18n.t('nav.other')]
+    ['other', i18n.t('nav.other')]
   ].filter(t => t[0] !== fromColl);
   const custom = sectionDefs().map(sec => ['section_' + sec.key, i18n.t('records.custom_prefix', { label: sec.label || sec.key })]);
   const targets = builtins.concat(custom);

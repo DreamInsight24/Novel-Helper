@@ -372,34 +372,6 @@ function collItems(name) {
   return state.db[name].items || [];
 }
 
-// ─────────────────────────────────────────────
-// 模式用途：write = 写稿模式（AI 工作站）
-//           process = 稿件处理模式（稿件处理页）
-// ─────────────────────────────────────────────
-function allModes() {
-  return ((state.db || {}).modes || {}).items || [];
-}
-
-function modeKind(mode) {
-  return mode && mode.kind === 'process' ? 'process' : 'write';
-}
-
-function modesOfKind(kind) {
-  return allModes().filter(mode => modeKind(mode) === kind);
-}
-
-// 写稿模式的展示顺序：成稿在前，再往下才是框架、逻辑与灵感。
-// 内置模式按这个顺序排，自定义模式保持原顺序排在后面。
-const WRITE_MODE_ORDER = ['draft', 'outline', 'logic', 'brainstorm'];
-
-function modeRank(id) {
-  const index = WRITE_MODE_ORDER.indexOf(String(id || ''));
-  return index < 0 ? WRITE_MODE_ORDER.length : index;
-}
-
-function orderWriteModes(items) {
-  return (items || []).slice().sort((a, b) => modeRank(a.id) - modeRank(b.id));
-}
 
 function findById(name, id) { return collItems(name).find(r => r.id === id) || null; }
 
@@ -611,15 +583,11 @@ function setDb(collections) {
       if (def.hasMembers && !Array.isArray(rec.members)) rec.members = [];
     });
   });
-  const memories = state.db.memories;
-  if (memories) memories.items = memories.items || [];
   const world = state.db.worldmap;
   if (world) { world.cells = world.cells || {}; world.regions = world.regions || {}; }
   state.db.state = state.db.state || {};
   state.db.state.workstation = state.db.state.workstation || {};
   state.db.schema = state.db.schema || {};
-  state.db.modes = state.db.modes || { items: [] };
-  state.db.modes.items = state.db.modes.items || [];
   state.db.history = state.db.history || { items: [], current: '' };
 }
 
@@ -655,22 +623,8 @@ async function saveNow(coll) {
 
 async function persistConfig() {
   const config = state.db.config || {};
-  if (state.level === 'novel' && state.activeNovelId) {
-    const ref = await api('/api/settings/config');
-    const global = ref.global || {};
-    const useGlobal = {};
-    const values = {};
-    Object.keys(config).forEach(key => {
-      const changed = JSON.stringify(config[key]) !== JSON.stringify(global[key]);
-      useGlobal[key] = !changed;
-      if (changed) values[key] = config[key];
-    });
-    await api('/api/settings/config', { method: 'POST', body: {
-      scope: 'novel', config: { version: 1, use_global: useGlobal, values }
-    } });
-  } else {
-    await api('/api/settings/config', { method: 'POST', body: { scope: 'global', config } });
-  }
+  // 设置只有一份（全局）：无论当前是否打开小说，都写全局配置。
+  await api('/api/settings/config', { method: 'POST', body: { scope: 'global', config } });
   await refreshWorkspaceFiles();
 }
 
@@ -770,22 +724,17 @@ if (typeof document !== 'undefined' && document && typeof document.getElementByI
   wireSidebarToggle();
 }
 
+// 设置不在导航里：侧栏左下角的齿轮是唯一入口，按当前层级打开全局或本作品设置。
 const HOME_NAV = [
   { id: 'home', label: i18n.t('novels.home') },
-  { id: 'cards', label: i18n.t('nav.cards') },
-  { id: 'settings', label: i18n.t('settings.global_settings') }
+  { id: 'cards', label: i18n.t('nav.cards') }
 ];
 
 const NOVEL_NAV = [
   { group: i18n.t('nav.group_writing'), groupKey: 'writing' },
   { id: 'writer', label: i18n.t('nav.writer') },
   { id: 'text', label: i18n.t('nav.text') },
-  { settings: true },
-  { group: i18n.t('nav.group_memory'), groupKey: 'memory' },
-  { id: 'memories', label: i18n.t('nav.memories'), coll: 'memories' },
-  { group: i18n.t('nav.group_system'), groupKey: 'system' },
-  { id: 'modes', label: i18n.t('nav.modes') },
-  { id: 'settings', label: i18n.t('nav.settings') }
+  { settings: true }
 ];
 
 function renderNav() {
@@ -1549,8 +1498,8 @@ function renderMain() {
     cards: viewCharacterCards,
     writer: viewWorkstation, text: viewManuscript,
     relations: viewRelations,
-    inventory: viewInventory, memories: viewMemories, world: viewWorld,
-    elements: viewElements, sections: viewSections, modes: viewModes, settings: viewAI
+    inventory: viewInventory, world: viewWorld,
+    elements: viewElements, sections: viewSections, settings: viewAI
   };
   if (map[state.view]) map[state.view](main);
   else if (defFor(state.view)) viewRecords(main, state.view);
@@ -1589,14 +1538,14 @@ function commandEntries() {
   add(i18n.t('novels.home'), i18n.t('novels.home_desc'), () => go('home'));
   if (state.level !== 'novel') {
     add(i18n.t('nav.cards'), i18n.t('cards.description'), () => go('cards'));
-    add(i18n.t('settings.global_settings'), '', () => openSettings());
+    add(i18n.t('settings.open'), '', () => openSettings());
     return out;
   }
   NOVEL_NAV.forEach(entry => {
     if (!entry.id) return;
-    if (entry.id === 'settings') add(i18n.t('nav.settings'), '', () => openSettings());
-    else add(entry.label, '', () => go(entry.id));
+    add(entry.label, '', () => go(entry.id));
   });
+  add(i18n.t('settings.open'), '', () => openSettings());
   const settings = settingEntries();
   settings.forEach(entry => add(entry.label, entry.desc || '', () => go(entry.id)));
   add(i18n.t('relations.network'), '', () => go('relations'));

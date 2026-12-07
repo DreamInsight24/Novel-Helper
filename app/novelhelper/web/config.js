@@ -251,16 +251,6 @@ function viewSections(main) {
 // ═══════════════════════════════════════════
 // 模式管理
 // ═══════════════════════════════════════════
-function dbModes() {
-  state.db.modes = state.db.modes || { items: [] };
-  state.db.modes.items = state.db.modes.items || [];
-  return state.db.modes.items;
-}
-
-function defaultModeFor(id) {
-  return (state.default_modes || []).find(m => m.id === id) || null;
-}
-
 function providerById(id) {
   return (state.providers || []).find(p => p.id === id) ||
     (state.providers || [])[(state.providers || []).length - 1] || null;
@@ -301,266 +291,6 @@ function effortChoices() {
 
 // 模型不在配置里选：统一在 AI 工作站的输入栏右侧（见 workstation.js wsModelMenu）。
 
-const MODE_KINDS = [
-  { id: 'write', label: i18n.t('modes.kind_write'), desc: i18n.t('modes.kind_write_desc') },
-  { id: 'process', label: i18n.t('modes.kind_process'), desc: i18n.t('modes.kind_process_desc') }
-];
-
-function modeKindLabel(kind) {
-  const item = MODE_KINDS.find(k => k.id === kind);
-  return item ? item.label : i18n.t('modes.kind_write');
-}
-
-function viewModes(main) {
-  const modes = dbModes();
-  if (!modes.length && state.default_modes && state.default_modes.length) {
-    state.default_modes.forEach(m => modes.push(JSON.parse(JSON.stringify(m))));
-    touch('modes');
-  }
-  state.ui.modes = state.ui.modes || {};
-  const ui = state.ui.modes;
-  ui.kind = ui.kind === 'process' ? 'process' : 'write';
-  const listModes = () => ui.kind === 'write'
-    ? orderWriteModes(modes.filter(m => modeKind(m) === 'write'))
-    : modes.filter(m => modeKind(m) === ui.kind);
-  if (!listModes().some(m => m.id === ui.sel)) {
-    ui.sel = listModes().length ? listModes()[0].id : '';
-  }
-
-  const models = currentModels();
-
-  main.appendChild(pageHead(i18n.t('nav.modes'),
-    i18n.t('modes.page_desc'),
-    h('div', { class: 'inline' },
-      h('button', {
-        class: 'primary', text: i18n.t('modes.add_kind', { kind: modeKindLabel(ui.kind) }),
-        onclick: () => addModeDialog(ui.kind)
-      }))));
-
-  const tabs = h('div', { class: 'mode-tabs' },
-    MODE_KINDS.map(kind => h('button', {
-      class: 'mode-tab' + (ui.kind === kind.id ? ' on' : ''),
-      title: kind.desc,
-      onclick: () => {
-        if (ui.kind === kind.id) return;
-        ui.kind = kind.id;
-        ui.sel = '';
-        renderMain();
-      }
-    }, kind.label, h('span', { class: 'count', text: String(modes.filter(m => modeKind(m) === kind.id).length) }))));
-  main.appendChild(tabs);
-
-  if (!models.length) {
-    main.appendChild(h('div', { class: 'notice warn',
-      text: i18n.t('modes.no_models') }));
-  }
-
-  const row = h('div', { class: 'row' });
-  const left = h('div', { class: 'col', style: { flex: '0 0 300px' } });
-  const right = h('div', { class: 'col' });
-  row.appendChild(left); row.appendChild(right);
-  main.appendChild(row);
-
-  const drawList = () => {
-    clear(left);
-    const visible = listModes();
-    const card = h('div', { class: 'card' },
-      h('h2', null, i18n.t('modes.list_title', { kind: modeKindLabel(ui.kind) }), h('span', { class: 'hint', text: i18n.t('modes.count', { count: visible.length }) })));
-    if (!visible.length) {
-      card.appendChild(h('div', { class: 'muted small', style: { marginBottom: '10px' } },
-        i18n.t('modes.group_empty')));
-      card.appendChild(h('button', {
-        class: 'primary', text: i18n.t('modes.add_kind', { kind: modeKindLabel(ui.kind) }),
-        onclick: () => addModeDialog(ui.kind)
-      }));
-    } else {
-      const list = h('div', { class: 'list mode-list' });
-      visible.forEach(mode => {
-        list.appendChild(h('div', {
-          class: 'list-item' + (mode.id === ui.sel ? ' active' : ''),
-          onclick: () => { ui.sel = mode.id; drawList(); drawEditor(); }
-        },
-          h('div', { class: 'name', text: mode.label || mode.id }),
-          h('div', { class: 'meta', text: mode.desc || modeKindLabel(modeKind(mode)) })));
-      });
-      card.appendChild(list);
-    }
-    left.appendChild(card);
-  };
-
-  const drawEditor = () => {
-    clear(right);
-    const mode = modes.find(m => m.id === ui.sel);
-    if (!mode) {
-      right.appendChild(h('div', { class: 'card muted', text: i18n.t('modes.pick_hint') }));
-      return;
-    }
-    const card = h('div', { class: 'card' });
-    card.appendChild(h('h2', null, mode.label || mode.id,
-      h('span', { class: 'hint', text: i18n.t('modes.autosave_hint') })));
-
-    card.appendChild(h('div', { class: 'field' },
-      h('label', { text: i18n.t('modes.name_label') }),
-      h('input', { type: 'text', value: mode.label || '', oninput: e => { mode.label = e.target.value; touch('modes'); drawList(); } })));
-    card.appendChild(h('div', { class: 'field' },
-      h('label', { text: i18n.t('modes.kind_label') }),
-      h('select', {
-        onchange: e => {
-          mode.kind = e.target.value === 'process' ? 'process' : 'write';
-          if (mode.kind === 'process') mode.use_target_chars = false;
-          ui.kind = mode.kind;
-          ui.sel = mode.id;
-          touch('modes');
-          renderMain();
-        }
-      }, MODE_KINDS.map(kind => h('option', {
-        value: kind.id, text: kind.label + '（' + kind.desc + '）',
-        selected: modeKind(mode) === kind.id
-      })))));
-    card.appendChild(h('div', { class: 'small muted', style: { marginBottom: '10px' } },
-      i18n.t('modes.kind_hint')));
-    card.appendChild(h('div', { class: 'field' },
-      h('label', { text: i18n.t('common.one_line_desc') }),
-      h('input', { type: 'text', value: mode.desc || '', oninput: e => { mode.desc = e.target.value; touch('modes'); } })));
-
-    const advanced = h('details', { class: 'input-details' });
-    advanced.appendChild(h('summary', null, i18n.t('modes.advanced')));
-    advanced.appendChild(h('div', { class: 'inline' },
-      h('div', { class: 'field' }, h('label', { text: i18n.t('modes.effort_label') }),
-        h('select', {
-          onchange: e => { mode.effort = e.target.value; touch('modes'); }
-        }, effortChoices().map(value => h('option', {
-          value, text: value, selected: value === (mode.effort || 'medium')
-        })))),
-      h('div', { class: 'field' }, h('label', { text: 'max_tokens' }),
-        h('input', { type: 'number', value: mode.max_tokens || 32768, oninput: e => { mode.max_tokens = Number(e.target.value) || 32768; touch('modes'); } })),
-      h('div', { class: 'field' }, h('label', { text: 'top_p' }),
-        h('input', { type: 'number', step: '0.05', value: mode.top_p == null ? 0.95 : mode.top_p, oninput: e => { mode.top_p = Number(e.target.value) || 0.95; touch('modes'); } })),
-      h('div', { class: 'field' }, h('label', { text: i18n.t('modes.temp_label') }),
-        h('input', {
-          type: 'number', step: '0.05', value: mode.temperature == null ? '' : mode.temperature,
-          placeholder: i18n.t('modes.api_default'),
-          oninput: e => {
-            const v = e.target.value.trim();
-            const n = Number(v);
-            mode.temperature = v === '' || !Number.isFinite(n) ? null : n;
-            touch('modes');
-          }
-        })),
-      h('label', { class: 'check' },
-        h('input', { type: 'checkbox', checked: !!mode.thinking, onchange: e => { mode.thinking = e.target.checked; touch('modes'); } }),
-        i18n.t('modes.thinking_option')),
-      modeKind(mode) === 'write' ? h('label', { class: 'check' },
-        h('input', {
-          type: 'checkbox', checked: mode.use_target_chars !== false,
-          onchange: e => { mode.use_target_chars = e.target.checked; touch('modes'); }
-        }),
-        i18n.t('modes.target_chars_option')) : null));
-    card.appendChild(advanced);
-    card.appendChild(h('div', { class: 'small muted', style: { marginBottom: '10px' } },
-      modeKind(mode) === 'process'
-        ? i18n.t('modes.target_chars_process_hint')
-        : i18n.t('modes.target_chars_write_hint')));
-
-    // 基础提示词（Agent 指令）不在这里改；内置模式只展示它负责的那段任务。
-    if (mode.builtin) {
-      card.appendChild(h('div', { class: 'builtin-prompt-note' },
-        h('div', { class: 'small muted', text: i18n.t('modes.builtin_prompt_note') }),
-        h('details', { class: 'input-details' },
-          h('summary', { text: i18n.t('modes.builtin_prompt_view') }),
-          h('pre', { class: 'log', text: mode.system_prompt || '' }))));
-    } else {
-      card.appendChild(h('div', { class: 'field', style: { marginTop: '10px' } },
-        h('label', { text: i18n.t('modes.system_prompt_label') }),
-        h('div', {class: 'small muted', text: i18n.t('common.default_content')}),
-        h('textarea', {
-          rows: 22, value: mode.system_prompt || '',
-          oninput: e => { mode.system_prompt = e.target.value; touch('modes'); autoGrow(e.target); }
-        })));
-      card.appendChild(h('div', { class: 'small muted', text: i18n.t('modes.prompt_saved_hint') }));
-    }
-
-    card.appendChild(h('div', { class: 'inline', style: { marginTop: '10px' } },
-      h('button', {
-        text: i18n.t('modes.restore_builtin'),
-        onclick: () => {
-          const def = defaultModeFor(mode.id);
-          if (!def) { toast(i18n.t('modes.no_builtin'), 'err'); return; }
-          if (!confirm(i18n.t('modes.restore_confirm', { label: def.label || def.id }))) return;
-          mode.kind = modeKind(def);
-          mode.system_prompt = def.system_prompt;
-          mode.effort = def.effort;
-          mode.max_tokens = def.max_tokens;
-          mode.top_p = def.top_p;
-          mode.temperature = def.temperature;
-          mode.thinking = def.thinking;
-          mode.use_target_chars = def.use_target_chars;
-          ui.kind = mode.kind;
-          ui.sel = mode.id;
-          touch('modes'); renderMain(); toast(i18n.t('modes.restored'), 'ok');
-        }
-      }),
-      h('button', {
-        text: '↑', title: i18n.t('common.move_up'),
-        onclick: () => {
-          const i = modes.indexOf(mode);
-          if (i > 0) { [modes[i - 1], modes[i]] = [modes[i], modes[i - 1]]; touch('modes'); renderMain(); }
-        }
-      }),
-      h('button', {
-        text: '↓', title: i18n.t('common.move_down'),
-        onclick: () => {
-          const i = modes.indexOf(mode);
-          if (i >= 0 && i < modes.length - 1) { [modes[i + 1], modes[i]] = [modes[i], modes[i + 1]]; touch('modes'); renderMain(); }
-        }
-      }),
-      h('span', { style: { flex: '1' } }),
-      h('button', {
-        class: 'danger', text: i18n.t('modes.delete'),
-        onclick: () => {
-          if (modes.length <= 1) { toast(i18n.t('modes.keep_one'), 'err'); return; }
-          if (!confirm(i18n.t('modes.delete_confirm', { label: mode.label || mode.id }))) return;
-          modes.splice(modes.indexOf(mode), 1);
-          const remaining = listModes();
-          ui.sel = remaining.length ? remaining[0].id : '';
-          touch('modes'); renderMain(); toast(i18n.t('modes.deleted'), 'ok');
-        }
-      })));
-    right.appendChild(card);
-  };
-
-  drawList(); drawEditor();
-}
-
-function addModeDialog(kind) {
-  const kindId = kind === 'process' ? 'process' : 'write';
-  const defaultLabel = kindId === 'process'
-    ? i18n.t('defaults.mode.new_process')
-    : i18n.t('defaults.mode.new_write');
-  const prompt = kindId === 'process'
-    ? i18n.t('defaults.mode.new_process_prompt')
-    : i18n.t('defaults.mode.new_write_prompt');
-  askDialog(i18n.t('modes.add_kind_title', { kind: modeKindLabel(kindId) }), i18n.t('modes.name_label'), defaultLabel, name => {
-    const label = (name || '').trim() || defaultLabel;
-    const modes = dbModes();
-    const api = apiCfg();
-    const id = 'mode_' + Math.random().toString(36).slice(2, 8);
-    modes.push({
-      id, label, kind: kindId, desc: '',
-      system_prompt: prompt,
-      model: '', effort: api.default_effort || 'medium',
-      max_tokens: 32768, top_p: 0.95, temperature: null, thinking: false,
-      use_target_chars: false, builtin: false
-    });
-    state.ui.modes = { kind: kindId, sel: id };
-    touch('modes'); renderMain();
-    toast(i18n.t('modes.added', { kind: modeKindLabel(kindId) }), 'ok');
-  });
-}
-
-// ═══════════════════════════════════════════
-// 模型设置
-// ═══════════════════════════════════════════
 function validPortNumber(value) {
   const text = String(value ?? '').trim();
   if (!/^\d+$/.test(text)) return null;
@@ -624,7 +354,8 @@ function loadProviderProfile(cfg, providerId) {
 }
 
 function viewAI(main) {
-  const isGlobal = state.level === 'home';
+  // 设置页由左下角齿轮打开，始终是全局设置：接口、密钥、模型与界面尺寸都只有这一份。
+  const isGlobal = true;
   const cfg = state.db.config = state.db.config || {};
   ensureApiProfiles(cfg);
   const api = cfg.api;
@@ -639,16 +370,9 @@ function viewAI(main) {
     ['127.0.0.1', 'localhost', '::1'].includes(host);
   const models = currentModels();
 
-  const restoreBtn = h('button', {
-    text: i18n.t('settings.restore_global'),
-    disabled: !novelHasOverrides(),
-    onclick: restoreNovelConfig
-  });
-  if (!isGlobal) state.ui.restoreButton = restoreBtn;
-  main.appendChild(pageHead(isGlobal ? i18n.t('settings.global_settings') : i18n.t('nav.settings'),
+  main.appendChild(pageHead(i18n.t('settings.global_settings'),
     i18n.t('settings.page_desc'),
     h('div', { class: 'inline' },
-      !isGlobal ? restoreBtn : null,
       h('button', {
         text: i18n.t('settings.wizard'),
         onclick: () => showOnboarding(true)
@@ -660,10 +384,6 @@ function viewAI(main) {
           catch (e) { toast(i18n.t('settings.backup_failed_reason', { reason: e.message }), 'err'); }
         }
       }))));
-
-  if (!isGlobal) {
-    apiCardNotice(main, i18n.t('settings.novel_scope_hint'));
-  }
 
   const apiCard = h('div', { class: 'card' });
   apiCard.appendChild(h('h2', null, i18n.t('settings.api_section')));
@@ -811,18 +531,6 @@ function viewAI(main) {
       }
     })));
   main.appendChild(modelCard);
-
-  const wCard = h('div', { class: 'card' });
-  wCard.appendChild(h('h2', null, i18n.t('settings.writing_section')));
-  wCard.appendChild(h('div', { class: 'inline' },
-    h('div', { class: 'field' }, h('label', { text: i18n.t('settings.target_chars_label') }),
-      h('input', { type: 'number', value: cfg.writing.target_chars || 8000, oninput: e => { cfg.writing.target_chars = Number(e.target.value) || 8000; touch('config'); } })),
-    h('label', { class: 'check' },
-      h('input', { type: 'checkbox', checked: cfg.writing.strict_length !== false, onchange: e => { cfg.writing.strict_length = e.target.checked; touch('config'); } }),
-      i18n.t('settings.target_strict'))));
-  wCard.appendChild(h('div', { class: 'small muted', style: { marginTop: '6px' },
-    text: i18n.t('settings.target_chars_hint') }));
-  main.appendChild(wCard);
 
   const sCard = h('div', { class: 'card' });
   sCard.appendChild(h('h2', null, i18n.t('settings.app_section'),
@@ -997,56 +705,15 @@ function viewAI(main) {
   main.appendChild(about);
 }
 
-function novelHasOverrides() {
-  const meta = state.configMeta;
-  if (!meta) return false;
-  const novel = meta.novel;
-  if (novel && novel.use_global && Object.keys(novel.use_global).some(key => novel.use_global[key] === false)) return true;
-  const current = state.db && state.db.config ? JSON.stringify(state.db.config) : '{}';
-  const initial = meta.initialEffective != null ? JSON.stringify(meta.initialEffective) : current;
-  return current !== initial;
-}
-
-function refreshRestoreButton() {
-  const btn = state.ui && state.ui.restoreButton;
-  if (btn) btn.disabled = !novelHasOverrides();
-}
-
+/** 设置页永远读全局配置：进入设置前先拉一次，避免把小说侧的旧覆盖写回全局。 */
 async function refreshConfigMeta() {
   try {
     await refreshWorkspaceFiles();
     const result = await apiCall('/api/settings/config');
-    const isGlobal = state.level === 'home';
     state.db = state.db || {};
-    state.db.config = isGlobal ? (result.global || {}) : (result.effective || result.global || {});
+    state.db.config = result.global || {};
     ensureApiProfiles(state.db.config);
-    state.configMeta = {
-      novel: result.novel || null,
-      global: result.global || null,
-      initialEffective: JSON.parse(JSON.stringify(state.db.config))
-    };
   } catch (e) { /* 拉取失败时保留当前页面状态 */ }
-}
-
-async function restoreNovelConfig() {
-  if (!novelHasOverrides()) return;
-  confirmDialog(i18n.t('settings.restore_global'), i18n.t('settings.restore_global_confirm'), async () => {
-    try {
-      const result = await apiCall('/api/settings/config');
-      const useGlobal = {};
-      Object.keys(result.global || {}).forEach(key => { useGlobal[key] = true; });
-      await apiCall('/api/settings/config', { method: 'POST', body: {
-        scope: 'novel', config: { version: 1, use_global: useGlobal, values: {} }
-      } });
-      await refreshConfigMeta();
-      renderMain();
-      toast(i18n.t('settings.restored'), 'ok');
-    } catch (error) { toast(error.message, 'err'); }
-  });
-}
-
-function apiCardNotice(main, text) {
-  main.appendChild(h('div', { class: 'notice', text }));
 }
 
 // ═══════════════════════════════════════════
@@ -1277,7 +944,6 @@ function showOnboarding(force) {
 
 function showSettingImport() {
   const choices=settingEntries(true).filter(entry=>entry.coll);
-  choices.push({coll:'memories',label:i18n.t('nav.memories')});
   const select=h('select',{'aria-label':i18n.t('sections.import_target'),onchange:()=>draw()},
     choices.map(entry=>h('option',{value:entry.coll,text:entry.label})));
   const content=h('div');

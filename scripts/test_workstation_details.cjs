@@ -10,7 +10,7 @@ items:{items:[{id:'i1',name:'Item'}]},state:{workstation:{mode:'draft',extra:'No
 selection:{include:{characters:true,world:true,factions:true,memory:false,worldmap:true,state:true},character_ids:['c1'],world_ids:['w1','h1']}}}};`);
 assert.equal(run(`wsSettingChoices().find(choice=>choice.id==='worldmap').visible`),false);
 assert.equal(run(`wsSettingChoices().find(choice=>choice.id==='section_hidden').visible`),false);
-assert.equal(run(`wsSettingChoices().find(choice=>choice.id==='memories').visible`),true);
+assert.equal(run(`wsSettingChoices().some(choice=>choice.id==='memories')`),false,'记忆库已移除，不再作为可选项');
 run('globalThis.sent=wsSelection()');
 assert.equal(run('sent.extra'),'Notes\n\nRequirements');
 assert.equal(run('wsSelection().extra'),'Notes\n\nRequirements','Re-render must not duplicate the supplement');

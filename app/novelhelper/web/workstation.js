@@ -20,26 +20,6 @@
 /* NovelHelper —— AI 工作站（对话记录 / 底部输入） */
 'use strict';
 
-const WORK_FALLBACK = [
-  { id: 'draft', label: i18n.t('modes.draft_label'), desc: i18n.t('modes.draft_desc') },
-  { id: 'outline', label: i18n.t('modes.outline_label'), desc: i18n.t('modes.outline_desc') },
-  { id: 'logic', label: i18n.t('modes.logic_label'), desc: i18n.t('modes.logic_desc') },
-  { id: 'brainstorm', label: i18n.t('modes.brainstorm_label'), desc: i18n.t('modes.brainstorm_desc') }
-];
-
-/** AI 工作站只使用写稿模式；稿件处理模式在「稿件处理」页使用。 */
-function workModes() {
-  const items = modesOfKind('write');
-  if (items.length) return orderWriteModes(items);
-  return allModes().length ? [] : WORK_FALLBACK;
-}
-
-function workModeLabel(id) {
-  const mode = allModes().find(m => m.id === id) ||
-    WORK_FALLBACK.find(m => m.id === id);
-  return mode ? mode.label : (id || i18n.t('modes.draft_label'));
-}
-
 /** 把工作站状态补齐，兼容旧版 state.json。 */
 function wsState() {
   const ws = (state.db.state = state.db.state || {}).workstation = state.db.state.workstation || {};
@@ -53,9 +33,9 @@ function wsState() {
   if(typeof currentModels==='function' && sel.model && !currentModels().includes(sel.model))sel.model='';
   if(typeof effortChoices==='function' && sel.effort && !effortChoices().includes(sel.effort))sel.effort='';
   sel.include = sel.include || {
-    characters: true, memory: true, world: true, factions: false, worldmap: false, state: true
+    characters: true, world: true, factions: false, worldmap: false, state: true
   };
-  ['character_ids', 'memory_ids', 'world_ids'].forEach(key => {
+  ['character_ids', 'world_ids'].forEach(key => {
     sel[key] = Array.isArray(sel[key]) ? sel[key] : [];
   });
   sel.project_files = (sel.project_files || [])
@@ -77,21 +57,20 @@ function wsState() {
 }
 
 function wsSettingChoices() {
-  return settingEntries(true).filter(entry => entry.coll).map(entry => ({id:entry.coll,label:entry.label,visible:entry.on}))
-    .concat([{id:'memories',label:i18n.t('nav.memories'),visible:true}]);
+  return settingEntries(true).filter(entry => entry.coll).map(entry => ({id:entry.coll,label:entry.label,visible:entry.on}));
 }
 
 function wsDetailedSelection(ws) {
   const sel=ws.selection, choices=wsSettingChoices();
   if (!sel.record_selections) {
-    sel.record_selections={characters:sel.character_ids.slice(),memories:sel.memory_ids.slice()};
+    sel.record_selections={characters:sel.character_ids.slice()};
     if(sel.include.factions) sel.record_selections.factions=Array.isArray(sel.faction_ids)?sel.faction_ids.slice():collItems('factions').map(rec=>rec.id);
     choices.filter(choice=>choice.id==='other'||choice.id.startsWith('section_')).forEach(choice=>{
       sel.record_selections[choice.id]=collItems(choice.id).filter(rec=>sel.world_ids.includes(rec.id)).map(rec=>rec.id);
     });
   }
   if(!Array.isArray(sel.setting_categories)) sel.setting_categories=choices.filter(choice=>{
-    const enabled=choice.id==='characters'?sel.include.characters:choice.id==='memories'?sel.include.memory:
+    const enabled=choice.id==='characters'?sel.include.characters:
       choice.id==='factions'?sel.include.factions:choice.id==='worldmap'?sel.include.worldmap:
       (choice.id==='other'||choice.id.startsWith('section_'))&&sel.include.world;
     return !!enabled && (choice.visible || (sel.record_selections[choice.id]||[]).length>0);
@@ -127,10 +106,6 @@ async function wsLoadProjectFiles() {
 
 function currentOutput() {
   return state.ui.currentSession?.turns?.slice(-1)[0]?.output || wsState().output || '';
-}
-
-function modeBadge(id) {
-  return h('span', { class: 'tag mode-tag', text: workModeLabel(id) });
 }
 
 function previewText(text, n) {

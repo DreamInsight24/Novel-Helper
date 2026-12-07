@@ -301,14 +301,14 @@ def main() -> int:
           assembled["system"].startswith(prompts_mod.base_prompt()))
     user = assembled["user"]
     check("工作站 user 包含已选设定与当前状态",
-          all(x in user for x in ("林舟", "开场记忆", "临海城市", "傍晚，北门外", "写角色进城的第一幕")))
+          all(x in user for x in ("林舟", "临海城市", "傍晚，北门外", "写角色进城的第一幕")))
     check("未勾选的世界观条目不发送", "不应该出现在提示词里" not in user)
     check("工作要求会进入 user 消息", "先给一个场景框架" in user)
     check("完整写作模式会带字数要求",
           "1200" in context.assemble_mode(db["config"], db, selection, draft_mode)["user"])
     check("user 消息按设定名称自动拼装",
-          "## 人物档案" in user and "## 故事记忆" in user and "## 其他设定" in user
-          and "## 用户提示词" in user)
+          "## 人物档案" in user and "## 其他设定" in user and "## 用户提示词" in user)
+    check("记忆库已移除：提示词里不再有故事记忆", "## 故事记忆" not in user)
     check("不再生成任务说明 / 字数说明标题",
           "## 任务" not in user and "## 字数要求" not in user)
     polish_mode = next(m for m in db["modes"]["items"] if m["id"] == "polish")

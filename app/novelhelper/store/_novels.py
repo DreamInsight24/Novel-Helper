@@ -32,6 +32,10 @@ _GLOBAL_ONLY_KEYS = {
     "language", "initial_language", "server",
 }
 
+# AI 接口配置永远来自全局：小说级的 api / efforts 覆盖一律忽略，
+# 两个作用域的取值不同会导致「同一个模型，换个作品就报错」。
+_AI_GLOBAL_KEYS = {"api", "efforts"}
+
 
 def _write_json(path: Path, value: object) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -66,7 +70,7 @@ def effective_config(global_config: dict, novel_config: dict | None) -> dict:
     inherited = novel_config.get("use_global") or {}
     result = copy.deepcopy(global_config or {})
     for key, value in values.items():
-        if key in _GLOBAL_ONLY_KEYS:
+        if key in _GLOBAL_ONLY_KEYS or key in _AI_GLOBAL_KEYS:
             continue
         if inherited.get(key, True):
             continue

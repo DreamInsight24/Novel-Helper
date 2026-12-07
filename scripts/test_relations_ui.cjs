@@ -173,6 +173,6 @@ run(`
  state.db.sections.builtins.world.on=false;state.db.sections.items[0].on=false;
  globalThis.choiceKeysWithoutWorld=relationCollectionChoices().map(entry=>entry.coll);
 `);
-assert.equal(run('choiceKeys.join(",")'),'characters,section_world,worldmap,memories','Only visible sections are offered as relationship categories');
-assert.equal(run('choiceKeysWithoutWorld.join(",")'),'characters,memories','Hidden world settings and their map are omitted');
+assert.equal(run('choiceKeys.join(",")'),'characters,section_world,worldmap','Only visible sections are offered as relationship categories');
+assert.equal(run('choiceKeysWithoutWorld.join(",")'),'characters','Hidden world settings and their map are omitted');
 console.log('PASS: relationship categories follow visible settings');

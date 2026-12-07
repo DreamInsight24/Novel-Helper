@@ -422,7 +422,7 @@ def render_record_selection(db: dict, selection: dict) -> list[str]:
     mapping = selection.get("record_selections") or {}
     categories = selection.get("setting_categories")
     active = set(categories) if isinstance(categories, list) else set(mapping)
-    labels = {"characters": "人物档案", "memories": "故事记忆", "factions": "势力设定", "items": "物品", "other": "其他设定"}
+    labels = {"characters": "人物档案", "factions": "势力设定", "items": "物品", "other": "其他设定"}
     custom = {"section_" + sec["key"] for sec in (db.get("sections") or {}).get("items") or [] if sec.get("key")}
     parts = []
     for coll, ids in mapping.items():
@@ -435,8 +435,6 @@ def render_record_selection(db: dict, selection: dict) -> list[str]:
             body = "\n\n".join(_render_record_with_relations(db, coll, rec, lambda value: render_faction(value, db)) for rec in records)
         elif coll == "items":
             body = "\n\n".join(_render_record_with_relations(db, coll, rec, render_item) for rec in records)
-        elif coll == "memories":
-            body = "\n\n".join(_render_record_with_relations(db, coll, rec, render_memory) for rec in records)
         else:
             body = "\n\n".join(_render_record_with_relations(db, coll, rec, render_other) for rec in records)
         if not body.strip():
@@ -532,16 +530,6 @@ def build_user_message(
         state = (selection.get("current_state") or "").strip()
         if include.get("state") and state:
             parts.append(f"## 当前状态\n\n{state}")
-
-        # 记忆
-        if include.get("memory"):
-            mems = _pick(db, "memories", selection.get("memory_ids"))
-            cats = selection.get("memory_categories") or []
-            if cats:
-                mems = [m for m in mems if (m.get("category") or "") in set(cats)]
-            mem_md = "\n\n".join(_render_record_with_relations(db, 'memories', rec, render_memory) for rec in mems if rec)
-            if mem_md.strip():
-                parts.append(f"## 故事记忆\n\n{mem_md}")
 
         # 人物
         if include.get("characters"):

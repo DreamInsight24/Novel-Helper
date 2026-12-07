@@ -46,7 +46,9 @@ with tempfile.TemporaryDirectory(prefix='novelhelper_relations_') as temp:
                    {'source':{'collection':'characters','id':'a'},'target':{'collection':'memories','id':'m'},'type':'remembers'},
                    {'source':{'collection':'worldmap','id':'r'},'target':{'collection':'section_custom','id':'s'},'type':'contains'}]}}
     rendered=context.build_user_message({},region_db,{'record_selections':{'memories':['m'],'section_custom':['s']},'setting_categories':['memories','section_custom'],'include':{'worldmap':True}})
-    assert '← A：remembers' in rendered and '← Region：contains' in rendered and '→ Setting：contains' in rendered
+    assert '← Region：contains' in rendered and '→ Setting：contains' in rendered
+    # 记忆库已整体移除：即使旧数据里还有记忆条目与相关关联，也不进提示词。
+    assert 'remembers' not in rendered
     # Failure after writing edges must restore the graph and the membership projection.
     from unittest.mock import patch
     from novelhelper.store import _repository

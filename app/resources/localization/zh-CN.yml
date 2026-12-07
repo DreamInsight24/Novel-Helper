@@ -1134,6 +1134,7 @@ settings.models_section: 可用模型
 settings.models_updated: 模型列表已更新
 settings.no_key_hint: 还没有填写 API Key，请在下方填写。
 settings.openai_compat_note: 当前使用 OpenAI 兼容接口。
+settings.open: 设置
 settings.page_desc: 支持多种 OpenAI 兼容提供商，也可以填写任意自定义 URL。API Key 只保存在本机 data/config.json。
 settings.port_desc: 自动模式由系统选择空闲端口；固定模式使用指定端口。保存后下次启动生效，命令行 --port 可临时覆盖。
 settings.port_effective_hint: 修改端口不会影响当前正在运行的服务，需重启应用后生效。

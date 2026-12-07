@@ -1180,6 +1180,7 @@ settings.models_section: Available models
 settings.models_updated: Model list updated
 settings.no_key_hint: No API key yet. Enter one below.
 settings.openai_compat_note: Currently using an OpenAI-compatible API.
+settings.open: Settings
 settings.page_desc: Supports many OpenAI-compatible providers and any custom URL. The API key is stored only in
   the local data/config.json.
 settings.port_desc: Auto lets the system choose a free port; Fixed uses the port you enter. Changes take effect on the
