@@ -96,7 +96,8 @@ for (const key of ['settings.autosave_hint', 'settings.theme_section', 'settings
 
 // ── 3. 主题：只改 <html data-theme>，值全在 CSS 变量里 ─────────
 const themes = plain(run('THEMES'));
-assert.deepEqual(themes.map(theme => theme.id), ['light', 'dark'], 'light and dark are the shipped themes');
+assert.deepEqual(themes.map(theme => theme.id), ['light', 'dark', 'winter'],
+  'the picker offers light, dark and winter');
 for (const theme of themes) {
   assert.ok(zh.has(theme.labelKey), 'missing zh-CN theme label: ' + theme.labelKey);
   assert.ok(en.has(theme.labelKey), 'missing en-US theme label: ' + theme.labelKey);
@@ -131,22 +132,34 @@ const colourVars = text => declarations(text)
   .map(entry => entry.name)
   .sort();
 const LIGHT = ':root, [data-theme="light"]';
-const DARK = '[data-theme="dark"]';
 const lightVars = declarations(block(LIGHT)).map(entry => entry.name);
-const darkVars = declarations(block(DARK)).map(entry => entry.name).sort();
 assert.ok(lightVars.length > 30, 'the palette is a named token set');
-assert.deepEqual(darkVars, colourVars(block(LIGHT)),
-  'the dark theme must define exactly the colour tokens of light, or a new token silently stays light');
+// 每套主题都必须把白天的颜色令牌补齐：少一个，切过去就会露出旧主题的颜色。
+const themeIds = [...css.matchAll(/\[data-theme="([\w-]+)"\]\s*\{/g)].map(match => match[1]);
+assert.deepEqual([...new Set(themeIds)].sort(), ['dark', 'light', 'winter'],
+  'the shipped themes are light / dark / winter');
+for (const id of ['dark', 'winter']) {
+  assert.deepEqual(declarations(block('[data-theme="' + id + '"]')).map(entry => entry.name).sort(),
+    colourVars(block(LIGHT)),
+    'theme ' + id + ' must define every colour token of light, or one of them silently stays light');
+}
 // 主题必须能挂在任意元素上（切换过渡就是靠给自己挂目标主题的 data-theme 取色的），
 // 所以调色板用 [data-theme=...] 而不是 :root[...]：加主题不用动任何选择器。
 assert.match(css, /:root, \[data-theme="light"\]\s*\{/, 'the light palette applies to :root and to any scoped subtree');
 assert.ok(!/:root\[data-theme=/.test(css), 'palette blocks are element-scoped, not pinned to :root');
 
-const darkBlock = block(DARK);
+const darkBlock = block('[data-theme="dark"]');
 assert.match(darkBlock, /--bg:\s*#000000/, 'dark mode is a真 black background');
 assert.match(darkBlock, /--text:\s*#f5f5f5/, 'dark mode uses white text');
 assert.match(darkBlock, /color-scheme:\s*dark/, 'native widgets (scrollbars, inputs) follow the theme');
 assert.match(block(LIGHT), /color-scheme:\s*light/);
+
+// 冬雪主题：冷白底 + 霜蓝强调色（不是又一版黑白）
+const winterBlock = block('[data-theme="winter"]');
+assert.match(winterBlock, /--bg:\s*#e8f1fa/, 'the winter theme is a cool frost-white surface');
+assert.match(winterBlock, /--accent:\s*#3f7fbf/, 'and uses an icy blue accent');
+assert.notEqual(/--bg:\s*([^;]+)/.exec(winterBlock)[1].trim(), /--bg:\s*([^;]+)/.exec(block(LIGHT))[1].trim(),
+  'winter must look different from the default light theme');
 
 // 每个不带兜底的 var() 都必须在本文件里找得到定义（:root 或像 --dlg-w / --dlg-h 那样在同一条规则里声明）。
 const declared = new Set([...css.matchAll(/(--[\w-]+)\s*:/g)].map(match => match[1]));
@@ -222,10 +235,21 @@ assert.ok(timing.fadeOut > timing.fadeIn, 'fading out is slower than fading in, 
 assert.match(core, /dataset\.phase = 'show'[\s\S]{0,400}?applySwitch\(\);\s*\n?\s*layer\.dataset\.phase = 'hold'/,
   'the theme is swapped only once the mask covers the page');
 
-// ── 6. 过渡必须与「哪两个主题」无关（不枚举主题对） ───────────────
+// ── 6. 过渡与「哪两个主题」无关：A 关场 → B 开场，不枚举主题对 ──────────
 // 遮罩把目标主题挂在自己身上，里面只用目标主题的变量，所以任何两个主题之间都一样。
-assert.match(core, /dataset: \{ phase: 'in', theme: target \}/,
+assert.match(core, /dataset: \{ phase: 'in', theme: to \}/,
   'the mask carries the target theme on itself, so colours come from that theme');
+assert.match(core, /function switchTheme\(id, applySwitch\) \{\s*\n\s*const from = themeValue\(\);/,
+  'switching knows which theme it is leaving');
+assert.match(core, /playThemeTransition\(from, id, commit\)/,
+  'and passes both sides to the transition');
+const glyphSlots = [
+  /theme-transition-glyph-out[\s\S]{0,200}?dataset: \{ glyph: themeGlyphOf\(from\), theme: from \}/,
+  /theme-transition-glyph-in[\s\S]{0,200}?dataset: \{ glyph: themeGlyphOf\(to\) \}/
+];
+glyphSlots.forEach((pattern, index) => assert.match(core, pattern,
+  'the transition has a slot for the outgoing (closing) and incoming (opening) glyph #' + index));
+
 const transitionCss = (() => {
   const start = css.indexOf('#theme-transition {');
   assert.ok(start >= 0, 'missing the transition layer');
@@ -233,11 +257,37 @@ const transitionCss = (() => {
 })();
 assert.match(transitionCss, /\.theme-transition-mask\s*\{[^}]*background-color:\s*var\(--bg\)/,
   'the mask uses the target theme surface, not a hard-coded colour');
-assert.match(transitionCss, /\.theme-ring\s*\{[^}]*color:\s*var\(--accent\)/,
-  'the glyph uses the target theme accent, so a cyan/sky theme needs no new rules');
-assert.ok(!/data-target=/.test(transitionCss),
-  'no per-target selectors: adding a theme must not require transitions to be enumerated');
-assert.ok(!/\.theme-glyph-(sun|moon)/.test(transitionCss), 'no per-theme glyphs either');
+assert.match(transitionCss, /\.theme-transition-glyph\s*\{[^}]*color:\s*var\(--accent\)/,
+  'the glyphs take their colour from the theme they belong to');
+// 不按主题对写规则：过渡里不许出现具体主题 id（那会变成 N×N）。
+assert.ok(!/\[data-theme=/.test(transitionCss),
+  'the transition must not branch on theme ids (that would be N×N rules)');
+assert.ok(!/data-(from|to)=/.test(transitionCss), 'nor on the pair being switched');
+
+// 每枚图形都要有关场 + 开场两组动画；加主题复用已有图形就不用再写。
+const shipped = plain(run('THEMES'));
+assert.deepEqual(shipped.map(theme => theme.id), ['light', 'dark', 'winter'], 'three themes ship today');
+assert.ok(shipped.every(theme => typeof theme.glyph === 'string' && theme.glyph.length > 0),
+  'every theme names its own glyph');
+for (const glyph of new Set(shipped.map(theme => theme.glyph))) {
+  assert.match(css, new RegExp(`@keyframes theme-${glyph}-close`), 'missing close animation for glyph ' + glyph);
+  assert.match(css, new RegExp(`@keyframes theme-${glyph}-open`), 'missing open animation for glyph ' + glyph);
+  assert.match(css, new RegExp(`theme-transition-glyph-out\\[data-glyph="${glyph}"\\][^}]*theme-${glyph}-close`),
+    'the outgoing slot is bound to glyph ' + glyph + "'s close animation");
+  assert.match(css, new RegExp(`theme-transition-glyph-in\\[data-glyph="${glyph}"\\][^}]*theme-${glyph}-open`),
+    'the incoming slot is bound to glyph ' + glyph + "'s open animation");
+}
+// 图形的键是 glyph 名，不是主题 id —— 两条规则各管一半，组合数不再平方增长。
+assert.ok(!/theme-transition-glyph-(out|in)\[data-theme=/.test(transitionCss),
+  'glyph slots key off the glyph, not the theme id');
+
+// 主题小样也取主题自己的颜色：加主题不用补 .theme-swatch-xxx。
+assert.match(read(path.join(WEB, 'config.js')), /class: 'theme-swatch'[\s\S]{0,120}?dataset: \{ theme: theme\.id \}/,
+  'the swatch carries the theme id so its palette applies');
+assert.match(css, /\.theme-swatch\s*\{[^}]*linear-gradient\(135deg, var\(--bg\)[^}]*var\(--panel\)/,
+  'the swatch is painted from the theme palette');
+assert.ok(!/\.theme-swatch-(light|dark|winter)/.test(css), 'no per-theme swatch rules');
+
 // 一段约 2 秒的过渡：眼睛来得及适应，不要太快。
 const total = timing.fadeIn + timing.hold + timing.fadeOut;
 assert.ok(total >= 1700 && total <= 2300, `the whole transition lasts about two seconds (got ${total}ms)`);

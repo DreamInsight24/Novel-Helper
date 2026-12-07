@@ -164,9 +164,8 @@ app/novelhelper/
 - 配色全部收敛成 CSS 变量：`:root` 定义白天那一组，`:root[data-theme="dark"]` 只覆盖颜色类变量（圆角、缓动、栏宽这些结构值共用）。测试会比对两块的颜色变量名是否完全一致——新加一个变量却忘了给黑夜值会直接失败。另有断言禁止选择器里出现字面色，例外只有三类：白字压在实心色块上（`color: #fff`）、关系图节点圆里的深色文字、主题选择器的小样（它必须显示另一套主题的颜色）。
 - 黑夜模式把 `--accent` 调亮当文字/链接色用，实心按钮另用 `--accent-solid`（危险按钮同理用 `--danger-strong`），否则白字压在亮蓝上只有 2.4:1 的对比度；黑夜下正文对比度 19.3:1、主按钮 5.7:1。
 - 首帧不闪白：`index.html` 在 `<head>` 里读 `localStorage['novelhelper.theme']` 先挂 `data-theme`，等 `config.json` 到手再由 `applyTheme()` 校正。`localStorage` 只是镜像，`config.json` 才是唯一来源。
-- 切换有过渡（`switchTheme()` → `playThemeTransition()`），而且与「哪两个主题」无关：在页面最上层插一层 `#theme-transition`（层级 90），**把 `data-theme="<目标>"` 挂在遮罩层自己身上**，于是遮罩里的 `--bg` / `--accent` 解析成目标主题的颜色——遮罩底色＝目标的 `--bg`，中央圆环与光晕＝目标的 `--accent`。所以调色板块必须写成 `:root, [data-theme="light"]` / `[data-theme="dark"]` 这种可按元素作用域的形式（不能是 `:root[data-theme=…]`），而且过渡 CSS 里不需要任何按主题分叉的选择器：加青色、天蓝、季节主题都不用动过渡代码。
-- 时间线约 2 秒：淡入 620ms（遮罩 `ease-in-out`，圆环同时用 `stroke-dashoffset 95→0` 把自己画出来）→ 盖满时 `applySwitch()` 真正换主题并切到 `hold`，停 380ms 让中心点（`theme-ring-dot`）亮起 → 淡出 900ms、圆环同时放大 1.16 并整体淡出，约 1940ms 后拆层。
-- 两个必须记住的实现细节：① 节点插入后要 `void layer.offsetWidth` 强制一次布局再挂 `show`，否则浏览器把「新增节点 + 改成不透明」算进同一帧，没有起始值就没有过渡，遮罩会瞬间盖满；② 时间线与 CSS 时长成对维护（`THEME_SWAP_TIMING` ↔ `.theme-transition-mask` 的 620/900ms），测试会比对。`prefers-reduced-motion` 直接换、不留层。
+- 切换有过渡（`switchTheme()` → `playThemeTransition(from, to)`），只做「A 关场 → B 开场」，绝不枚举主题对：过渡层里有两个图形槽位——`theme-transition-glyph-out`（挂 `data-glyph` + 来源主题的 `data-theme`，用 A 的颜色收场）与 `theme-transition-glyph-in`（挂目标图形的 `data-glyph`，用目标的颜色登场）；遮罩层本身挂目标主题的 `data-theme`，于是遮罩底色＝目标的 `--bg`。关场 / 开场规则按 `data-glyph` 绑定（每枚图形一组 keyframes），规则数是 O(图形数)，加主题只需登记一个 `glyph` 名字，需要新图形才加两组 keyframes。
+- 时间线约 2 秒：淡入 620ms（关场动画就在这段里跑完）→ 盖满时 `applySwitch()` 换主题并切到 `hold`，开场动画此刻开始（520ms，停 380ms 里播完）→ 淡出 900ms，约 1940ms 拆层。两个必须记住的细节：① 节点插入后要 `void layer.offsetWidth` 强制一次布局再挂 `show`，否则浏览器把「新增节点 + 改成不透明」算进同一帧，没有起始值就没有过渡，遮罩会瞬间盖满；② 关场动画**不要**按 `data-phase` 挂选择器——切到 `hold` 时规则失效、动画被移除，旧图形会弹回不透明（踩过一次），它必须从插入起一直挂着，靠 `animation-fill-mode: both` 停在最后一帧。`prefers-reduced-motion` 直接换、不留层。
 
 ### v2612.1 稿件处理三栏与栏宽设置
 

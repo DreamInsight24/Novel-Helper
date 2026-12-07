@@ -1182,9 +1182,10 @@ settings.test_ok: 连通成功：{model}（{elapsed}s）
 settings.test_ok_short: 连通正常
 settings.theme: 主题
 settings.theme_dark: 黑夜
-settings.theme_hint: 黑夜模式是全黑底、白字，夜里写作更舒服；切换立即生效，并记在全局配置里。
+settings.theme_hint: 黑夜是全黑底、白字，冬雪是冷白底配霜蓝；切换约 2 秒的过渡（旧主题收场、新主题登场），立即生效并记在全局配置里。
 settings.theme_light: 白天
 settings.theme_section: 界面主题
+settings.theme_winter: 冬雪
 settings.timeout_label: 超时（秒）
 settings.url_label: 接口 URL（可留空使用预设，也可以自己填）
 settings.wizard: 设置向导

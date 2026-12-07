@@ -510,11 +510,13 @@ const APPEARANCE_LIMITS = {
   agent_width: [280, 720]
 };
 
-/** 界面主题。目前只做「白天 / 黑夜」两套；以后要加主题色，这里加一行、
- *  style.css 里补一个 :root[data-theme="xxx"] 变量块就够了，别处不用动。 */
+/** 界面主题。每个主题只描述自己：一套颜色（style.css 里的 [data-theme="id"]）和一枚图形。
+ *  切换时 A 先播自己的「关场」、再独播 B 的「开场」，所以加第三、第四套主题只在这里加一行，
+ *  不需要和已有主题两两配对。 */
 const THEMES = [
-  { id: 'light', labelKey: 'settings.theme_light' },
-  { id: 'dark', labelKey: 'settings.theme_dark' }
+  { id: 'light', labelKey: 'settings.theme_light', glyph: 'sun' },
+  { id: 'dark', labelKey: 'settings.theme_dark', glyph: 'moon' },
+  { id: 'winter', labelKey: 'settings.theme_winter', glyph: 'snowflake' }
 ];
 const THEME_DEFAULT = 'light';
 /** 主题写在 config.json 里；localStorage 只是给首帧上色用的镜像：
@@ -554,42 +556,89 @@ function applyAppearance() {
 }
 
 // ═══════════════════════════════════════════
-// 主题切换的过渡：整页遮罩淡入 → 遮罩后面换色 → 淡出
+// 主题切换的过渡：旧主题「关场」→ 遮罩后面换色 → 新主题「开场」
 // ═══════════════════════════════════════════
 /* 直接翻转太刺眼。切换时先铺一层整页遮罩把眼睛从旧配色里「摘」出来（淡入），
-   在完全盖住的那一刻才真正换主题（页面瞬间换色是看不见的，它藏在遮罩后面），
-   再淡出露出新配色。整段约 2 秒：淡入 620ms 里圆环把自己画出来，换色后停 380ms 让中心点亮起，
-   最后 900ms 淡出。
-   过渡不枚举「从哪套到哪套」：遮罩这一层给自己挂上目标主题的 data-theme，
-   里面的颜色全部来自目标主题自己的变量（--bg / --accent），所以任何两个主题之间、
-   以后新加的青色 / 天蓝 / 季节主题，都用同一套代码与同一段动画。 */
+   在完全盖住的那一刻才真正换主题（页面瞬间换色是看不见的，它藏在遮罩后面），再淡出。
+   整段约 2 秒：淡入 620ms（这段时间里旧主题的图形播自己的「关场」）→ 换色并停 380ms
+   （新主题的图形播自己的「开场」）→ 淡出 900ms。
+   关键：每个主题只描述自己（颜色 + 一枚图形 + 这套图形的关场 / 开场动画），
+   切换时只做「A 的关场 → B 的开场」，所以加第三、第四套主题不用和已有主题两两配对，
+   也不需要在这里枚举任何组合。 */
 const THEME_SWAP_TIMING = {
   fadeIn: 620,     // 遮罩由透明到盖满（CSS 里用 ease-in-out，起步别太快）
-  hold: 380,       // 盖满后停一下：换色已经完成，让圆点亮起、眼睛适应
+  hold: 380,       // 盖满后停一下：换色已完成，让新主题的图形登场、眼睛适应
   fadeOut: 900,    // 淡出露出新主题
   safety: 40       // 淡出结束后再留一点余量，确保最后一帧落定再拆层
 };
 let themeTransition = null;
 
-/** 过渡遮罩上的那枚线稿：一圈会自己画出来的环 + 中心一个点。
- *  它只有 --accent 一个颜色来源（见 style.css 的 .theme-ring），
- *  所以不需要为任何主题组合单独配色。 */
-function themeRingGlyph() {
+/** 某套主题用哪枚图形：只认 THEMES 里的 glyph 字段，认不出来就用太阳。 */
+function themeGlyphOf(id) {
+  const theme = THEMES.find(entry => entry.id === id);
+  return (theme && theme.glyph) || 'sun';
+}
+
+/**
+ * 主题过渡用的图形：目前三枚——太阳（白天）、月亮（黑夜）、雪花（冬雪）。
+ * 只负责「长什么样」，怎么动交给 style.css 里按 data-glyph 写的关场 / 开场动画，
+ * 所以加主题时可以复用已有的图形，也可以再画一枚（加两组 keyframes 即可）。
+ */
+function themeGlyph(kind) {
   const ns = 'http://www.w3.org/2000/svg';
   const svg = document.createElementNS(ns, 'svg');
   svg.setAttribute('viewBox', '0 0 48 48');
   svg.setAttribute('aria-hidden', 'true');
   svg.setAttribute('focusable', 'false');
-  svg.setAttribute('class', 'theme-ring');
-  const circle = (className, radius) => {
-    const node = document.createElementNS(ns, 'circle');
-    node.setAttribute('cx', '24');
-    node.setAttribute('cy', '24');
-    node.setAttribute('r', String(radius));
-    node.setAttribute('class', className);
+  svg.setAttribute('class', 'theme-glyph theme-glyph-' + kind);
+  const group = (className) => {
+    const node = document.createElementNS(ns, 'g');
+    if (className) node.setAttribute('class', className);
+    svg.appendChild(node);
     return node;
   };
-  svg.append(circle('theme-ring-outer', 15), circle('theme-ring-dot', 4));
+  const stroked = (parent, tag, attrs) => {
+    const node = document.createElementNS(ns, tag);
+    node.setAttribute('fill', 'none');
+    node.setAttribute('stroke', 'currentColor');
+    node.setAttribute('stroke-width', '1.7');
+    node.setAttribute('stroke-linecap', 'round');
+    for (const [name, value] of Object.entries(attrs)) node.setAttribute(name, String(value));
+    parent.appendChild(node);
+  };
+  if (kind === 'moon') {
+    stroked(svg, 'path', { d: 'M31.5 28.6A11 11 0 1 1 18.4 10.2a9 9 0 0 0 13.1 18.4z' });
+  } else if (kind === 'snowflake') {
+    // 六条主枝 + 每条两对短分枝：先画枝干，再画分枝，都在同一组里一起转。
+    const arms = group('glyph-arms');
+    const radius = 15;
+    for (let index = 0; index < 6; index += 1) {
+      const angle = (Math.PI / 3) * index - Math.PI / 2;
+      const tipX = 24 + Math.cos(angle) * radius;
+      const tipY = 24 + Math.sin(angle) * radius;
+      stroked(arms, 'line', { x1: 24, y1: 24, x2: tipX.toFixed(2), y2: tipY.toFixed(2) });
+      for (const [position, length] of [[0.58, 5], [1, 4]]) {
+        const stemX = 24 + Math.cos(angle) * radius * position;
+        const stemY = 24 + Math.sin(angle) * radius * position;
+        for (const side of [-0.62, 0.62]) {
+          const branch = angle + side;
+          stroked(arms, 'line', {
+            x1: stemX.toFixed(2), y1: stemY.toFixed(2),
+            x2: (stemX + Math.cos(branch) * length).toFixed(2),
+            y2: (stemY + Math.sin(branch) * length).toFixed(2)
+          });
+        }
+      }
+    }
+  } else {
+    const rays = group('glyph-rays');
+    // 八条光线：正上下左右 + 四个斜角，长短一致，转起来才不歪。
+    [[24, 5, 24, 11], [24, 37, 24, 43], [5, 24, 11, 24], [37, 24, 43, 24],
+      [10.6, 10.6, 14.8, 14.8], [33.2, 33.2, 37.4, 37.4],
+      [10.6, 37.4, 14.8, 33.2], [33.2, 14.8, 37.4, 10.6]]
+      .forEach(([x1, y1, x2, y2]) => stroked(rays, 'line', { x1, y1, x2, y2 }));
+    stroked(svg, 'circle', { cx: 24, cy: 24, r: 8.5 });
+  }
   return svg;
 }
 
@@ -598,27 +647,36 @@ function themeRingGlyph() {
  * 过渡被系统「减少动效」关掉时直接换，不留遮罩。
  */
 function switchTheme(id, applySwitch) {
-  if (!THEMES.some(theme => theme.id === id) || themeValue() === id) return false;
+  const from = themeValue();
+  if (!THEMES.some(theme => theme.id === id) || from === id) return false;
   const commit = typeof applySwitch === 'function'
     ? applySwitch
     : () => { if (typeof commitAppearance === 'function') commitAppearance('theme', id); };
-  playThemeTransition(id, commit);
+  playThemeTransition(from, id, commit);
   return true;
 }
 
-/** 遮罩时间线：加层 → 淡入 → 盖满时换色 → 停一下 → 淡出 → 拆层。 */
-function playThemeTransition(target, applySwitch) {
+/** 遮罩时间线：加层（旧图标 + 新图标）→ 淡入 → 盖满时换色 → 停一下 → 淡出 → 拆层。 */
+function playThemeTransition(from, to, applySwitch) {
   const canAnimate = typeof document !== 'undefined' && document.body && zoomMotionAllowed();
   if (!canAnimate) { applySwitch(); return null; }
   if (themeTransition) return themeTransition;   // 正在过渡：忽略连点，别套第二层
-  // 关键：data-theme 挂在遮罩层上，于是遮罩里的 --bg / --accent 全部解析成「目标主题」的颜色。
-  // 加新主题时这里、CSS 里都不需要改（也不用枚举主题对）。
+  // 遮罩层挂「目标主题」的 data-theme：遮罩底色、新图标颜色都直接取目标主题自己的变量。
+  // 旧图标再单独挂「来源主题」，于是 A 用 A 的颜色收场、B 用 B 的颜色开场。
   const layer = h('div', {
     id: 'theme-transition', class: 'theme-transition', 'aria-hidden': 'true',
-    dataset: { phase: 'in', theme: target }
+    dataset: { phase: 'in', theme: to }
   },
     h('div', { class: 'theme-transition-mask' }),
-    h('div', { class: 'theme-transition-glyph' }, themeRingGlyph()));
+    h('div', { class: 'theme-transition-stage' },
+      h('div', {
+        class: 'theme-transition-glyph theme-transition-glyph-out',
+        dataset: { glyph: themeGlyphOf(from), theme: from }
+      }, themeGlyph(themeGlyphOf(from))),
+      h('div', {
+        class: 'theme-transition-glyph theme-transition-glyph-in',
+        dataset: { glyph: themeGlyphOf(to) }
+      }, themeGlyph(themeGlyphOf(to)))));
   document.body.appendChild(layer);
   // 先把「遮罩透明」这一版样式真正算出来（读一次 offsetWidth 强制一次布局），
   // 再挂 show —— 否则浏览器把「新增节点」和「改成不透明」算进同一帧，

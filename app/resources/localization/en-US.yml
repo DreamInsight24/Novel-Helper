@@ -1233,9 +1233,10 @@ settings.test_ok: 'Connected: {model} ({elapsed}s)'
 settings.test_ok_short: Connected
 settings.theme: Theme
 settings.theme_dark: Dark
-settings.theme_hint: Dark mode uses a pure black background with white text, which is easier on the eyes at night. Switching applies immediately and is saved in the global config.
+settings.theme_hint: Dark is a pure black background with white text; Winter is a frost-white palette with icy blue accents. Switching takes about two seconds (the old theme bows out, the new one comes in), applies immediately, and is saved in the global config.
 settings.theme_light: Light
 settings.theme_section: Interface theme
+settings.theme_winter: Winter
 settings.timeout_label: Timeout (seconds)
 settings.url_label: API URL (leave empty to use the preset, or enter your own)
 settings.wizard: Setup wizard

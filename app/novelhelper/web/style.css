@@ -153,6 +153,65 @@
   --overlay: rgba(0, 0, 0, .68);
   --shadow: 0 1px 2px rgba(0, 0, 0, .7), 0 10px 30px rgba(0, 0, 0, .55);
 }
+/* 主题二：冬雪（冷白底 + 霜蓝强调色）。加主题的完整步骤就三步：
+   ① 照抄这一块、换个 data-theme 名字；② 在 THEMES 里加一行（选一枚图形）；
+   ③ 需要新图形时，在下面过渡那一段加两组 keyframes。别的地方都不用改。 */
+[data-theme="winter"] {
+  color-scheme: light;
+  --bg: #e8f1fa;
+  --panel: #ffffff;
+  --panel-2: #f2f8ff;
+  --surface: #ffffff;
+  --surface-2: #eaf3fc;
+  --fill: #e4eefb;
+  --fill-soft: #f4faff;
+  --fill-strong: #dbe8f6;
+  --hover: #e2eefb;
+  --line: #cfe0f0;
+  --line-strong: #b7cfe6;
+  --line-soft: #dde9f5;
+  --text: #1d3247;
+  --text-2: #37536d;
+  --text-3: #7d95ad;
+  --muted: #5b7692;
+  --accent: #3f7fbf;
+  --accent-soft: #dbeaf9;
+  --accent-line: #b6d3ee;
+  --accent-ink: #235377;
+  --accent-solid: #3f7fbf;
+  --ok: #1f8f5f;
+  --ok-bg: #f2faf4;
+  --ok-line: #cfe6d6;
+  --ok-ink: #22673a;
+  --ok-solid: #17694a;
+  --danger: #c0392b;
+  --danger-bg: #fdf0ec;
+  --danger-line: #eccdd0;
+  --danger-ink: #a3402f;
+  --danger-strong: #c0392b;
+  --danger-solid: #8e2b21;
+  --warn-bg: #fff8e7;
+  --warn-line: #f0dfb7;
+  --warn-ink: #7a5a1d;
+  --diff-add-bg: #d9f2df;
+  --diff-add-ink: #1f5f33;
+  --diff-del-bg: #fbe0e0;
+  --diff-del-ink: #8a2f2f;
+  --canvas: #f4f9ff;
+  --canvas-line: #d3e2f1;
+  --canvas-grid: #c2d6e9;
+  --canvas-ink: #55708a;
+  --canvas-edge: #9db4c9;
+  --canvas-edge-sel: #4d7ba8;
+  --canvas-edge-sel-2: #9cc3ee;
+  --canvas-edge-hi: #6f9dc4;
+  --canvas-edge-hover: #54809f;
+  --toast-bg: #223a52;
+  --toast-ink: #ffffff;
+  --overlay: rgba(20, 36, 52, .38);
+  --shadow: 0 1px 2px rgba(16, 36, 56, .07), 0 8px 24px rgba(16, 36, 56, .09);
+}
+
 
 * { box-sizing: border-box; }
 
@@ -708,16 +767,19 @@ th.axis-th:hover { color: var(--accent); text-decoration: underline; }
 .theme-choice:hover { border-color: var(--accent); }
 .theme-choice[aria-checked="true"] { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); font-weight: 600; }
 .theme-choice:focus-visible { outline: var(--ring); outline-offset: 2px; }
-.theme-swatch { width: 34px; height: 26px; border-radius: 6px; border: 1px solid rgba(120, 130, 150, .45); }
-.theme-swatch-light { background: linear-gradient(135deg, #f5f6f8 0 58%, #ffffff 58% 100%); }
-.theme-swatch-dark { background: linear-gradient(135deg, #000000 0 58%, #141414 58% 100%); }
+.theme-swatch {
+  width: 34px; height: 26px; border-radius: 6px; border: 1px solid rgba(120, 130, 150, .45);
+  /* 小样自己挂着那套主题的 data-theme，于是这里取到的就是它的底色与卡片色——
+     加主题时不用再补一条 .theme-swatch-xxx。 */
+  background: linear-gradient(135deg, var(--bg) 0 58%, var(--panel) 58% 100%);
+}
 
-/* ── 主题切换的过渡遮罩 ────────────────────────
-   任何两个主题之间都走同一套过渡，不枚举主题对：遮罩这一层自己挂上「目标主题」的
-   data-theme（见 core.js 的 playThemeTransition），于是这里的 --bg / --accent 直接
-   解析成目标主题的颜色——以后加青色、天蓝、季节主题，过渡配色自动跟着变，这里一行都不用改。
-   时间线约 2 秒：遮罩淡入 620ms（圆环同时把自己画一圈）→ 盖满的那一刻换主题（看不见）
-   并停 380ms（中心点亮起）→ 淡出 900ms，给眼睛足够时间适应。
+/* ── 主题切换的过渡 ────────────────────────────
+   切换只做两件事：旧主题的图形播「关场」，新主题的图形播「开场」——中间隔着遮罩。
+   每个主题只描述自己（颜色 + 一枚图形 + 这套图形的关场 / 开场），所以加第三、第四套
+   主题（青色、天蓝、季节色……）不需要和已有主题两两配对，也不会让规则变成 N×N。
+   颜色同样不枚举：遮罩层挂目标主题的 data-theme（遮罩底色、新图形颜色都取它的
+   --bg / --accent），旧图形再单独挂来源主题的 data-theme，于是 A 用 A 的颜色收场。
    层级 90 压过弹窗（50）、快速跳转（70）与提示条（80）。 */
 #theme-transition {
   position: fixed; inset: 0; z-index: 90;
@@ -727,7 +789,7 @@ th.axis-th:hover { color: var(--accent); text-decoration: underline; }
 .theme-transition-mask {
   position: absolute; inset: 0; opacity: 0;
   background-color: var(--bg);
-  /* 用 ease-in-out 而不是全站的 --ease-out：遮罩是从「没有任何遮挡」涨到「全屏纯色」，
+  /* ease-in-out 而不是全站的 --ease-out：遮罩从「没有遮挡」涨到「全屏纯色」，
      起步太快等于一秒变色，反而更晃眼；两头都慢一点，眼睛才跟得上。 */
   transition: opacity 620ms ease-in-out;
 }
@@ -736,49 +798,99 @@ th.axis-th:hover { color: var(--accent); text-decoration: underline; }
 .theme-transition[data-phase="out"] .theme-transition-mask {
   opacity: 0; transition-duration: 900ms;
 }
-/* 中间那团光取目标主题的强调色：换到青色主题就是青光，换回白天就是冷白。 */
+/* 中间那团光取目标主题的强调色：换到冬雪就是霜蓝，换到黑夜就是夜蓝。 */
 .theme-transition-mask::before {
   content: ''; position: absolute; inset: 0; opacity: .16;
   background: radial-gradient(closest-side at 50% 46%, var(--accent) 0%, transparent 70%);
 }
-/* 图标跟着遮罩一起亮：淡入途中背景是旧页面与新底色的混色，这时让图标淡一点更干净。 */
+
+/* 两枚图形叠在同一个位置：旧的先收，新的后开。 */
+.theme-transition-stage { position: relative; width: 96px; height: 96px; }
 .theme-transition-glyph {
-  position: relative; width: 96px; height: 96px;
-  opacity: 0; transition: opacity 260ms var(--ease-out);
+  position: absolute; inset: 0; display: grid; place-items: center;
+  color: var(--accent);
 }
-.theme-transition[data-phase="show"] .theme-transition-glyph { opacity: .5; }
-.theme-transition[data-phase="hold"] .theme-transition-glyph { opacity: 1; }
-.theme-transition[data-phase="out"] .theme-transition-glyph { opacity: 0; transition-duration: 700ms; }
-/* 线稿只有两笔：一圈在淡入时自己画出来，中心一个点在换色的那一刻亮起。
-   只有 --accent 一个颜色来源，所以任意两个主题之间都不用单独配色。 */
-.theme-ring {
-  width: 100%; height: 100%; color: var(--accent);
-  /* 一圈同色光晕：深色主题上是发光的环，浅色主题上是柔和的投影，两个方向都看得清。 */
-  filter: drop-shadow(0 0 10px currentColor);
-  transform: rotate(-120deg) scale(.9);
-  transition: transform 620ms var(--ease-out);
+.theme-transition-glyph svg {
+  width: 96px; height: 96px; overflow: visible;
+  filter: drop-shadow(0 0 10px currentColor);   /* 同色光晕：深色底上像发光，浅色底上像投影 */
 }
-.theme-transition[data-phase="hold"] .theme-ring {
-  transform: rotate(-90deg) scale(1);
+/* 旧图形：跟着淡入把「关场」播完，换色的那一刻退场。 */
+.theme-transition-glyph-out { opacity: 1; transition: opacity 200ms linear; }
+.theme-transition[data-phase="hold"] .theme-transition-glyph-out,
+.theme-transition[data-phase="out"] .theme-transition-glyph-out { opacity: 0; }
+/* 新图形：换色之前一直藏着，登场后随遮罩淡出。 */
+.theme-transition-glyph-in { opacity: 0; transition: opacity 240ms var(--ease-out); }
+.theme-transition[data-phase="hold"] .theme-transition-glyph-in { opacity: 1; }
+.theme-transition[data-phase="out"] .theme-transition-glyph-in { opacity: 0; transition-duration: 700ms; }
+
+/* 关场 620ms（＝淡入时长）、开场 520ms（在 hold 里播完）。
+   下面是「每枚图形一组」，加主题时复用或新增一组即可，没有按主题对写的规则。 */
+/* 关场：从插进 DOM 就开始跑，跑完停在最后一帧（opacity 0）。不要按阶段挂规则——
+   切到 hold 时规则一旦失效，动画被移除，旧图形会弹回不透明。 */
+.theme-transition-glyph-out[data-glyph="sun"] .theme-glyph {
+  animation: theme-sun-close 620ms var(--ease-out) both;
 }
-.theme-transition[data-phase="out"] .theme-ring {
-  transform: rotate(-60deg) scale(1.16); transition-duration: 900ms;
+.theme-transition[data-phase="hold"] .theme-transition-glyph-in[data-glyph="sun"] .theme-glyph,
+.theme-transition[data-phase="out"] .theme-transition-glyph-in[data-glyph="sun"] .theme-glyph {
+  animation: theme-sun-open 520ms var(--ease-out) both;
 }
-.theme-ring circle { fill: none; stroke: currentColor; stroke-linecap: round; }
-.theme-ring-outer {
-  stroke-width: 2.8; stroke-dasharray: 95 95; stroke-dashoffset: 95;
-  transition: stroke-dashoffset 620ms var(--ease-out);
+/* 关场：从插进 DOM 就开始跑，跑完停在最后一帧（opacity 0）。不要按阶段挂规则——
+   切到 hold 时规则一旦失效，动画被移除，旧图形会弹回不透明。 */
+.theme-transition-glyph-out[data-glyph="moon"] .theme-glyph {
+  animation: theme-moon-close 620ms var(--ease-out) both;
 }
-.theme-transition[data-phase="show"] .theme-ring-outer,
-.theme-transition[data-phase="hold"] .theme-ring-outer,
-.theme-transition[data-phase="out"] .theme-ring-outer { stroke-dashoffset: 0; }
-.theme-ring .theme-ring-dot {
-  stroke-width: 0; fill: currentColor;
-  transform-box: fill-box; transform-origin: center; transform: scale(.2);
-  opacity: 0; transition: opacity 320ms var(--ease-out), transform 620ms var(--ease-out);
+.theme-transition[data-phase="hold"] .theme-transition-glyph-in[data-glyph="moon"] .theme-glyph,
+.theme-transition[data-phase="out"] .theme-transition-glyph-in[data-glyph="moon"] .theme-glyph {
+  animation: theme-moon-open 520ms var(--ease-out) both;
 }
-.theme-transition[data-phase="hold"] .theme-ring-dot,
-.theme-transition[data-phase="out"] .theme-ring-dot { opacity: 1; transform: scale(1); }
+/* 关场：从插进 DOM 就开始跑，跑完停在最后一帧（opacity 0）。不要按阶段挂规则——
+   切到 hold 时规则一旦失效，动画被移除，旧图形会弹回不透明。 */
+.theme-transition-glyph-out[data-glyph="snowflake"] .theme-glyph {
+  animation: theme-snowflake-close 620ms var(--ease-out) both;
+}
+.theme-transition[data-phase="hold"] .theme-transition-glyph-in[data-glyph="snowflake"] .theme-glyph,
+.theme-transition[data-phase="out"] .theme-transition-glyph-in[data-glyph="snowflake"] .theme-glyph {
+  animation: theme-snowflake-open 520ms var(--ease-out) both;
+}
+
+/* 太阳：光芒收拢、自己转走；回来时反着来。 */
+@keyframes theme-sun-close {
+  from { transform: rotate(0deg) scale(1); opacity: 1; }
+  to { transform: rotate(110deg) scale(.42); opacity: 0; }
+}
+@keyframes theme-sun-open {
+  from { transform: rotate(-110deg) scale(.42); opacity: 0; }
+  to { transform: rotate(0deg) scale(1); opacity: 1; }
+}
+.theme-transition-glyph-out[data-glyph="sun"] .glyph-rays {
+  animation: theme-sun-rays-close 620ms var(--ease-out) both;
+}
+.theme-transition[data-phase="hold"] .theme-transition-glyph-in[data-glyph="sun"] .glyph-rays,
+.theme-transition[data-phase="out"] .theme-transition-glyph-in[data-glyph="sun"] .glyph-rays {
+  animation: theme-sun-rays-open 520ms var(--ease-out) both;
+}
+@keyframes theme-sun-rays-close { from { transform: scale(1); } to { transform: scale(.35); } }
+@keyframes theme-sun-rays-open { from { transform: scale(.35); } to { transform: scale(1); } }
+
+/* 月亮：落下去 / 升起来。 */
+@keyframes theme-moon-close {
+  from { transform: translateY(0) rotate(0deg) scale(1); opacity: 1; }
+  to { transform: translateY(16px) rotate(-45deg) scale(.5); opacity: 0; }
+}
+@keyframes theme-moon-open {
+  from { transform: translateY(16px) rotate(-45deg) scale(.5); opacity: 0; }
+  to { transform: translateY(0) rotate(0deg) scale(1); opacity: 1; }
+}
+
+/* 雪花：转着散掉 / 转着落定。 */
+@keyframes theme-snowflake-close {
+  from { transform: rotate(0deg) scale(1); opacity: 1; }
+  to { transform: rotate(200deg) scale(.3); opacity: 0; }
+}
+@keyframes theme-snowflake-open {
+  from { transform: rotate(-200deg) scale(.3); opacity: 0; }
+  to { transform: rotate(0deg) scale(1); opacity: 1; }
+}
 
 
 /* ── 提示条 ─────────────────────────── */
