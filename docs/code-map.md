@@ -107,7 +107,7 @@
 | `relations.py` | `catalog()`、`memberships()`、`normalize()`、`sync_memberships()`、`RECORDS` |
 | `assistant.py` | `run()`（模型↔动作循环，最多 8 轮）、`_execute()`（list/read/create/update/delete/chapters）、`system_message()`、`workspace_map()`、`undo()`、`journal_turns()`、`editable_targets()` |
 | `_assistant.py` | `_AssistantMixin._assistant_stream()`、`_assistant_undo()`、`_assistant_journal()` |
-| `records.js`（正文编辑器） | `markdownEditor()`、`parseMdBlocks()`、`mdBlocksToText()`、`mdInline()`、`mdLineType()`、`mdPrefixType()`、`mdBackspacePlan()`（空行退格删哪几行）、`formatMenu()`（右键格式）、`wrapInline()`、`insertPiece()`（软换行/加粗标记） |
+| `records.js`（正文编辑器） | `markdownEditor()`、`parseMdBlocks()`、`mdBlocksToText()`、`mdInline()`、`mdLineType()`、`mdPrefixType()`、`mdBackspacePlan()`（空行退格删哪几行）、`mdInlineSpan()`（行内标记作用在哪一段）、`formatMenu()`（右键格式）、`wrapInline()`、`insertPiece()`（软换行/加粗标记）、`rememberSelection()`（右键前记选区） |
 | `setting_gen.markdown_fields()` | 抽取字段 → Markdown 小节（按模板顺序，跳过关闭与未知字段） |
 | `setting_gen.py` | `extract_records()`、`validate_batch()`、`write_batch()`、`undo_last_batch()`、`map_fields()`、`target_catalog()` |
 | `history.py` | `create_session()`、`list_sessions()`、`load_session()`、`save_session()`、`append_turn()`、`context_messages()`、`resolve_selection()`、`title_from_prompt()` |

@@ -73,4 +73,22 @@ assert.doesNotMatch(records, /applyType\(previous, 'p'/, '空行退格不再把�
 assert.match(records, /mdBackspacePlan\(nodes\.map/, '空行退格按 mdBackspacePlan 的计划删行');
 assert.match(records, /plan\.remove\.forEach\(index => nodes\[index\]\.remove\(\)\)/, '只删计划里的行');
 
-console.log('PASS: Markdown 块解析、序列化、行内渲染、回车转换与空行退格都符合预期');
+// 9. 行内命令作用在哪一段：手上的选区优先，选区被右键菜单弄没了才用记下的那一段
+const span = (live, marked, length) => JSON.parse(run(
+  `JSON.stringify(mdInlineSpan(${JSON.stringify(live)}, ${JSON.stringify(marked)}, ${length}))`));
+assert.deepEqual(span({ start: 1, end: 4 }, null, 6), { start: 1, end: 4 }, '有选中就用选中的那段');
+assert.deepEqual(span({ start: 1, end: 4 }, { start: 0, end: 6 }, 6), { start: 1, end: 4 }, '活的选区优先于菜单记下的');
+assert.deepEqual(span({ start: 3, end: 3 }, { start: 1, end: 4 }, 6), { start: 1, end: 4 },
+  '选区被菜单弄成折叠时，回到菜单打开前记下的那一段');
+assert.deepEqual(span(null, { start: 1, end: 4 }, 6), { start: 1, end: 4 }, '选区整个丢了也用记下的那一段');
+assert.deepEqual(span({ start: 3, end: 3 }, null, 6), { start: 3, end: 3 }, '没有记录时按折叠的光标插入');
+assert.deepEqual(span(null, null, 6), { start: 6, end: 6 }, '什么都不知道就落在末尾');
+assert.deepEqual(span({ start: 3, end: 3 }, { start: 1, end: 9 }, 6), { start: 3, end: 3 }, '越界的记录不采用');
+assert.deepEqual(span({ start: 4, end: 2 }, null, 6), { start: 6, end: 6 }, '起点在终点之后的选区不采用');
+
+// 10. 接线：右键时先记选区，行内命令按 mdInlineSpan 决定位置
+assert.match(records, /rememberSelection\(el\);\s*formatMenu\(el, event\)/, '右键菜单打开前记下选区');
+assert.match(records, /mdInlineSpan\(live, marked, text\.length\)/, '行内命令用 mdInlineSpan 选段落');
+assert.match(records, /el\.focus\(\);\s*const node = el\.firstChild \|\| el;/, 'caretAt 先聚焦再建 range');
+
+console.log('PASS: Markdown 块解析、序列化、行内渲染、回车转换、空行退格与行内选区都符合预期');

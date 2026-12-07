@@ -1296,6 +1296,19 @@ function mdBackspacePlan(types, index) {
   return { remove, focus: above };
 }
 
+/** 行内命令（加粗 / 斜体 / 行内代码）该作用在哪一段：
+ *  手上还有选中的一段就用它；选区被右键菜单弄没了（或只剩光标）才用菜单打开前记下的那一段；
+ *  两样都没有就落在末尾。返回 {start, end}，都是块内字符偏移。 */
+function mdInlineSpan(live, marked, length) {
+  const total = Math.max(0, Number(length) || 0);
+  const usable = pos => pos && Number.isFinite(pos.start) && Number.isFinite(pos.end)
+    && pos.start >= 0 && pos.start <= pos.end && pos.end <= total;
+  if (usable(live) && live.end > live.start) return {start: live.start, end: live.end};
+  if (usable(marked)) return {start: marked.start, end: marked.end};
+  if (usable(live)) return {start: live.start, end: live.end};
+  return {start: total, end: total};
+}
+
 /**
  * 一个可编辑的 Markdown 正文编辑器。
  * value 是 Markdown 文本，onChange 在每次内容变化时拿到新的 Markdown 文本。
@@ -1361,22 +1374,43 @@ function markdownEditor(options) {
 
   const caretAt = (el, from, to) => {
     if (typeof document.createRange !== 'function') return;
+    // 先聚焦再建 range：focus 处理器会把它刷成原文（换成新的文本节点），
+    // 建早了的 range 会指向被换掉的节点，选区就落不回去。
+    el.focus();
     const node = el.firstChild || el;
     const limit = typeof node.length === 'number' ? node.length : 0;
     const range = document.createRange();
     range.setStart(node, Math.max(0, Math.min(from, limit)));
     range.setEnd(node, Math.max(0, Math.min(to == null ? from : to, limit)));
-    el.focus();
     const selection = window.getSelection();
     if (!selection) return;
     selection.removeAllRanges();
     selection.addRange(range);
   };
 
+  // 右键菜单一开，这一块就先失焦；失焦会重绘（innerHTML 换掉文本节点），选区随之打散。
+  // 菜单里的加粗 / 斜体 / 行内代码需要在菜单打开之前就把选区记下来，否则只能包住一个空段。
+  let bookmark = null;
+
+  const rememberSelection = el => {
+    const pos = caretOffsets(el);
+    bookmark = pos ? {el, start: pos.start, end: pos.end} : null;
+    return bookmark;
+  };
+
+  const takeBookmark = el => {
+    const hit = bookmark && bookmark.el === el ? bookmark : null;
+    bookmark = null;
+    return hit;
+  };
+
   /** 在光标处插入纯文本（加粗标记、软换行都走这里），并把光标放回原位。 */
   const insertPiece = (el, build) => {
     const text = blockValue(el);
-    const pos = caretOffsets(el) || {start: text.length, end: text.length};
+    const live = caretOffsets(el);
+    // 选区没了（右键菜单抢走焦点）时才用菜单打开前记下的那一段；手上还活着就以手上的为准。
+    const marked = takeBookmark(el);
+    const pos = mdInlineSpan(live, marked, text.length);
     const inserted = build(text.slice(pos.start, pos.end));
     el.textContent = text.slice(0, pos.start) + inserted.text + text.slice(pos.end);
     el.dataset.raw = el.textContent;
@@ -1395,6 +1429,7 @@ function markdownEditor(options) {
   };
 
   const setType = (el, type) => {
+    takeBookmark(el);            // 整行换格式不吃选区，别让它留到下一次
     applyType(el, type, blockValue(el));
     sync();
     caretAt(el, String(el.dataset.raw || '').length);
@@ -1438,6 +1473,7 @@ function markdownEditor(options) {
     if (type === 'hr') el.classList.add('md-hr');
     paint(el);
     el.addEventListener('focus', () => {
+      bookmark = null;              // 重新聚焦说明是新一轮操作，旧选区不再作数
       el.dataset.raw = String(el.textContent || '');
       el.textContent = el.dataset.raw;
       el.classList.toggle('is-empty', !el.dataset.raw.trim());
@@ -1448,6 +1484,7 @@ function markdownEditor(options) {
       sync();
     });
     el.addEventListener('input', () => {
+      bookmark = null;              // 一旦开始打字，菜单里记下的选区就作废
       el.dataset.raw = String(el.textContent || '');
       const type = mdPrefixType(el.dataset.raw);
       if (type) {
@@ -1461,10 +1498,13 @@ function markdownEditor(options) {
       event.preventDefault();
       el.focus();
       el.dataset.raw = String(el.textContent || '');
+      // 菜单一开这一块就失焦、会被重绘，选区得在这之前记下来（加粗 / 斜体 / 行内代码要用）。
+      rememberSelection(el);
       formatMenu(el, event);
     });
     el.addEventListener('keydown', event => {
       if (event.isComposing) return;
+      bookmark = null;              // 手上有选区就用选区，不留菜单的旧记录
       const mod = event.ctrlKey || event.metaKey;
       if (mod && /^[bB]$/.test(event.key)) { event.preventDefault(); wrapInline(el, '**'); return; }
       if (mod && /^[iI]$/.test(event.key)) { event.preventDefault(); wrapInline(el, '*'); return; }
