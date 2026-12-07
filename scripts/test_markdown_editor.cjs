@@ -56,4 +56,21 @@ assert.equal(run('mdPrefixType("- ")'), 'li');
 assert.equal(run('mdPrefixType("> ")'), 'quote');
 assert.equal(run('mdPrefixType("## 标题")'), '', '带内容时不提前转换，等回车再转');
 
-console.log('PASS: Markdown 块解析、序列化、行内渲染与回车转换都符合预期');
+// 7. 空行退格的计划：只删行、不改上一行的块类型（回归：列表项退格后变正文）
+const plan = (types, index) => JSON.parse(run(`JSON.stringify(mdBackspacePlan(${JSON.stringify(types)}, ${index}))`));
+assert.deepEqual(plan(['li', 'li'], 1), { remove: [1], focus: 0 }, '列表项后的空行只删空行，上一行仍是列表项');
+assert.deepEqual(plan(['p', 'p'], 1), { remove: [1], focus: 0 }, '段落同理');
+assert.deepEqual(plan(['h2', 'p'], 1), { remove: [1], focus: 0 }, '标题后同理，标题级别不动');
+assert.deepEqual(plan(['p', 'hr', 'p'], 2), { remove: [1, 2], focus: 0 }, '分隔线下的空行连分隔线一起收，光标落回上一段');
+assert.deepEqual(plan(['hr', 'p'], 1), { remove: [0, 1], focus: -1 }, '前面只剩分隔线时没有可落的文字');
+assert.equal(plan(['p'], 0), null, '第一行没有可退的地方');
+assert.equal(plan([], 0), null, '没有块时不处理');
+assert.equal(plan(['p', 'p'], 5), null, '下标越界不处理');
+
+// 8. 接线：退格走计划、不再把上一行改成正文
+const records = fs.readFileSync(path.join(__dirname, '../app/novelhelper/web/records.js'), 'utf8');
+assert.doesNotMatch(records, /applyType\(previous, 'p'/, '空行退格不再把上一行转成正文');
+assert.match(records, /mdBackspacePlan\(nodes\.map/, '空行退格按 mdBackspacePlan 的计划删行');
+assert.match(records, /plan\.remove\.forEach\(index => nodes\[index\]\.remove\(\)\)/, '只删计划里的行');
+
+console.log('PASS: Markdown 块解析、序列化、行内渲染、回车转换与空行退格都符合预期');

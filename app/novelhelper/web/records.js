@@ -1282,6 +1282,20 @@ function mdLineType(raw) {
   return null;
 }
 
+/** 空行退格的计划：删掉这一行（连同它正上方紧邻的分隔线），光标落到上一行的末尾。
+ *  `focus` 是原数组里要落光标的下标，-1 表示前面已经没有文字可落（只剩分隔线）。
+ *  返回 null 表示第一行没有可退的地方，交给浏览器默认行为。
+ *  只决定「删哪几行、落到哪行」，不碰块类型：列表项 / 标题 / 引用退格后仍是它自己。 */
+function mdBackspacePlan(types, index) {
+  const list = (types || []).map(type => String(type || 'p'));
+  if (!Number.isInteger(index) || index <= 0 || index >= list.length) return null;
+  const remove = [];
+  let above = index - 1;
+  while (above >= 0 && list[above] === 'hr') { remove.push(above); above -= 1; }
+  remove.push(index);
+  return { remove, focus: above };
+}
+
 /**
  * 一个可编辑的 Markdown 正文编辑器。
  * value 是 Markdown 文本，onChange 在每次内容变化时拿到新的 Markdown 文本。
@@ -1488,12 +1502,24 @@ function markdownEditor(options) {
         return;
       }
       if (event.key === 'Backspace' && !String(el.textContent || '')) {
-        const previous = el.previousElementSibling;
-        if (!previous) return;
+        // 空行退格：只把这一行删掉，光标回到上一行末尾。上一行是什么块还是什么块——
+        // 此前会拿「当前空行不是段落」当成「上一行要退化成正文」，于是「- 一条 ↩ ⌫」
+        // 之后那一条没了项目符号，连存回去的 Markdown 都少了一个「- 」。规则本身在
+        // mdBackspacePlan() 里，纯函数，方便单测。
+        const nodes = Array.from(root.querySelectorAll('.md-block'));
+        const plan = mdBackspacePlan(nodes.map(node => node.dataset.type || 'p'), nodes.indexOf(el));
+        if (!plan) return;
         event.preventDefault();
-        const type = String(el.dataset.type || 'p');
-        el.remove();
-        if (type !== 'p') applyType(previous, 'p', blockValue(previous));
+        plan.remove.forEach(index => nodes[index].remove());
+        const previous = plan.focus >= 0 ? nodes[plan.focus] : null;
+        if (!previous) {
+          // 前面只剩分隔线（一并删掉了）：留一个空段落接着写。
+          const fresh = makeBlock('p', '');
+          root.insertBefore(fresh, root.firstChild);
+          sync();
+          placeCaret(fresh);
+          return;
+        }
         previous.dataset.raw = blockValue(previous);
         previous.textContent = previous.dataset.raw;
         placeCaret(previous, true);
