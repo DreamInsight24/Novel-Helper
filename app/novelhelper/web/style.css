@@ -88,10 +88,12 @@ html, body {
 .edge-handle:focus-visible { outline: var(--ring); outline-offset: 2px; }
 .edge-handle-icon { width: 15px; height: 15px; transition: transform var(--dur-base) var(--ease-out); }
 
-/* 侧栏：把手骑在侧栏右缘，收起后停在窗口左缘。 */
+/* 侧栏：把手骑在侧栏右缘，收起后停在窗口左缘。
+   层级要压过切换页面 / 缩回封面那两层定格（44 / 45），但仍然低于弹窗遮罩（50）：
+   把手是窗口的常驻控件，不属于页面内容，不能跟着右侧界面一起淡出淡入。 */
 .sidebar-handle {
   position: fixed; top: 50%; margin-top: calc(var(--handle-h) / -2);
-  left: calc(var(--sidebar-w) - var(--handle-w) / 2); z-index: 40;
+  left: calc(var(--sidebar-w) - var(--handle-w) / 2); z-index: 46;
 }
 body.sidebar-collapsed #sidebar { display: none; }
 body.sidebar-collapsed .sidebar-handle { left: 0; border-left: 0; border-radius: 0 8px 8px 0; }
@@ -259,10 +261,16 @@ body.sidebar-collapsed .sidebar-handle .edge-handle-icon { transform: rotate(180
 
 /* 进入 / 返回作品：封面当作手机应用图标，主区从它放大展开、再缩回它。
    只用 transform / opacity / border-radius，动画期间不引起重排。
-   缩放围绕元素中心：缩到 --zoom-scale 后再平移 --zoom-tx/--zoom-ty，窗口中心就落在封面上。 */
+   缩放围绕元素中心：缩到 --zoom-scale 后再平移 --zoom-tx/--zoom-ty，窗口中心就落在封面上。
+   缩放和淡入淡出拆成两条动画：缩放的缓动前段很快，套在同一条上透明度会一帧补满。
+   缩放的缓动让「前 30% 只长到四成大小」，淡入就在这一段里完成——窗口只在封面那块地方半透明，
+   不会把整页新界面叠在书架上看成重影；之后再实心地涨满。
+   两条动画必须等长：JS 用 animationend 收尾，短的先结束会把长的那条截断。 */
 .app-main.zoom-enter {
   position: relative; z-index: 2;      /* 压在垫底的书架定格层上面 */
-  animation: nh-zoom-in 340ms cubic-bezier(.16, 1, .3, 1) both;
+  will-change: transform, opacity;
+  animation: nh-zoom-in 340ms cubic-bezier(.45, 0, .2, 1) both,
+             nh-zoom-in-fade 340ms cubic-bezier(.3, 0, .3, 1) both;
   box-shadow: 0 26px 60px rgba(16, 24, 40, .22);
 }
 @keyframes nh-zoom-in {
@@ -272,6 +280,7 @@ body.sidebar-collapsed .sidebar-handle .edge-handle-icon { transform: rotate(180
   }
   to { transform: none; border-radius: 0; }
 }
+@keyframes nh-zoom-in-fade { from { opacity: 0; } 32% { opacity: 1; } to { opacity: 1; } }
 
 /* 定格层：把旧主区整块留在原位置。
    返回时盖在书架上朝封面缩回去；进入时垫在新窗口下面当背景，涨满后撤掉；
@@ -288,16 +297,18 @@ body.sidebar-collapsed .sidebar-handle .edge-handle-icon { transform: rotate(180
 .zoom-hold.zoom-exit {
   z-index: 45; box-shadow: 0 24px 56px rgba(16, 24, 40, .24);
   will-change: transform, opacity;
-  animation: nh-zoom-out 300ms cubic-bezier(.4, 0, .55, 1) both;
+  animation: nh-zoom-out 300ms cubic-bezier(.4, 0, .55, 1) both,
+             nh-zoom-out-fade 300ms cubic-bezier(.45, 0, .3, 1) both;
 }
 @keyframes nh-zoom-out {
-  0% { transform: none; opacity: 1; border-radius: 0; }
-  88% { opacity: 1; }      /* 贴着封面之前一直实心，最后一小段才消失，像被卡片吸进去 */
+  0% { transform: none; border-radius: 0; }
   100% {
     transform: translate(var(--zoom-tx, 0), var(--zoom-ty, 0)) scale(var(--zoom-scale, .12));
-    opacity: 0; border-radius: 16px;
+    border-radius: 16px;
   }
 }
+/* 起步三成保持实心（一按返回别马上透底），之后缩小的同时一路淡到 0。 */
+@keyframes nh-zoom-out-fade { 0%, 30% { opacity: 1; } 100% { opacity: 0; } }
 
 /* 进出作品时左侧导航整块换掉，用一次轻微的滑入代替硬切。 */
 #nav.nav-swap { animation: nh-nav-in 240ms var(--ease-out) both; }

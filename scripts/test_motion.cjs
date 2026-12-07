@@ -160,6 +160,40 @@ assert.equal(box.__painted, 1, 'a second click during the fade repaints immediat
     'the shrink animation ends translated onto the card');
   assert.doesNotMatch(css, /(^|\n)\s*#main[\s{,.]/, 'no rules depend on the #main id the hold renames away');
 
+  // ═══ 缩放同时淡入淡出：窗口不会「咚」地出现或消失 ═══
+  // 缩放的缓动前段很快，透明度套在同一条动画上会一帧补满，所以拆成两条一起跑。
+  assert.match(css, /\.app-main\.zoom-enter\s*\{[^}]*animation:\s*nh-zoom-in[^;]*,\s*nh-zoom-in-fade/s,
+    'entering runs the expand and the fade-in as two animations');
+  assert.match(css, /\.zoom-hold\.zoom-exit\s*\{[^}]*animation:\s*nh-zoom-out[^;]*,\s*nh-zoom-out-fade/s,
+    'leaving runs the shrink and the fade-out as two animations');
+  const enterFade = css.slice(css.indexOf('@keyframes nh-zoom-in-fade'), css.indexOf('@keyframes nh-zoom-in-fade') + 160);
+  assert.match(enterFade, /from\s*\{\s*opacity:\s*0;?\s*\}/, 'the window starts transparent');
+  assert.match(enterFade, /to\s*\{\s*opacity:\s*1;?\s*\}/, 'and ends opaque');
+  const enterFullAt = Number((enterFade.match(/(\d+)%\s*\{\s*opacity:\s*1/) || [])[1]);
+  assert.ok(enterFullAt > 0 && enterFullAt <= 40,
+    `the fade-in finishes while the window is still small (got ${enterFullAt}%)`);
+  const exitFade = css.slice(css.indexOf('@keyframes nh-zoom-out-fade'), css.indexOf('@keyframes nh-zoom-out-fade') + 160);
+  assert.match(exitFade, /100%\s*\{\s*opacity:\s*0;?\s*\}/, 'the leaving window ends invisible instead of cutting out');
+  const exitHoldAt = Number((exitFade.match(/0%,\s*(\d+)%\s*\{\s*opacity:\s*1/) || [])[1]);
+  assert.ok(exitHoldAt > 0 && exitHoldAt <= 40,
+    `the fade-out starts early enough to be seen (held opaque until ${exitHoldAt}%)`);
+
+  // ═══ 侧栏把手是常驻控件：不能被定格层盖住 ═══
+  const zIndexOf = (selector) => {
+    const block = css.match(new RegExp(selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\s*\\{[^}]*\\}'));
+    assert.ok(block, `${selector} has a rule`);
+    const z = block[0].match(/z-index:\s*(\d+)/);
+    assert.ok(z, `${selector} declares z-index`);
+    return Number(z[1]);
+  };
+  const handleZ = zIndexOf('.sidebar-handle');
+  assert.ok(handleZ > zIndexOf('.zoom-hold.zoom-fade'),
+    `the sidebar handle paints above the page-switch fade layer (${handleZ} vs ${zIndexOf('.zoom-hold.zoom-fade')})`);
+  assert.ok(handleZ > zIndexOf('.zoom-hold.zoom-exit'),
+    `the sidebar handle paints above the shrink-to-cover layer (${handleZ} vs ${zIndexOf('.zoom-hold.zoom-exit')})`);
+  assert.ok(handleZ < zIndexOf('#overlay-root .overlay'),
+    `dialogs still cover the sidebar handle (${handleZ} < ${zIndexOf('#overlay-root .overlay')})`);
+
   // ═══ 接线 ═══
   const core = fs.readFileSync(path.join(web, 'core.js'), 'utf8');
   const records = fs.readFileSync(path.join(web, 'records.js'), 'utf8');
