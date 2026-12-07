@@ -722,7 +722,7 @@ novels.mode_normal: Standard
 novels.mode_normal_desc: Character profiles + world settings with lean fields for most stories.
 novels.mode_expert: Expert
 novels.mode_expert_desc: The full set of setting sections, with trimmed fields you can expand as needed.
-novels.back_home: ← Library
+novels.back_home: Back to library
 settings.global_settings: Global settings
 settings.restore_global: Restore global config
 settings.restore_global_confirm: Restore this novel's config to the global config? Existing overrides will be cleared.

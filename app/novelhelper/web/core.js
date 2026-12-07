@@ -770,9 +770,9 @@ function renderNav() {
     const active = state.novels.find(n => n.id === state.activeNovelId);
     const title = active?.title || i18n.t('common.unnamed');
     nav.appendChild(h('div', { class: 'nav-novel' },
-      h('span', { class: 'nav-novel-title', text: title, title }),
-      h('button', { class: 'nav-novel-back', text: '←', title: i18n.t('novels.back_home'),
-        'aria-label': i18n.t('novels.back_home'), onclick: () => go('home') })));
+      h('button', { class: 'nav-novel-back', text: '<', title: i18n.t('novels.back_home'),
+        'aria-label': i18n.t('novels.back_home'), onclick: () => go('home') }),
+      h('span', { class: 'nav-novel-title', text: title, title })));
 
   }
   let skip = false;

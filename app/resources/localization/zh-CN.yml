@@ -708,7 +708,7 @@ novels.mode_normal: 普通
 novels.mode_normal_desc: 人物档案 + 世界设定，字段精简，适合大多数作品。
 novels.mode_expert: 专家
 novels.mode_expert_desc: 保留完整的设定栏目；字段仍经过精简，需要时再展开。
-novels.back_home: ← 作品库
+novels.back_home: 返回作品库
 settings.global_settings: 全局设置
 settings.restore_global: 恢复全局配置
 settings.restore_global_confirm: 将本小说的配置恢复为全局配置？本小说已有的覆盖将被清除。
