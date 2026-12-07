@@ -130,17 +130,23 @@ const colourVars = text => declarations(text)
   .filter(entry => /#|rgba?\(|hsla?\(/.test(entry.value))
   .map(entry => entry.name)
   .sort();
-const lightVars = declarations(block(':root')).map(entry => entry.name);
-const darkVars = declarations(block(':root[data-theme="dark"]')).map(entry => entry.name).sort();
+const LIGHT = ':root, [data-theme="light"]';
+const DARK = '[data-theme="dark"]';
+const lightVars = declarations(block(LIGHT)).map(entry => entry.name);
+const darkVars = declarations(block(DARK)).map(entry => entry.name).sort();
 assert.ok(lightVars.length > 30, 'the palette is a named token set');
-assert.deepEqual(darkVars, colourVars(block(':root')),
+assert.deepEqual(darkVars, colourVars(block(LIGHT)),
   'the dark theme must define exactly the colour tokens of light, or a new token silently stays light');
+// 主题必须能挂在任意元素上（切换过渡就是靠给自己挂目标主题的 data-theme 取色的），
+// 所以调色板用 [data-theme=...] 而不是 :root[...]：加主题不用动任何选择器。
+assert.match(css, /:root, \[data-theme="light"\]\s*\{/, 'the light palette applies to :root and to any scoped subtree');
+assert.ok(!/:root\[data-theme=/.test(css), 'palette blocks are element-scoped, not pinned to :root');
 
-const darkBlock = block(':root[data-theme="dark"]');
+const darkBlock = block(DARK);
 assert.match(darkBlock, /--bg:\s*#000000/, 'dark mode is a真 black background');
 assert.match(darkBlock, /--text:\s*#f5f5f5/, 'dark mode uses white text');
 assert.match(darkBlock, /color-scheme:\s*dark/, 'native widgets (scrollbars, inputs) follow the theme');
-assert.match(block(':root'), /color-scheme:\s*light/);
+assert.match(block(LIGHT), /color-scheme:\s*light/);
 
 // 每个不带兜底的 var() 都必须在本文件里找得到定义（:root 或像 --dlg-w / --dlg-h 那样在同一条规则里声明）。
 const declared = new Set([...css.matchAll(/(--[\w-]+)\s*:/g)].map(match => match[1]));
@@ -215,5 +221,25 @@ assert.ok(timing.fadeOut > timing.fadeIn, 'fading out is slower than fading in, 
 // 换色必须在遮罩「盖满」之后：先 show（淡入）、再 hold（换色 + 换图标）。
 assert.match(core, /dataset\.phase = 'show'[\s\S]{0,400}?applySwitch\(\);\s*\n?\s*layer\.dataset\.phase = 'hold'/,
   'the theme is swapped only once the mask covers the page');
+
+// ── 6. 过渡必须与「哪两个主题」无关（不枚举主题对） ───────────────
+// 遮罩把目标主题挂在自己身上，里面只用目标主题的变量，所以任何两个主题之间都一样。
+assert.match(core, /dataset: \{ phase: 'in', theme: target \}/,
+  'the mask carries the target theme on itself, so colours come from that theme');
+const transitionCss = (() => {
+  const start = css.indexOf('#theme-transition {');
+  assert.ok(start >= 0, 'missing the transition layer');
+  return css.slice(start, css.indexOf('/* ── 提示条', start));
+})();
+assert.match(transitionCss, /\.theme-transition-mask\s*\{[^}]*background-color:\s*var\(--bg\)/,
+  'the mask uses the target theme surface, not a hard-coded colour');
+assert.match(transitionCss, /\.theme-ring\s*\{[^}]*color:\s*var\(--accent\)/,
+  'the glyph uses the target theme accent, so a cyan/sky theme needs no new rules');
+assert.ok(!/data-target=/.test(transitionCss),
+  'no per-target selectors: adding a theme must not require transitions to be enumerated');
+assert.ok(!/\.theme-glyph-(sun|moon)/.test(transitionCss), 'no per-theme glyphs either');
+// 一段约 2 秒的过渡：眼睛来得及适应，不要太快。
+const total = timing.fadeIn + timing.hold + timing.fadeOut;
+assert.ok(total >= 1700 && total <= 2300, `the whole transition lasts about two seconds (got ${total}ms)`);
 
 console.log('settings dialog + theme: all assertions passed');

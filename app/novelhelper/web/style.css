@@ -17,10 +17,12 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-:root {
+:root, [data-theme="light"] {
   /* 所有颜色都走变量：主题只改这一组值，选择器里不再出现字面色。
      --panel / --surface 是「浮在 bg 上的面」，--fill / --fill-soft 是面上的浅底，
-     --*-bg / --*-line / --*-ink 是提示块（成功、警告、危险、修订差异）的三件套。 */
+     --*-bg / --*-line / --*-ink 是提示块（成功、警告、危险、修订差异）的三件套。
+     选择器写成「:root, [data-theme=...]」而不是只写 :root：主题要能挂在任意子树作用域上，
+     切换过渡的遮罩就是靠给自己挂目标主题的 data-theme，直接取到那一套颜色的。 */
   --bg: #f5f6f8;
   --panel: #ffffff;
   --panel-2: #fafbfc;
@@ -92,10 +94,11 @@
   color-scheme: light;
 }
 
-/* 黑夜主题：全黑底 + 白字，只覆盖变量值，选择器一个都不用改。
-   要加第三套（米色、护眼绿……）就照抄这一块改个 data-theme 名字，
-   再到 core.js 的 THEMES 里加一行，界面上的主题选择会自动多出一项。 */
-:root[data-theme="dark"] {
+/* 主题一：黑夜（全黑底 + 白字），只覆盖变量值，选择器一个都不用改。
+   加新主题（青色、天蓝、季节色……）= 照抄这一块改个 data-theme 名字，
+   再到 core.js 的 THEMES 里加一行；界面上的选择、切换过渡都会自动支持，
+   不需要在任何地方枚举「从哪套到哪套」。 */
+[data-theme="dark"] {
   color-scheme: dark;
   --bg: #000000;
   --panel: #0b0b0b;
@@ -710,11 +713,12 @@ th.axis-th:hover { color: var(--accent); text-decoration: underline; }
 .theme-swatch-dark { background: linear-gradient(135deg, #000000 0 58%, #141414 58% 100%); }
 
 /* ── 主题切换的过渡遮罩 ────────────────────────
-   直接黑白翻转太刺眼：切换时先铺满一层遮罩（淡入 190ms），在完全盖住的那一刻
-   才真正换主题（页面换色藏在遮罩后面，看不见），再淡出 260ms 露出新配色。
-   遮罩中间有一枚线稿：切到黑夜是太阳收光变成月亮，切回白天再变回来。
-   这里的颜色必须写死——遮罩显示的是「目标主题」的底色，不能跟着当前主题的变量走，
-   否则还没盖满就先变色了。层级 90 压过弹窗（50）、快速跳转（70）与提示条（80）。 */
+   任何两个主题之间都走同一套过渡，不枚举主题对：遮罩这一层自己挂上「目标主题」的
+   data-theme（见 core.js 的 playThemeTransition），于是这里的 --bg / --accent 直接
+   解析成目标主题的颜色——以后加青色、天蓝、季节主题，过渡配色自动跟着变，这里一行都不用改。
+   时间线约 2 秒：遮罩淡入 620ms（圆环同时把自己画一圈）→ 盖满的那一刻换主题（看不见）
+   并停 380ms（中心点亮起）→ 淡出 900ms，给眼睛足够时间适应。
+   层级 90 压过弹窗（50）、快速跳转（70）与提示条（80）。 */
 #theme-transition {
   position: fixed; inset: 0; z-index: 90;
   display: grid; place-items: center;
@@ -722,76 +726,59 @@ th.axis-th:hover { color: var(--accent); text-decoration: underline; }
 }
 .theme-transition-mask {
   position: absolute; inset: 0; opacity: 0;
+  background-color: var(--bg);
   /* 用 ease-in-out 而不是全站的 --ease-out：遮罩是从「没有任何遮挡」涨到「全屏纯色」，
-     起步太快等于一秒变黑，反而更晃眼；两头都慢一点，眼睛才跟得上。 */
-  transition: opacity 220ms ease-in-out;
+     起步太快等于一秒变色，反而更晃眼；两头都慢一点，眼睛才跟得上。 */
+  transition: opacity 620ms ease-in-out;
 }
 .theme-transition[data-phase="show"] .theme-transition-mask,
 .theme-transition[data-phase="hold"] .theme-transition-mask { opacity: 1; }
 .theme-transition[data-phase="out"] .theme-transition-mask {
-  opacity: 0; transition-duration: 300ms;
+  opacity: 0; transition-duration: 900ms;
 }
-.theme-transition[data-target="dark"] .theme-transition-mask {
-  background-color: #050505; --tt-glow: rgba(255, 196, 120, .32);
-}
-.theme-transition[data-target="light"] .theme-transition-mask {
-  background-color: #f7f8fa; --tt-glow: rgba(150, 186, 255, .42);
-}
-/* 中间那团光：切黑夜像夕阳落下去（暖），切回白天像天光漫上来（冷）。 */
+/* 中间那团光取目标主题的强调色：换到青色主题就是青光，换回白天就是冷白。 */
 .theme-transition-mask::before {
-  content: ''; position: absolute; inset: 0;
-  background: radial-gradient(closest-side at 50% 46%, var(--tt-glow) 0%, transparent 72%);
+  content: ''; position: absolute; inset: 0; opacity: .16;
+  background: radial-gradient(closest-side at 50% 46%, var(--accent) 0%, transparent 70%);
 }
+/* 图标跟着遮罩一起亮：淡入途中背景是旧页面与新底色的混色，这时让图标淡一点更干净。 */
 .theme-transition-glyph {
-  position: relative; width: 54px; height: 54px;
-  /* 图标跟着遮罩一起「亮起来」：淡入途中背景是旧页面与新底色的混色，
-     这时任何单一颜色都读不清，就让它淡一点；盖满后才是主角。 */
-  opacity: 0; transition: opacity 220ms var(--ease-out);
+  position: relative; width: 96px; height: 96px;
+  opacity: 0; transition: opacity 260ms var(--ease-out);
 }
-.theme-transition[data-phase="show"] .theme-transition-glyph { opacity: .45; }
+.theme-transition[data-phase="show"] .theme-transition-glyph { opacity: .5; }
 .theme-transition[data-phase="hold"] .theme-transition-glyph { opacity: 1; }
-.theme-transition[data-phase="out"] .theme-transition-glyph { opacity: 0; }
-.theme-glyph {
-  position: absolute; inset: 0; width: 54px; height: 54px;
-  transition: opacity 200ms var(--ease-out), transform 260ms var(--ease-out),
-              color 200ms var(--ease-out);
+.theme-transition[data-phase="out"] .theme-transition-glyph { opacity: 0; transition-duration: 700ms; }
+/* 线稿只有两笔：一圈在淡入时自己画出来，中心一个点在换色的那一刻亮起。
+   只有 --accent 一个颜色来源，所以任意两个主题之间都不用单独配色。 */
+.theme-ring {
+  width: 100%; height: 100%; color: var(--accent);
+  /* 一圈同色光晕：深色主题上是发光的环，浅色主题上是柔和的投影，两个方向都看得清。 */
+  filter: drop-shadow(0 0 10px currentColor);
+  transform: rotate(-120deg) scale(.9);
+  transition: transform 620ms var(--ease-out);
 }
-/* 切到黑夜：先亮着太阳，盖满的瞬间收光、转一下，变成月亮。 */
-.theme-transition[data-target="dark"] .theme-glyph-sun {
-  color: #f3b45f; opacity: 1; transform: rotate(0) scale(1);
+.theme-transition[data-phase="hold"] .theme-ring {
+  transform: rotate(-90deg) scale(1);
 }
-.theme-transition[data-target="dark"] .theme-glyph-moon {
-  color: #d8e2f2; opacity: 0; transform: rotate(-35deg) scale(.55);
+.theme-transition[data-phase="out"] .theme-ring {
+  transform: rotate(-60deg) scale(1.16); transition-duration: 900ms;
 }
-.theme-transition[data-target="dark"][data-phase="hold"] .theme-glyph-sun,
-.theme-transition[data-target="dark"][data-phase="out"] .theme-glyph-sun {
-  opacity: 0; transform: rotate(60deg) scale(.6);
+.theme-ring circle { fill: none; stroke: currentColor; stroke-linecap: round; }
+.theme-ring-outer {
+  stroke-width: 2.8; stroke-dasharray: 95 95; stroke-dashoffset: 95;
+  transition: stroke-dashoffset 620ms var(--ease-out);
 }
-.theme-transition[data-target="dark"][data-phase="hold"] .theme-glyph-moon,
-.theme-transition[data-target="dark"][data-phase="out"] .theme-glyph-moon {
-  opacity: 1; transform: rotate(0) scale(1);
+.theme-transition[data-phase="show"] .theme-ring-outer,
+.theme-transition[data-phase="hold"] .theme-ring-outer,
+.theme-transition[data-phase="out"] .theme-ring-outer { stroke-dashoffset: 0; }
+.theme-ring .theme-ring-dot {
+  stroke-width: 0; fill: currentColor;
+  transform-box: fill-box; transform-origin: center; transform: scale(.2);
+  opacity: 0; transition: opacity 320ms var(--ease-out), transform 620ms var(--ease-out);
 }
-/* 切回白天：先亮着月亮，盖满的瞬间转回来变成太阳。 */
-.theme-transition[data-target="light"] .theme-glyph-moon {
-  color: #8fa5c4; opacity: 1; transform: rotate(0) scale(1);
-}
-.theme-transition[data-target="light"] .theme-glyph-sun {
-  color: #e8a23a; opacity: 0; transform: rotate(-35deg) scale(.55);
-}
-.theme-transition[data-target="light"][data-phase="hold"] .theme-glyph-moon,
-.theme-transition[data-target="light"][data-phase="out"] .theme-glyph-moon {
-  opacity: 0; transform: rotate(-60deg) scale(.6);
-}
-.theme-transition[data-target="light"][data-phase="hold"] .theme-glyph-sun,
-.theme-transition[data-target="light"][data-phase="out"] .theme-glyph-sun {
-  opacity: 1; transform: rotate(0) scale(1);
-}
-/* 图标的颜色要看得清「它此刻压在什么上面」：淡入时压在旧页面上，盖满后压在目标底色的遮罩上。
-   所以这两种阶段各给一次配色，换阶段时颜色也走过渡，不会跳。 */
-.theme-transition[data-target="dark"][data-phase="in"] .theme-glyph-sun,
-.theme-transition[data-target="dark"][data-phase="show"] .theme-glyph-sun { color: #b9761a; }
-.theme-transition[data-target="light"][data-phase="hold"] .theme-glyph-sun,
-.theme-transition[data-target="light"][data-phase="out"] .theme-glyph-sun { color: #bd7412; }
+.theme-transition[data-phase="hold"] .theme-ring-dot,
+.theme-transition[data-phase="out"] .theme-ring-dot { opacity: 1; transform: scale(1); }
 
 
 /* ── 提示条 ─────────────────────────── */

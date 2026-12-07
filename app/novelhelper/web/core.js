@@ -556,45 +556,40 @@ function applyAppearance() {
 // ═══════════════════════════════════════════
 // 主题切换的过渡：整页遮罩淡入 → 遮罩后面换色 → 淡出
 // ═══════════════════════════════════════════
-/* 直接黑白翻转太刺眼。切换时先铺一层整页遮罩把眼睛从旧配色里「摘」出来（淡入），
+/* 直接翻转太刺眼。切换时先铺一层整页遮罩把眼睛从旧配色里「摘」出来（淡入），
    在完全盖住的那一刻才真正换主题（页面瞬间换色是看不见的，它藏在遮罩后面），
-   再淡出露出新配色。遮罩上有一枚线稿：切到黑夜是太阳收光变成月亮，切回白天再变回来。
-   三段时长写在一处，CSS 里的过渡时长与它必须一致（淡出比淡入长一点，收尾更柔和）。 */
+   再淡出露出新配色。整段约 2 秒：淡入 620ms 里圆环把自己画出来，换色后停 380ms 让中心点亮起，
+   最后 900ms 淡出。
+   过渡不枚举「从哪套到哪套」：遮罩这一层给自己挂上目标主题的 data-theme，
+   里面的颜色全部来自目标主题自己的变量（--bg / --accent），所以任何两个主题之间、
+   以后新加的青色 / 天蓝 / 季节主题，都用同一套代码与同一段动画。 */
 const THEME_SWAP_TIMING = {
-  fadeIn: 220,     // 遮罩由透明到盖满（CSS 里用 ease-in-out，起步别太快）
-  hold: 170,       // 盖满后停一下，让图标换完形、眼睛适应
-  fadeOut: 300,    // 淡出露出新主题
+  fadeIn: 620,     // 遮罩由透明到盖满（CSS 里用 ease-in-out，起步别太快）
+  hold: 380,       // 盖满后停一下：换色已经完成，让圆点亮起、眼睛适应
+  fadeOut: 900,    // 淡出露出新主题
   safety: 40       // 淡出结束后再留一点余量，确保最后一帧落定再拆层
 };
 let themeTransition = null;
 
-/** 主题过渡上的小图：太阳 = 圆 + 八条光；月亮 = 一道弯。 */
-function themeGlyph(kind) {
+/** 过渡遮罩上的那枚线稿：一圈会自己画出来的环 + 中心一个点。
+ *  它只有 --accent 一个颜色来源（见 style.css 的 .theme-ring），
+ *  所以不需要为任何主题组合单独配色。 */
+function themeRingGlyph() {
   const ns = 'http://www.w3.org/2000/svg';
   const svg = document.createElementNS(ns, 'svg');
-  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('viewBox', '0 0 48 48');
   svg.setAttribute('aria-hidden', 'true');
   svg.setAttribute('focusable', 'false');
-  svg.setAttribute('class', 'theme-glyph theme-glyph-' + kind);
-  const stroked = (tag, attrs) => {
-    const node = document.createElementNS(ns, tag);
-    node.setAttribute('fill', 'none');
-    node.setAttribute('stroke', 'currentColor');
-    node.setAttribute('stroke-width', '1.6');
-    node.setAttribute('stroke-linecap', 'round');
-    for (const [name, value] of Object.entries(attrs)) node.setAttribute(name, String(value));
-    svg.appendChild(node);
+  svg.setAttribute('class', 'theme-ring');
+  const circle = (className, radius) => {
+    const node = document.createElementNS(ns, 'circle');
+    node.setAttribute('cx', '24');
+    node.setAttribute('cy', '24');
+    node.setAttribute('r', String(radius));
+    node.setAttribute('class', className);
+    return node;
   };
-  if (kind === 'sun') {
-    stroked('circle', { cx: 12, cy: 12, r: 4.4 });
-    // 八条光线：正上下左右 + 四个斜角，长度一致，转起来才不歪。
-    [[12, 2.4, 12, 5], [12, 19, 12, 21.6], [2.4, 12, 5, 12], [19, 12, 21.6, 12],
-      [5.2, 5.2, 7.1, 7.1], [16.9, 16.9, 18.8, 18.8],
-      [5.2, 18.8, 7.1, 16.9], [16.9, 7.1, 18.8, 5.2]]
-      .forEach(([x1, y1, x2, y2]) => stroked('line', { x1, y1, x2, y2 }));
-  } else {
-    stroked('path', { d: 'M20.6 14.4A8.9 8.9 0 1 1 10.2 3.1a6.9 6.9 0 0 0 10.4 11.3z' });
-  }
+  svg.append(circle('theme-ring-outer', 15), circle('theme-ring-dot', 4));
   return svg;
 }
 
@@ -611,17 +606,19 @@ function switchTheme(id, applySwitch) {
   return true;
 }
 
-/** 遮罩时间线：加层 → 下一帧淡入 → 盖满时换色并换图标 → 淡出 → 拆层。 */
+/** 遮罩时间线：加层 → 淡入 → 盖满时换色 → 停一下 → 淡出 → 拆层。 */
 function playThemeTransition(target, applySwitch) {
   const canAnimate = typeof document !== 'undefined' && document.body && zoomMotionAllowed();
   if (!canAnimate) { applySwitch(); return null; }
   if (themeTransition) return themeTransition;   // 正在过渡：忽略连点，别套第二层
+  // 关键：data-theme 挂在遮罩层上，于是遮罩里的 --bg / --accent 全部解析成「目标主题」的颜色。
+  // 加新主题时这里、CSS 里都不需要改（也不用枚举主题对）。
   const layer = h('div', {
     id: 'theme-transition', class: 'theme-transition', 'aria-hidden': 'true',
-    dataset: { phase: 'in', target }
+    dataset: { phase: 'in', theme: target }
   },
     h('div', { class: 'theme-transition-mask' }),
-    h('div', { class: 'theme-transition-glyph' }, themeGlyph('sun'), themeGlyph('moon')));
+    h('div', { class: 'theme-transition-glyph' }, themeRingGlyph()));
   document.body.appendChild(layer);
   // 先把「遮罩透明」这一版样式真正算出来（读一次 offsetWidth 强制一次布局），
   // 再挂 show —— 否则浏览器把「新增节点」和「改成不透明」算进同一帧，

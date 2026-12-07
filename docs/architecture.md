@@ -164,7 +164,9 @@ app/novelhelper/
 - 配色全部收敛成 CSS 变量：`:root` 定义白天那一组，`:root[data-theme="dark"]` 只覆盖颜色类变量（圆角、缓动、栏宽这些结构值共用）。测试会比对两块的颜色变量名是否完全一致——新加一个变量却忘了给黑夜值会直接失败。另有断言禁止选择器里出现字面色，例外只有三类：白字压在实心色块上（`color: #fff`）、关系图节点圆里的深色文字、主题选择器的小样（它必须显示另一套主题的颜色）。
 - 黑夜模式把 `--accent` 调亮当文字/链接色用，实心按钮另用 `--accent-solid`（危险按钮同理用 `--danger-strong`），否则白字压在亮蓝上只有 2.4:1 的对比度；黑夜下正文对比度 19.3:1、主按钮 5.7:1。
 - 首帧不闪白：`index.html` 在 `<head>` 里读 `localStorage['novelhelper.theme']` 先挂 `data-theme`，等 `config.json` 到手再由 `applyTheme()` 校正。`localStorage` 只是镜像，`config.json` 才是唯一来源。
-- 切换有过渡（`switchTheme()` → `playThemeTransition()`）：在页面最上层插一层 `#theme-transition`（层级 90），遮罩 `ease-in-out` 淡入 220ms，**盖满时**才调 `applySwitch()` 真正换主题并切到 `hold`，再淡出 300ms 拆层。要点：① 节点插入后必须 `void layer.offsetWidth` 强制一次布局再挂 `show`，否则浏览器把「新增节点 + 改成不透明」算进同一帧，没有起始值就不会过渡，遮罩会瞬间盖满；② 遮罩颜色写死（目标是黑夜 `#050505`、白天 `#f7f8fa`），不能引用主题变量，否则还没盖满就先变色；③ 时间线与 CSS 时长成对维护（`THEME_SWAP_TIMING` ↔ `.theme-transition-mask` 的 220/300ms），测试会比对；④ `prefers-reduced-motion` 直接换、不留层。
+- 切换有过渡（`switchTheme()` → `playThemeTransition()`），而且与「哪两个主题」无关：在页面最上层插一层 `#theme-transition`（层级 90），**把 `data-theme="<目标>"` 挂在遮罩层自己身上**，于是遮罩里的 `--bg` / `--accent` 解析成目标主题的颜色——遮罩底色＝目标的 `--bg`，中央圆环与光晕＝目标的 `--accent`。所以调色板块必须写成 `:root, [data-theme="light"]` / `[data-theme="dark"]` 这种可按元素作用域的形式（不能是 `:root[data-theme=…]`），而且过渡 CSS 里不需要任何按主题分叉的选择器：加青色、天蓝、季节主题都不用动过渡代码。
+- 时间线约 2 秒：淡入 620ms（遮罩 `ease-in-out`，圆环同时用 `stroke-dashoffset 95→0` 把自己画出来）→ 盖满时 `applySwitch()` 真正换主题并切到 `hold`，停 380ms 让中心点（`theme-ring-dot`）亮起 → 淡出 900ms、圆环同时放大 1.16 并整体淡出，约 1940ms 后拆层。
+- 两个必须记住的实现细节：① 节点插入后要 `void layer.offsetWidth` 强制一次布局再挂 `show`，否则浏览器把「新增节点 + 改成不透明」算进同一帧，没有起始值就没有过渡，遮罩会瞬间盖满；② 时间线与 CSS 时长成对维护（`THEME_SWAP_TIMING` ↔ `.theme-transition-mask` 的 620/900ms），测试会比对。`prefers-reduced-motion` 直接换、不留层。
 
 ### v2612.1 稿件处理三栏与栏宽设置
 
