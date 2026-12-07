@@ -709,6 +709,88 @@ th.axis-th:hover { color: var(--accent); text-decoration: underline; }
 .theme-swatch-light { background: linear-gradient(135deg, #f5f6f8 0 58%, #ffffff 58% 100%); }
 .theme-swatch-dark { background: linear-gradient(135deg, #000000 0 58%, #141414 58% 100%); }
 
+/* ── 主题切换的过渡遮罩 ────────────────────────
+   直接黑白翻转太刺眼：切换时先铺满一层遮罩（淡入 190ms），在完全盖住的那一刻
+   才真正换主题（页面换色藏在遮罩后面，看不见），再淡出 260ms 露出新配色。
+   遮罩中间有一枚线稿：切到黑夜是太阳收光变成月亮，切回白天再变回来。
+   这里的颜色必须写死——遮罩显示的是「目标主题」的底色，不能跟着当前主题的变量走，
+   否则还没盖满就先变色了。层级 90 压过弹窗（50）、快速跳转（70）与提示条（80）。 */
+#theme-transition {
+  position: fixed; inset: 0; z-index: 90;
+  display: grid; place-items: center;
+  pointer-events: auto;                 /* 过渡途中挡住点击，避免连点套出第二层 */
+}
+.theme-transition-mask {
+  position: absolute; inset: 0; opacity: 0;
+  /* 用 ease-in-out 而不是全站的 --ease-out：遮罩是从「没有任何遮挡」涨到「全屏纯色」，
+     起步太快等于一秒变黑，反而更晃眼；两头都慢一点，眼睛才跟得上。 */
+  transition: opacity 220ms ease-in-out;
+}
+.theme-transition[data-phase="show"] .theme-transition-mask,
+.theme-transition[data-phase="hold"] .theme-transition-mask { opacity: 1; }
+.theme-transition[data-phase="out"] .theme-transition-mask {
+  opacity: 0; transition-duration: 300ms;
+}
+.theme-transition[data-target="dark"] .theme-transition-mask {
+  background-color: #050505; --tt-glow: rgba(255, 196, 120, .32);
+}
+.theme-transition[data-target="light"] .theme-transition-mask {
+  background-color: #f7f8fa; --tt-glow: rgba(150, 186, 255, .42);
+}
+/* 中间那团光：切黑夜像夕阳落下去（暖），切回白天像天光漫上来（冷）。 */
+.theme-transition-mask::before {
+  content: ''; position: absolute; inset: 0;
+  background: radial-gradient(closest-side at 50% 46%, var(--tt-glow) 0%, transparent 72%);
+}
+.theme-transition-glyph {
+  position: relative; width: 54px; height: 54px;
+  opacity: 1; transition: opacity 220ms var(--ease-out);
+}
+.theme-transition[data-phase="out"] .theme-transition-glyph { opacity: 0; }
+.theme-glyph {
+  position: absolute; inset: 0; width: 54px; height: 54px;
+  transition: opacity 200ms var(--ease-out), transform 260ms var(--ease-out),
+              color 200ms var(--ease-out);
+}
+/* 切到黑夜：先亮着太阳，盖满的瞬间收光、转一下，变成月亮。 */
+.theme-transition[data-target="dark"] .theme-glyph-sun {
+  color: #f3b45f; opacity: 1; transform: rotate(0) scale(1);
+}
+.theme-transition[data-target="dark"] .theme-glyph-moon {
+  color: #d8e2f2; opacity: 0; transform: rotate(-35deg) scale(.55);
+}
+.theme-transition[data-target="dark"][data-phase="hold"] .theme-glyph-sun,
+.theme-transition[data-target="dark"][data-phase="out"] .theme-glyph-sun {
+  opacity: 0; transform: rotate(60deg) scale(.6);
+}
+.theme-transition[data-target="dark"][data-phase="hold"] .theme-glyph-moon,
+.theme-transition[data-target="dark"][data-phase="out"] .theme-glyph-moon {
+  opacity: 1; transform: rotate(0) scale(1);
+}
+/* 切回白天：先亮着月亮，盖满的瞬间转回来变成太阳。 */
+.theme-transition[data-target="light"] .theme-glyph-moon {
+  color: #8fa5c4; opacity: 1; transform: rotate(0) scale(1);
+}
+.theme-transition[data-target="light"] .theme-glyph-sun {
+  color: #e8a23a; opacity: 0; transform: rotate(-35deg) scale(.55);
+}
+.theme-transition[data-target="light"][data-phase="hold"] .theme-glyph-moon,
+.theme-transition[data-target="light"][data-phase="out"] .theme-glyph-moon {
+  opacity: 0; transform: rotate(-60deg) scale(.6);
+}
+.theme-transition[data-target="light"][data-phase="hold"] .theme-glyph-sun,
+.theme-transition[data-target="light"][data-phase="out"] .theme-glyph-sun {
+  opacity: 1; transform: rotate(0) scale(1);
+}
+/* 图标的颜色要看得清「它此刻压在什么上面」：淡入时压在旧页面上，盖满后压在目标底色的遮罩上。
+   所以这两种阶段各给一次配色，换阶段时颜色也走过渡，不会跳。 */
+.theme-transition[data-target="dark"][data-phase="in"] .theme-glyph-sun,
+.theme-transition[data-target="dark"][data-phase="show"] .theme-glyph-sun { color: #b9761a; }
+.theme-transition[data-target="light"][data-phase="in"] .theme-glyph-moon,
+.theme-transition[data-target="light"][data-phase="show"] .theme-glyph-moon { color: #cfdcf0; }
+.theme-transition[data-target="light"][data-phase="hold"] .theme-glyph-sun,
+.theme-transition[data-target="light"][data-phase="out"] .theme-glyph-sun { color: #bd7412; }
+
 
 /* ── 提示条 ─────────────────────────── */
 #toast-root { position: fixed; right: 18px; bottom: 18px; display: flex; flex-direction: column; gap: 8px; z-index: 80; }

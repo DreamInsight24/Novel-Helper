@@ -493,8 +493,8 @@ function settingsPaneAppearance(pane) {
       'aria-checked': String(theme.id === themeValue()), dataset: { theme: theme.id },
       onclick: () => {
         if (themeValue() === theme.id) return;
-        // 立即生效：弹窗自己也跟着换色，不用关掉再开。
-        commitAppearance('theme', theme.id);
+        // 带过渡地换主题：遮罩盖满后才真正换色（弹窗自己也跟着换），不刺眼。
+        switchTheme(theme.id, () => commitAppearance('theme', theme.id));
         choices.querySelectorAll('.theme-choice').forEach(node =>
           node.setAttribute('aria-checked', String(node.dataset.theme === theme.id)));
       }

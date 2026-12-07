@@ -155,15 +155,19 @@ assert.deepEqual([...missing], [], 'every var() without a fallback must be decla
 // 颜色都走变量：残留的字面色只允许出现在「白字压在实心色块上」这类地方。
 const literals = [];
 const lines = css.split('\n');
+let ruleSelector = '';
 lines.forEach((line, index) => {
+  // 单行规则（`.foo { a: b; }`）与多行规则都要认到选择器：取 `{` 之前的那一段。
+  if (line.includes('{')) ruleSelector = line.slice(0, line.indexOf('{') + 1);
+  // 主题切换遮罩显示的是「目标主题」的底色，必须与当前主题无关，所以整块豁免。
+  if (/theme-transition|theme-glyph|theme-swatch/.test(ruleSelector)) return;
   if (/^\s*--[\w-]+\s*:/.test(line)) return;             // 变量定义本身
   if (/var\([^()]*#[0-9a-fA-F]{3,8}/.test(line)) return;  // var() 里的兜底色
   const hit = /#[0-9a-fA-F]{3,8}\b/.exec(line);
   if (hit) literals.push(index + 1 + ': ' + line.trim());
 });
-// 允许的例外：白字压在实心色块上、关系图节点里的深色字（画在节点自带的浅色圆上），
-// 以及主题选择器的小样（它必须显示「另一套主题」的颜色，所以不能跟当前主题走）。
-const allowed = literals.filter(line => !/color:\s*#fff\b|fill:\s*(#2b405c|#6b7e96|#dce7ff|white)\b|#3b6ef018|linear-gradient\(#000|\.theme-swatch-/.test(line));
+// 允许的例外：白字压在实心色块上、关系图节点里的深色字（画在节点自带的浅色圆上）。
+const allowed = literals.filter(line => !/color:\s*#fff\b|fill:\s*(#2b405c|#6b7e96|#dce7ff|white)\b|#3b6ef018|linear-gradient\(#000/.test(line));
 assert.deepEqual(allowed, [], 'stray literal colours (they would not follow the theme)');
 
 // 实心按钮用更深的 accent-solid：黑夜主题里 --accent 会调亮当文字用。
@@ -183,5 +187,33 @@ assert.match(settingsDialog, /width:\s*min\(var\(--dlg-w\),\s*calc\(100vw - \d+p
   'and a fixed width, clamped only by the viewport');
 assert.match(css, /\.settings-pane\s*\{[^}]*overflow-y:\s*auto[^}]*min-height:\s*0|\.settings-pane\s*\{[^}]*min-height:\s*0[^}]*overflow-y:\s*auto/,
   'only the right pane scrolls (and it must be allowed to shrink for that)');
+
+// ── 5. 主题切换的过渡：整页遮罩淡入 → 遮罩后面换色 → 淡出 ──────────
+assert.match(core, /function switchTheme\(/, 'theme switching goes through one entry point');
+assert.match(core, /function playThemeTransition\(/, 'the transition is its own timeline');
+assert.match(read(path.join(WEB, 'config.js')), /switchTheme\(theme\.id/,
+  'the theme picker animates instead of flipping instantly');
+assert.match(core, /const canAnimate = [^\n]*zoomMotionAllowed\(\)[\s\S]{0,80}?applySwitch\(\)/,
+  'reduced motion skips the mask and switches immediately');
+assert.match(core, /if \(themeTransition\) return themeTransition;/, 'double clicks cannot stack a second mask');
+
+// 遮罩要盖在所有东西上面（弹窗 50 / 快速跳转 70 / 提示条 80）。
+const transitionZ = /#theme-transition\s*\{[^}]*z-index:\s*(\d+)/.exec(css);
+assert.ok(transitionZ && Number(transitionZ[1]) > 80, 'the transition mask sits above dialogs and toasts');
+
+// 三段时长以 JS 里的 THEME_SWAP_TIMING 为准，CSS 必须跟着它，否则淡入没完就换色。
+const timing = {
+  fadeIn: Number(/fadeIn:\s*(\d+)/.exec(core)[1]),
+  hold: Number(/\n\s*hold:\s*(\d+)/.exec(core)[1]),
+  fadeOut: Number(/fadeOut:\s*(\d+)/.exec(core)[1])
+};
+assert.match(css, new RegExp(`\\.theme-transition-mask\\s*\\{[^}]*transition: opacity ${timing.fadeIn}ms`),
+  'the mask fades in for the same duration the timeline waits before swapping');
+assert.match(css, new RegExp(`\\[data-phase="out"\\] \\.theme-transition-mask\\s*\\{[^}]*transition-duration: ${timing.fadeOut}ms`),
+  'and fades out for the duration the timeline reserves');
+assert.ok(timing.fadeOut > timing.fadeIn, 'fading out is slower than fading in, so the change lands softly');
+// 换色必须在遮罩「盖满」之后：先 show（淡入）、再 hold（换色 + 换图标）。
+assert.match(core, /dataset\.phase = 'show'[\s\S]{0,400}?applySwitch\(\);\s*\n?\s*layer\.dataset\.phase = 'hold'/,
+  'the theme is swapped only once the mask covers the page');
 
 console.log('settings dialog + theme: all assertions passed');
