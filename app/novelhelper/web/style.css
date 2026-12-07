@@ -198,7 +198,8 @@ body.sidebar-collapsed .sidebar-handle .edge-handle-icon { transform: rotate(180
 /* 作品名 + 返回箭头：箭头在书名左侧，左边距贴齐下面的导航项。 */
 .nav-novel { display: flex; align-items: center; gap: 6px; padding: 8px 10px 8px 0; margin: 2px 0 8px; font-size: 13px; font-weight: 700; color: var(--text); border-bottom: 1px solid var(--line); }
 .nav-novel-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.nav-novel-back { flex: none; width: 28px; height: 28px; min-height: 0; padding: 0; border: 1px solid transparent; border-radius: 7px; box-shadow: none; background: transparent; color: #5475a4; font-size: 18px; font-weight: 600; line-height: 1; transition: background .15s, color .15s; }
+.nav-novel-back { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; min-height: 0; padding: 0; border: 1px solid transparent; border-radius: 7px; box-shadow: none; background: transparent; color: #5475a4; line-height: 1; transition: background .15s, color .15s; }
+.nav-novel-back-icon { display: block; width: 20px; height: 20px; }
 .nav-novel-back:hover, .nav-novel-back:focus-visible { background: #dbe8ff; border-color: #bdd1f3; color: #285fba; }
 
 .side-foot { border-top: 1px solid var(--line); padding: 10px 14px; }

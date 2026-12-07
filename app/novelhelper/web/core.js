@@ -449,8 +449,9 @@ function settingEntries(includeHidden) {
   return includeHidden ? entries : entries.filter(entry => entry.on);
 }
 
-/** 统一的线性图标：单一路径、1.5px 描边、currentColor（颜色与状态交给 CSS）。 */
-function svgIcon(pathD, size) {
+/** 统一的线性图标：单一路径、1.5px 描边、currentColor（颜色与状态交给 CSS）。
+ *  strokeWidth 是 24 视图里的线宽，实际线宽 = strokeWidth × 渲染尺寸 / 24。 */
+function svgIcon(pathD, size, strokeWidth) {
   const ns = 'http://www.w3.org/2000/svg';
   const svg = document.createElementNS(ns, 'svg');
   svg.setAttribute('viewBox', '0 0 24 24');
@@ -461,7 +462,7 @@ function svgIcon(pathD, size) {
   path.setAttribute('d', pathD);
   path.setAttribute('fill', 'none');
   path.setAttribute('stroke', 'currentColor');
-  path.setAttribute('stroke-width', '1.5');
+  path.setAttribute('stroke-width', String(strokeWidth || 1.5));
   path.setAttribute('stroke-linecap', 'round');
   path.setAttribute('stroke-linejoin', 'round');
   svg.appendChild(path);
@@ -481,6 +482,17 @@ function edgeHandleIcon() {
   }
   const svg = svgIcon('M14.5 6.5 9 12l5.5 5.5', 16);
   if (svg) svg.setAttribute('class', 'edge-handle-icon');
+  return svg;
+}
+
+/** 作品名左边的「返回作品库」箭头：折角约 100°（比文字 < 开得多，也和边缘把手同族）。 */
+function navBackIcon() {
+  if (typeof document === 'undefined' || typeof document.createElementNS !== 'function') {
+    return h('span', { class: 'nav-novel-back-icon', 'aria-hidden': 'true', text: '‹' });
+  }
+  // 左臂 (9,12)→(14.5,5.5)、右臂 (9,12)→(14.5,18.5)：2·atan(6.5/5.5) ≈ 100°。
+  const svg = svgIcon('M14.5 5.5 9 12l5.5 6.5', 20, 2.4);
+  if (svg) svg.setAttribute('class', 'nav-novel-back-icon');
   return svg;
 }
 
@@ -770,8 +782,8 @@ function renderNav() {
     const active = state.novels.find(n => n.id === state.activeNovelId);
     const title = active?.title || i18n.t('common.unnamed');
     nav.appendChild(h('div', { class: 'nav-novel' },
-      h('button', { class: 'nav-novel-back', text: '<', title: i18n.t('novels.back_home'),
-        'aria-label': i18n.t('novels.back_home'), onclick: () => go('home') }),
+      h('button', { class: 'nav-novel-back', title: i18n.t('novels.back_home'),
+        'aria-label': i18n.t('novels.back_home'), onclick: () => go('home') }, navBackIcon()),
       h('span', { class: 'nav-novel-title', text: title, title })));
 
   }
