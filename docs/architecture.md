@@ -159,6 +159,7 @@ app/novelhelper/
 
 - 设置从「右侧一个页面」改成「弹窗」：`openSettings()` 只做两件事——拉一次全局配置（`refreshConfigMeta()`）、打开 `openSettingsDialog()`；`go('settings')` 与 `renderMain()` 里的 `settings: viewAI` 一并删除，所以关掉弹窗后主区仍是原来那一页，`state.view` 全程不变。弹窗沿用 `modal()` 的 Esc、Tab 循环与关闭后焦点归还（`returnFocus` 记在 `modal()` 里，关掉时还给齿轮）。
 - 分类是纯数据：`settingsTabs()` 返回 `{id, label, icon, build}`，`openSettingsDialog()` 只负责左侧 `role="tablist"` + 右侧 `role="tabpanel"` 的骨架与键盘（↑/↓/Home/End，roving tabindex），每个 `settingsPaneXxx(pane, refresh)` 自己往面板里塞卡片；需要重画时调用 `refresh()`（只重画右侧，不动弹窗）。分类与标签键由 `scripts/test_settings_dialog_ui.cjs` 守着：新分类必须给出 `settings.tab_*` 的两份翻译。
+- 弹窗尺寸固定（`--dlg-w: 880px` / `--dlg-h: 720px`，各自 `min(…, 100vh - 64px)` 兜住小窗口）：分类之间的内容长短不同（「外观」比「关于」长一倍），如果让高度跟着内容走，换分类时窗口会一涨一缩。现在 `.settings-body` 用 `flex: 1 1 auto; min-height: 0` 顶满剩余高度，装不下的部分只由 `.settings-pane` 自己滚，页脚与左侧分类钉住不动。
 - 主题只认 `<html data-theme>`：`core.js::THEMES` 是唯一的主题清单，`themeValue()` 把 `config.appearance.theme` 收敛到清单里（认不出来就回落到白天，避免坏配置把界面留成白字白底），`applyTheme()` 只写 `data-theme` 并同步 `localStorage` 镜像；`applyAppearance()` 在每次渲染前调用它，所以切主题立即生效。
 - 配色全部收敛成 CSS 变量：`:root` 定义白天那一组，`:root[data-theme="dark"]` 只覆盖颜色类变量（圆角、缓动、栏宽这些结构值共用）。测试会比对两块的颜色变量名是否完全一致——新加一个变量却忘了给黑夜值会直接失败。另有断言禁止选择器里出现字面色，例外只有三类：白字压在实心色块上（`color: #fff`）、关系图节点圆里的深色文字、主题选择器的小样（它必须显示另一套主题的颜色）。
 - 黑夜模式把 `--accent` 调亮当文字/链接色用，实心按钮另用 `--accent-solid`（危险按钮同理用 `--danger-strong`），否则白字压在亮蓝上只有 2.4:1 的对比度；黑夜下正文对比度 19.3:1、主按钮 5.7:1。

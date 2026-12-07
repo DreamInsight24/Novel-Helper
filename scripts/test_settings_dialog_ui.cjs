@@ -142,15 +142,15 @@ assert.match(darkBlock, /--text:\s*#f5f5f5/, 'dark mode uses white text');
 assert.match(darkBlock, /color-scheme:\s*dark/, 'native widgets (scrollbars, inputs) follow the theme');
 assert.match(block(':root'), /color-scheme:\s*light/);
 
-// 两套主题都存在的变量、且每个 var() 都能解析到定义（无兜底的引用必须存在）。
-const declared = new Set(lightVars);
-// 这几个由 JS 在运行时写进 <html style>，所以不在 :root 里声明。
+// 每个不带兜底的 var() 都必须在本文件里找得到定义（:root 或像 --dlg-w / --dlg-h 那样在同一条规则里声明）。
+const declared = new Set([...css.matchAll(/(--[\w-]+)\s*:/g)].map(match => match[1]));
+// 这几个由 JS 在运行时写进 <html style>，所以文件里没有声明。
 const fromJs = new Set(['--rail-w', '--agent-w', '--zoom-scale', '--zoom-tx', '--zoom-ty']);
 const missing = new Set();
 for (const match of css.matchAll(/var\((--[\w-]+)\s*\)/g)) {
   if (!declared.has(match[1]) && !fromJs.has(match[1])) missing.add(match[1]);
 }
-assert.deepEqual([...missing], [], 'every var() without a fallback must be declared on :root');
+assert.deepEqual([...missing], [], 'every var() without a fallback must be declared somewhere');
 
 // 颜色都走变量：残留的字面色只允许出现在「白字压在实心色块上」这类地方。
 const literals = [];
@@ -171,6 +171,17 @@ assert.match(css, /button\.primary\s*\{[^}]*background:\s*var\(--accent-solid\)/
   'filled primary buttons use accent-solid so white text keeps its contrast');
 assert.match(css, /\.theme-choice\[aria-checked=["']?true["']?\]/, 'the theme picker shows its selected state');
 assert.match(css, /\.settings-body\s*\{[^}]*grid-template-columns:\s*188px/, 'settings is a two-column dialog');
-assert.match(css, /\.settings-pane\s*\{[^}]*overflow-y:\s*auto/, 'only the right pane scrolls');
+// 尺寸固定：换分类时窗口不能跟着内容一涨一缩，装不下的部分由右侧面板滚。
+const settingsDialog = (() => {
+  const start = css.indexOf('.dialog[data-size="settings"] {');
+  assert.ok(start >= 0, 'missing the settings dialog block');
+  return css.slice(start, css.indexOf('\n}', start));
+})();
+assert.match(settingsDialog, /height:\s*min\(var\(--dlg-h\),\s*calc\(100vh - \d+px\)\)/,
+  'the settings dialog has a fixed height instead of growing with its content');
+assert.match(settingsDialog, /width:\s*min\(var\(--dlg-w\),\s*calc\(100vw - \d+px\)\)/,
+  'and a fixed width, clamped only by the viewport');
+assert.match(css, /\.settings-pane\s*\{[^}]*overflow-y:\s*auto[^}]*min-height:\s*0|\.settings-pane\s*\{[^}]*min-height:\s*0[^}]*overflow-y:\s*auto/,
+  'only the right pane scrolls (and it must be allowed to shrink for that)');
 
 console.log('settings dialog + theme: all assertions passed');

@@ -651,11 +651,16 @@ th.axis-th:hover { color: var(--accent); text-decoration: underline; }
 .dialog .dlg-foot { display: flex; gap: 8px; justify-content: flex-end; margin-top: 14px; }
 
 /* ── 设置弹窗：左侧分类、右侧内容 ────────────────
-   设置不再是右侧的一个页面：齿轮打开这个弹窗，关掉之后原先那一页还在原地。 */
+   设置不再是右侧的一个页面：齿轮打开这个弹窗，关掉之后原先那一页还在原地。
+   尺寸是固定的：换分类时窗口不能跟着内容一涨一缩（「外观」比「关于」长得多），
+   内容装不下就由右侧面板自己滚，弹窗本体不动。 */
 .dialog[data-size="settings"] {
   --dlg-w: 880px;
+  --dlg-h: 720px;
   display: flex; flex-direction: column; padding: 0; overflow: hidden;
-  max-height: min(760px, calc(100vh - 72px));
+  width: min(var(--dlg-w), calc(100vw - 32px));
+  height: min(var(--dlg-h), calc(100vh - 64px));
+  max-height: calc(100vh - 32px);
 }
 .dialog[data-size="settings"] h3 {
   margin: 0; padding: 15px 20px 13px; font-size: 15px;
