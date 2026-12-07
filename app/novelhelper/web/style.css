@@ -744,8 +744,12 @@ th.axis-th:hover { color: var(--accent); text-decoration: underline; }
 }
 .theme-transition-glyph {
   position: relative; width: 54px; height: 54px;
-  opacity: 1; transition: opacity 220ms var(--ease-out);
+  /* 图标跟着遮罩一起「亮起来」：淡入途中背景是旧页面与新底色的混色，
+     这时任何单一颜色都读不清，就让它淡一点；盖满后才是主角。 */
+  opacity: 0; transition: opacity 220ms var(--ease-out);
 }
+.theme-transition[data-phase="show"] .theme-transition-glyph { opacity: .45; }
+.theme-transition[data-phase="hold"] .theme-transition-glyph { opacity: 1; }
 .theme-transition[data-phase="out"] .theme-transition-glyph { opacity: 0; }
 .theme-glyph {
   position: absolute; inset: 0; width: 54px; height: 54px;
@@ -786,8 +790,6 @@ th.axis-th:hover { color: var(--accent); text-decoration: underline; }
    所以这两种阶段各给一次配色，换阶段时颜色也走过渡，不会跳。 */
 .theme-transition[data-target="dark"][data-phase="in"] .theme-glyph-sun,
 .theme-transition[data-target="dark"][data-phase="show"] .theme-glyph-sun { color: #b9761a; }
-.theme-transition[data-target="light"][data-phase="in"] .theme-glyph-moon,
-.theme-transition[data-target="light"][data-phase="show"] .theme-glyph-moon { color: #cfdcf0; }
 .theme-transition[data-target="light"][data-phase="hold"] .theme-glyph-sun,
 .theme-transition[data-target="light"][data-phase="out"] .theme-glyph-sun { color: #bd7412; }
 
