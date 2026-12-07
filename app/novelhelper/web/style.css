@@ -249,7 +249,55 @@ body.sidebar-collapsed .sidebar-handle .edge-handle-icon { transform: rotate(180
 .license-title { font-weight: 600; color: #4b5563; }
 
 /* ── 主区 ───────────────────────────── */
-#main { flex: 1; min-width: 0; overflow-y: auto; padding: 22px 26px 60px; }
+/* 用类而不是 #main：返回书架时旧主区会改名为 #main-hold 留在原地做缩小动画，
+   类名不变才不会被抽掉内边距和滚动条。 */
+.app-main {
+  flex: 1; min-width: 0; overflow-y: auto; padding: 22px 26px 60px; background: var(--bg);
+}
+
+/* 进入 / 返回作品：封面当作手机应用图标，主区从它放大展开、再缩回它。
+   只用 transform / opacity / border-radius，动画期间不引起重排。
+   缩放围绕元素中心：缩到 --zoom-scale 后再平移 --zoom-tx/--zoom-ty，窗口中心就落在封面上。 */
+.app-main.zoom-enter {
+  position: relative; z-index: 2;      /* 压在垫底的书架定格层上面 */
+  animation: nh-zoom-in 340ms cubic-bezier(.16, 1, .3, 1) both;
+  box-shadow: 0 26px 60px rgba(16, 24, 40, .22);
+}
+@keyframes nh-zoom-in {
+  from {
+    transform: translate(var(--zoom-tx, 0), var(--zoom-ty, 0)) scale(var(--zoom-scale, .12));
+    border-radius: 16px;
+  }
+  to { transform: none; border-radius: 0; }
+}
+
+/* 定格层：把旧主区整块留在原位置。
+   返回时盖在书架上朝封面缩回去；进入时垫在新窗口下面当背景，涨满后撤掉。 */
+.zoom-hold {
+  position: fixed; overflow: hidden; pointer-events: none; background: var(--bg);
+}
+.zoom-hold > .app-main { width: 100%; height: 100%; border-radius: inherit; }
+.zoom-hold.zoom-under { z-index: 1; }
+.zoom-hold.zoom-exit {
+  z-index: 45; box-shadow: 0 24px 56px rgba(16, 24, 40, .24);
+  will-change: transform, opacity;
+  animation: nh-zoom-out 300ms cubic-bezier(.4, 0, .55, 1) both;
+}
+@keyframes nh-zoom-out {
+  0% { transform: none; opacity: 1; border-radius: 0; }
+  88% { opacity: 1; }      /* 贴着封面之前一直实心，最后一小段才消失，像被卡片吸进去 */
+  100% {
+    transform: translate(var(--zoom-tx, 0), var(--zoom-ty, 0)) scale(var(--zoom-scale, .12));
+    opacity: 0; border-radius: 16px;
+  }
+}
+
+/* 进出作品时左侧导航整块换掉，用一次轻微的滑入代替硬切。 */
+#nav.nav-swap { animation: nh-nav-in 240ms var(--ease-out) both; }
+@keyframes nh-nav-in {
+  from { opacity: 0; transform: translateX(-6px); }
+  to { opacity: 1; transform: none; }
+}
 
 .page-head { display: flex; align-items: flex-end; gap: 14px; margin-bottom: 16px; flex-wrap: wrap; }
 .page-head h1 { font-size: 20px; margin: 0; }
@@ -333,7 +381,7 @@ body.sidebar-collapsed .sidebar-handle .edge-handle-icon { transform: rotate(180
 .cover-crop p { margin: 0; text-align: center; }
 @media (max-width: 640px) { .novel-mode-picker { grid-template-columns: 1fr; } }
 @media (max-width: 720px) {
-  #main { padding: 16px 14px 44px; }
+  .app-main { padding: 16px 14px 44px; }
   .novel-toolbar { flex-direction: column; align-items: stretch; }
   .novel-toolbar select { width: 100%; }
   .novel-hint { margin-left: 0; text-align: left; }
@@ -844,7 +892,7 @@ textarea.notepad.manuscript-area { min-height: 58vh; }
 
 
 /* Conversation workspace: the feed scrolls independently of the composer. */
-#main.writer-main { padding: 0; overflow: hidden; display: flex; flex-direction: column; }
+.app-main.writer-main { padding: 0; overflow: hidden; display: flex; flex-direction: column; }
 .writer-main .debug-strip { margin: 0; border-radius: 0; flex: none; }
 .agent-workstation { display: flex; flex-direction: column; flex: 1; min-height: 0; }
 .agent-head { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 16px 28px; border-bottom: 1px solid var(--line); flex: none; }
@@ -986,7 +1034,7 @@ textarea.agent-prompt { width: 100%; min-height: 72px; max-height: 180px; resize
 
 
 /* 稿件处理：「章节 | 正文 | AI」三栏整屏，各栏自己滚动；正文不描边。 */
-#main.main-bleed { padding: 0; overflow: hidden; }
+.app-main.main-bleed { padding: 0; overflow: hidden; }
 .manuscript-page { display: flex; height: 100%; min-height: 0; background: var(--bg); }
 .manuscript-page.rail-collapsed .manuscript-rail { display: none; }
 

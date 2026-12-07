@@ -1,4 +1,4 @@
-﻿# 代码映射表（面向 AI Agent）
+# 代码映射表（面向 AI Agent）
 
 > 用途：在对话中快速定位「某功能属于哪个文件、哪个函数」，减少盲目全局搜索。
 > 用法：先查第 2 节「功能 → 代码位置总表」定位文件，再查第 3–5 节的函数索引定位实现；修改前必须用 `read`/`grep` 确认当前代码，本表只是索引，不替代源码。
@@ -142,7 +142,7 @@
 
 | 文件 | 关键符号 |
 |---|---|
-| `core.js` | `api()`、`h()`、`svgIcon()`、`modal()`、`confirmDialog()`、`askDialog()`、`contextMenu()`、`toast()`、`status()`、`state`、`go()`、`renderMain()`、`renderNav()`（设定导航右键重命名/拖动排序）、`applySidebarState()`/`setSidebarCollapsed()`（侧栏收起）、`commandEntries()`、`openCommandPalette()`（Ctrl+K）、`settingEntries()`、`defFor()`、`COLLECTIONS`、`touch()`/`saveNow()`（防抖保存）、`refreshFiles()`、`viewHome()`、`showCreateNovel()`、`switchNovel()`、`coverCropFit()`、`cropCoverImage()`、`orderWriteModes()` |
+| `core.js` | `api()`、`h()`、`svgIcon()`、`modal()`、`confirmDialog()`、`askDialog()`、`contextMenu()`、`toast()`、`status()`、`state`、`go()`、`renderMain()`、`renderNav()`（设定导航右键重命名/拖动排序）、`applySidebarState()`/`setSidebarCollapsed()`（侧栏收起）、`commandEntries()`、`openCommandPalette()`（Ctrl+K）、`settingEntries()`、`defFor()`、`COLLECTIONS`、`touch()`/`saveNow()`（防抖保存）、`refreshFiles()`、`viewHome()`、`showCreateNovel()`、`switchNovel()`、`coverCropFit()`、`cropCoverImage()`、`rememberZoomSource()`/`zoomGeometry()`/`holdMainForZoom()`/`playZoomEnter()`/`playZoomExit()`（进出作品的缩放动效） |
 | `records.js` | `viewRecords()`、`createRecord()`、`recordEditor()`、`newRecord()`、`elementTree()`、`applyPreset()`、`recordStrip()`、`manageRecordCategories()`、`renameRecordCategory()`、`recordTags()`、`importPanel()`、`exportButtons()`、`moveBar()`/`moveDialog()`、`aiSettingGenDialog()`、`showAiSettingGenResult()` |
 | `relations.js` | `relationCatalog()`、`relationCollectionChoices()`、`relationEdges()`、`relationVisibleGraph()`、`relationLayout()`、`relationGraph()`、`relationEditor()`、`relationDialog()`、`relationSave()`、`openRelationRecord()` |
 | `views.js` | `viewInventory()`、`viewWorld()`、`previewFile()` |
@@ -278,6 +278,7 @@ log/                               # 日志（配置 paths.log_dir）
 | 功能 | 代码 | 验证 |
 |---|---|---|
 | 竖版作品卡片、默认封面、右键菜单 | `web/core.js`: viewHome、novelCoverHue、defaultNovelCover、novelCoverSource、novelMenuItems；`web/style.css` | 浏览器验收截图 |
+| 进出作品的缩放动效 | `web/core.js`: rememberZoomSource、zoomGeometry、holdMainForZoom、playZoomEnter、playZoomExit；`web/index.html`: `<main class="app-main">`；`web/style.css`: .app-main.zoom-enter、.zoom-hold、nh-zoom-in/out、#nav.nav-swap | `scripts/test_zoom_transition.cjs`、浏览器验收截图 |
 | 封面存储与读取 | `store/_novels.py`: save_novel_cover、novel_cover_file；`media.py`: decode_image；`server/_api.py`: /api/novels/cover* | `scripts/test_novel_covers.py`、`scripts/test_setting_io.py` |
 | 章节竖栏与拖动柄 | `web/manuscript.js`: chapterRail、rail-list；`web/style.css`: .manuscript-rail | `scripts/test_manuscript_ui.cjs`、浏览器验收截图 |
 | 全书 TXT / Markdown / Word 导出 | `project/_book.py`: export_book、_docx_parts、_write_unique；`server/_api.py`: /api/book/export | `scripts/test_book_export.py`、`scripts/test_setting_io.py` |
@@ -285,7 +286,6 @@ log/                               # 日志（配置 paths.log_dir）
 | 侧栏 / 列表收起 | `web/core.js`: sidebarCollapsed、applySidebarState、setSidebarCollapsed、applyAppearance；`web/index.html`: #sidebar-handle；`web/workstation.js`: ws-rail-handle；`web/manuscript.js`: manuscript-rail-handle；`web/style.css`: --sidebar-w / --rail-w / --agent-w、.edge-handle | 浏览器验收截图 |
 | 手动新建章节 | `web/manuscript.js`: createChapter；`project/_outputs.py`: create_chapter；`server/_api.py`: /api/chapters/new | `scripts/test_chapters.py`、`scripts/test_setting_io.py` |
 | 稿件处理三栏与栏宽 | `web/manuscript.js`: viewManuscript（.manuscript-page）、assistantPanel；`web/core.js`: applyAppearance；`web/config.js`: appearance-fields；`web/style.css`: --rail-w / --agent-w、.manuscript-editor | `scripts/test_manuscript_ui.cjs`、浏览器验收截图 |
-| 写作模式顺序 | `web/core.js`: WRITE_MODE_ORDER、orderWriteModes；`web/workstation.js`: workModes；`prompts.py`: DEFAULT_MODES | `scripts/test_mode_order_ui.cjs` |
 | 封面取景与裁剪 | `web/core.js`: coverCropFit、cropCoverImage；`web/style.css`: .cover-crop* | `scripts/test_cover_crop_ui.cjs`、浏览器验收截图 |
 
 ## 设定横栏与分组排序、恢复

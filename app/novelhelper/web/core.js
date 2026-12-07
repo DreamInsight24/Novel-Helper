@@ -363,7 +363,7 @@ const state = {
   level: 'home',
   configMeta: null,
   switchingNovel: false,
-  ui: {},
+  ui: { navLevel: null, zoomSource: null },
   sel: {}
 };
 
@@ -746,6 +746,19 @@ function renderNav() {
   // 重建会丢掉焦点：记住焦点所在的导航项，重建后还回去。
   const focusedView = document.activeElement?.closest?.('#nav [data-view]')?.dataset.view || null;
   clear(nav);
+  // 进出作品时导航整块换掉：轻微滑入代替硬切，和主区的缩放动效一起完成。
+  if (state.ui.navLevel && state.ui.navLevel !== state.level) {
+    nav.classList.remove('nav-swap');
+    void nav.offsetWidth;
+    nav.classList.add('nav-swap');
+    const onSwapEnd = event => {
+      if (event && event.target !== nav) return;
+      nav.classList.remove('nav-swap');
+      nav.removeEventListener('animationend', onSwapEnd);
+    };
+    nav.addEventListener('animationend', onSwapEnd);
+  }
+  state.ui.navLevel = state.level;
   state.ui.navCollapsed = state.ui.navCollapsed || {};
   const items = state.level === 'home' ? HOME_NAV : NOVEL_NAV;
   if (state.level === 'novel') {
@@ -1257,8 +1270,9 @@ function viewHome(main) {
       const card = h('article', {
         class: 'novel-card' + (item.id === state.activeNovelId ? ' active' : '') + (broken ? ' broken' : ''),
         role: 'button', tabindex: '0',
+        dataset: { novel: item.id },
         'aria-label': broken ? title : i18n.t('novels.open_named', { title }),
-        onclick: () => { if (!broken) switchNovel(item.id); },
+        onclick: () => { if (!broken) { rememberZoomSource(card); switchNovel(item.id); } },
         onkeydown: event => {
           if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); card.click(); return; }
           if (event.key !== 'ContextMenu' && !(event.shiftKey && event.key === 'F10')) return;
@@ -1324,6 +1338,8 @@ function showCreateNovel() {
         dialog.close();
         await loadNovelList();
         renderMain();
+        // 新建的作品卡刚出现在书架第一位，也让它像别的卡片一样展开成窗口。
+        rememberZoomSource(document.querySelector?.('.novel-card[data-novel="' + result.novel.id + '"]'));
         await switchNovel(result.novel.id);
       } catch (error) { toast(error.message, 'err'); }
     } })
@@ -1420,9 +1436,14 @@ function confirmDeleteNovel(item) {
 }
 
 async function switchNovel(id) {
-  if (state.switchingNovel || state.ui.busy) return;
+  if (state.switchingNovel || state.ui.busy) { state.ui.zoomSource = null; return; }
+  // 「从哪张卡片进来」只对这一次切换有效，取走之后立刻清掉，避免下次误用旧位置。
+  const zoomSource = state.ui.zoomSource || null;
+  state.ui.zoomSource = null;
   state.switchingNovel = true;
   status(i18n.t('novels.switching'), 'busy');
+  // 书架先留在原位当背景：加载期间画面不动，新窗口随后在它上面从封面展开。
+  const under = zoomSource ? holdMainForZoom('under') : null;
   try {
     if (state.ui.leave?.view === 'text') { const leave = state.ui.leave; state.ui.leave = null; await leave.fn(); }
     await flushPendingSaves();
@@ -1437,12 +1458,17 @@ async function switchNovel(id) {
     await loadCurrentSession();
     state.view = 'writer';
     renderNav(); renderMain();
+    playZoomEnter(zoomSource, under);
     status(i18n.t('common.ready'), 'ok');
-  } catch (error) { toast(error.message, 'err'); }
-  finally { state.switchingNovel = false; }
+  } catch (error) {
+    // 没进得去：撤掉定格层，把书架重新画回来，别留一张空主区。
+    if (under && under.parentNode) { under.remove(); renderMain(); }
+    toast(error.message, 'err');
+  } finally { state.switchingNovel = false; }
 }
 
 function go(view) {
+  const wasNovel = state.level === 'novel';
   if (view === 'sections') {
     state.ui.settingEditor = null;
     state.ui.navCollapsed.settings = false;
@@ -1475,7 +1501,11 @@ function go(view) {
   if (view !== state.view) state.ui.resetScroll = true;
   state.view = view;
   renderNav();
+  // 从作品回到书架：旧主区先留在原地，等书架渲染好再让它缩回封面。
+  const held = wasNovel && state.level === 'home';
+  const hold = held ? holdMainForZoom() : null;
   renderMain();
+  if (hold) playZoomExit(hold);
 }
 
 function renderMain() {
@@ -1507,6 +1537,156 @@ function renderMain() {
   i18n.apply(main);
   main.scrollTop = state.ui.resetScroll ? 0 : keepTop;
   delete state.ui.resetScroll;
+}
+
+// ═══════════════════════════════════════════
+// 进入 / 返回作品：像打开手机应用一样放大展开、收回卡片
+// ═══════════════════════════════════════════
+// 封面当成手机图标：进入时主区从卡片那一小块（约 0.1 倍）放大到铺满，最终落在封面正上方；
+// 返回时旧主区（连滚动位置、未提交的输入）留在原地，朝书架上的封面缩回去，
+// 下面的书架已经渲染好，看起来就是「窗口缩回卡片」。全程只有 transform / opacity。
+const ZOOM_MIN_SCALE = .1;
+const ZOOM_ENTER_MS = 340;
+const ZOOM_EXIT_MS = 300;
+const ZOOM_SAFETY_MS = 260;   // animationend 万一没来（页面被切走等），兜底收尾
+
+/** 系统要求减少动效时整段跳过：CSS 里那套 0.01ms 的降级会闪一帧。 */
+function zoomMotionAllowed() {
+  if (typeof window === 'undefined') return false;
+  if (typeof window.matchMedia !== 'function') return true;
+  try { return !window.matchMedia('(prefers-reduced-motion: reduce)').matches; }
+  catch (e) { return true; }
+}
+
+/** 卡片矩形 → 主区里的缩放比例与位移（位移让缩放后的窗口正对封面中心）。
+ *  以 `translate(...) scale(...)`、默认 transform-origin 计算：p → center + T + s·(p - center)，
+ *  所以 T 取「封面中心 - 主区中心」，缩到 s 时窗口中心正好压在封面上、宽度正好等于封面宽度。 */
+function zoomGeometry(rect, box) {
+  if (!rect || !box) return null;
+  const width = Number(rect.width) || 0;
+  const height = Number(rect.height) || 0;
+  const boxWidth = Number(box.width) || 0;
+  const boxHeight = Number(box.height) || 0;
+  if (width <= 0 || height <= 0 || boxWidth <= 0 || boxHeight <= 0) return null;
+  const scale = Math.min(1, Math.max(ZOOM_MIN_SCALE, width / boxWidth));
+  const centerX = Math.min(boxWidth, Math.max(0, rect.left + width / 2 - box.left));
+  const centerY = Math.min(boxHeight, Math.max(0, rect.top + height / 2 - box.top));
+  return {
+    scale: Math.round(scale * 1000) / 1000,
+    tx: Math.round(centerX - boxWidth / 2),
+    ty: Math.round(centerY - boxHeight / 2)
+  };
+}
+
+function zoomVars(el, geo) {
+  if (!el || !el.style) return;
+  el.style.setProperty('--zoom-scale', String(geo.scale));
+  el.style.setProperty('--zoom-tx', geo.tx + 'px');
+  el.style.setProperty('--zoom-ty', geo.ty + 'px');
+}
+
+function zoomClearVars(el) {
+  if (!el || !el.style) return;
+  ['--zoom-scale', '--zoom-tx', '--zoom-ty'].forEach(name => el.style.removeProperty(name));
+}
+
+/** 记住「从哪张卡片展开」：只在点作品卡 / 新建完成时存在，用过即清。 */
+function rememberZoomSource(node) {
+  const cover = node && typeof node.querySelector === 'function' ? node.querySelector('.novel-cover') : null;
+  const target = cover || node;
+  const rect = target && typeof target.getBoundingClientRect === 'function' ? target.getBoundingClientRect() : null;
+  state.ui.zoomSource = rect && rect.width > 0 && rect.height > 0
+    ? { left: rect.left, top: rect.top, width: rect.width, height: rect.height }
+    : null;
+  return state.ui.zoomSource;
+}
+
+/** 新主区从封面放大展开。under 是垫在下面的旧页（书架），窗口涨满后连同它一起撤掉。 */
+function playZoomEnter(source, under) {
+  const release = () => { if (under && under.parentNode) under.remove(); };
+  if (!source || !zoomMotionAllowed()) { release(); return; }
+  const main = document.getElementById('main');
+  if (!main || typeof main.getBoundingClientRect !== 'function') { release(); return; }
+  const geo = zoomGeometry(source, main.getBoundingClientRect());
+  if (!geo) { release(); return; }
+  zoomVars(main, geo);
+  main.classList.remove('zoom-enter');
+  void main.offsetWidth;      // 读一次布局，保证动画能重新触发
+  main.classList.add('zoom-enter');
+  let finished = false;
+  let timer = 0;
+  const finish = () => {
+    if (finished) return;
+    finished = true;
+    clearTimeout(timer);
+    main.removeEventListener('animationend', onEnd);
+    main.classList.remove('zoom-enter');
+    zoomClearVars(main);
+    release();
+  };
+  const onEnd = event => { if (event && event.target === main) finish(); };
+  main.addEventListener('animationend', onEnd);
+  timer = setTimeout(finish, ZOOM_ENTER_MS + ZOOM_SAFETY_MS);
+}
+
+/** 上一次返回动效还没收尾就被重新操作时，先撤掉那层正在缩小的旧页，别把新窗口挡在后面。 */
+function cancelZoomExit() {
+  const nodes = typeof document.querySelectorAll === 'function'
+    ? document.querySelectorAll('.zoom-hold.zoom-exit') : [];
+  Array.from(nodes || []).forEach(node => node.remove());
+}
+
+/** 把当前主区整块留在原位置，并给新页面腾出 #main。
+ *  layer='under'：进入方向，旧页（书架）留作背景，新窗口在它上面展开；
+ *  不传：返回方向，旧页盖在书架上，随后缩回封面。 */
+function holdMainForZoom(layer) {
+  if (!zoomMotionAllowed()) return null;
+  cancelZoomExit();
+  const main = document.getElementById('main');
+  if (!main || !main.parentNode) return null;
+  if (typeof main.getBoundingClientRect !== 'function') return null;
+  const rect = main.getBoundingClientRect();
+  if (!rect || !rect.width || !rect.height) return null;
+  const hold = h('div', { class: 'zoom-hold' + (layer === 'under' ? ' zoom-under' : ''), 'aria-hidden': 'true' });
+  hold.style.left = rect.left + 'px';
+  hold.style.top = rect.top + 'px';
+  hold.style.width = rect.width + 'px';
+  hold.style.height = rect.height + 'px';
+  // id 让给新主区；旧主区靠 .app-main 类保持外观，滚动位置和输入内容都在。
+  main.id = 'main-hold';
+  main.parentNode.insertBefore(hold, main);
+  hold.appendChild(main);
+  const fresh = h('main', { id: 'main', class: 'app-main' });
+  hold.parentNode.insertBefore(fresh, hold.nextSibling);
+  return hold;
+}
+
+function playZoomExit(hold) {
+  if (!hold) return;
+  const main = document.getElementById('main');
+  const cover = main && typeof main.querySelector === 'function'
+    ? main.querySelector('.novel-card.active .novel-cover') : null;
+  const rect = cover && typeof cover.getBoundingClientRect === 'function' ? cover.getBoundingClientRect() : null;
+  const box = typeof hold.getBoundingClientRect === 'function' ? hold.getBoundingClientRect() : null;
+  // 书架里没有对应封面（例如去角色卡）时，收成一次不指向具体卡片的轻微缩小。
+  const geo = zoomGeometry(rect, box)
+    || (box && box.width && box.height ? { scale: .9, tx: 0, ty: 0 } : null);
+  if (!geo) { hold.remove(); return; }
+  zoomVars(hold, geo);
+  void hold.offsetWidth;
+  hold.classList.add('zoom-exit');
+  let finished = false;
+  let timer = 0;
+  const finish = () => {
+    if (finished) return;
+    finished = true;
+    clearTimeout(timer);
+    hold.removeEventListener('animationend', onEnd);
+    hold.remove();
+  };
+  const onEnd = event => { if (event && event.target === hold) finish(); };
+  hold.addEventListener('animationend', onEnd);
+  timer = setTimeout(finish, ZOOM_EXIT_MS + ZOOM_SAFETY_MS);
 }
 
 function guidanceButton(title, text) {
