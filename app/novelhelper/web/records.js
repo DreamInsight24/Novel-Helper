@@ -1050,7 +1050,7 @@ function viewRecords(main, key) {
     const items = bucket.items.filter(r => matchesRecordFilter(r, q, ui.category, ui.tag));
     clear(listScroll);
     items.forEach((rec, index) => {
-      const rowEl=recordStripButton(rec,ui.sel===rec.id,()=>{ui.sel=rec.id;setActive(rec.id);drawEditor();},{
+      const rowEl=recordStripButton(rec,ui.sel===rec.id,()=>{ui.sel=rec.id;setActive(rec.id);fadeSwap(editBox,drawEditor);},{
         draggable:true,
         title:i18n.t('records.reorder_entry_hint'),
         onreorder:delta=>{

@@ -142,7 +142,7 @@
 
 | 文件 | 关键符号 |
 |---|---|
-| `core.js` | `api()`、`h()`、`svgIcon()`、`modal()`、`confirmDialog()`、`askDialog()`、`contextMenu()`、`toast()`、`status()`、`state`、`go()`、`renderMain()`、`renderNav()`（设定导航右键重命名/拖动排序）、`applySidebarState()`/`setSidebarCollapsed()`（侧栏收起）、`commandEntries()`、`openCommandPalette()`（Ctrl+K）、`settingEntries()`、`defFor()`、`COLLECTIONS`、`touch()`/`saveNow()`（防抖保存）、`refreshFiles()`、`viewHome()`、`showCreateNovel()`、`switchNovel()`、`coverCropFit()`、`cropCoverImage()`、`rememberZoomSource()`/`zoomGeometry()`/`holdMainForZoom()`/`playZoomEnter()`/`playZoomExit()`（进出作品的缩放动效） |
+| `core.js` | `api()`、`h()`、`svgIcon()`、`modal()`、`confirmDialog()`、`askDialog()`、`contextMenu()`、`toast()`、`status()`、`state`、`go()`、`renderMain()`、`renderNav()`（设定导航右键重命名/拖动排序）、`applySidebarState()`/`setSidebarCollapsed()`（侧栏收起）、`commandEntries()`、`openCommandPalette()`（Ctrl+K）、`settingEntries()`、`defFor()`、`COLLECTIONS`、`touch()`/`saveNow()`（防抖保存）、`refreshFiles()`、`viewHome()`、`showCreateNovel()`、`switchNovel()`、`coverCropFit()`、`cropCoverImage()`、`rememberZoomSource()`/`zoomGeometry()`/`holdMainForZoom()`/`playZoomEnter()`/`playZoomExit()`/`playFadeOut()`/`fadeSwap()`（进出与切换动效） |
 | `records.js` | `viewRecords()`、`createRecord()`、`recordEditor()`、`newRecord()`、`elementTree()`、`applyPreset()`、`recordStrip()`、`manageRecordCategories()`、`renameRecordCategory()`、`recordTags()`、`importPanel()`、`exportButtons()`、`moveBar()`/`moveDialog()`、`aiSettingGenDialog()`、`showAiSettingGenResult()` |
 | `relations.js` | `relationCatalog()`、`relationCollectionChoices()`、`relationEdges()`、`relationVisibleGraph()`、`relationLayout()`、`relationGraph()`、`relationEditor()`、`relationDialog()`、`relationSave()`、`openRelationRecord()` |
 | `views.js` | `viewInventory()`、`viewWorld()`、`previewFile()` |
@@ -278,7 +278,7 @@ log/                               # 日志（配置 paths.log_dir）
 | 功能 | 代码 | 验证 |
 |---|---|---|
 | 竖版作品卡片、默认封面、右键菜单 | `web/core.js`: viewHome、novelCoverHue、defaultNovelCover、novelCoverSource、novelMenuItems；`web/style.css` | 浏览器验收截图 |
-| 进出作品的缩放动效 | `web/core.js`: rememberZoomSource、zoomGeometry、holdMainForZoom、playZoomEnter、playZoomExit；`web/index.html`: `<main class="app-main">`；`web/style.css`: .app-main.zoom-enter、.zoom-hold、nh-zoom-in/out、#nav.nav-swap | `scripts/test_zoom_transition.cjs`、浏览器验收截图 |
+| 进出作品与切换页面的动效 | `web/core.js`: rememberZoomSource、zoomGeometry、holdMainForZoom、playZoomEnter、playZoomExit、playFadeOut、contentKey、viewFadeWanted、fadeSwap、cancelZoomExit；`web/index.html`: `<main class="app-main">`；`web/style.css`: .app-main.zoom-enter、.zoom-hold（zoom-under/zoom-fade/zoom-exit）、nh-zoom-in/out、nh-fade-out、nh-dialog-in、nh-drawer-in、nh-pop-in、.swap-fade、#nav.nav-swap | `scripts/test_motion.cjs`、浏览器验收截图 |
 | 封面存储与读取 | `store/_novels.py`: save_novel_cover、novel_cover_file；`media.py`: decode_image；`server/_api.py`: /api/novels/cover* | `scripts/test_novel_covers.py`、`scripts/test_setting_io.py` |
 | 章节竖栏与拖动柄 | `web/manuscript.js`: chapterRail、rail-list；`web/style.css`: .manuscript-rail | `scripts/test_manuscript_ui.cjs`、浏览器验收截图 |
 | 全书 TXT / Markdown / Word 导出 | `project/_book.py`: export_book、_docx_parts、_write_unique；`server/_api.py`: /api/book/export | `scripts/test_book_export.py`、`scripts/test_setting_io.py` |

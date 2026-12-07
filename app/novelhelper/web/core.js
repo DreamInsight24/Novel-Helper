@@ -315,15 +315,20 @@ function closeContextMenu() {
 /** Lightweight menu shared by chapter/setting navigation. Items: {label, run, danger}. */
 function contextMenu(items, event) {
   closeContextMenu();
-  const menu = h('div', { class: 'context-menu relation-context-menu', role: 'menu' });
+  const menu = h('div', { class: 'context-menu relation-context-menu pop-in', role: 'menu' });
   items.forEach(item => menu.appendChild(h('button', {
     type: 'button', role: 'menuitem', class: item.danger ? 'danger' : '', text: item.label,
     onclick: () => { closeContextMenu(); item.run(); }
   })));
   document.body.appendChild(menu);
   const width = 184, height = items.length * 38 + 10;
-  menu.style.left = Math.max(8, Math.min(event.clientX, (window.innerWidth || 1024) - width - 8)) + 'px';
-  menu.style.top = Math.max(8, Math.min(event.clientY, (window.innerHeight || 768) - height - 8)) + 'px';
+  const left = Math.max(8, Math.min(event.clientX, (window.innerWidth || 1024) - width - 8));
+  const top = Math.max(8, Math.min(event.clientY, (window.innerHeight || 768) - height - 8));
+  menu.style.left = left + 'px';
+  menu.style.top = top + 'px';
+  // 从点下去的位置长出来，而不是在固定中心冒出来。
+  menu.style.transformOrigin = Math.max(0, event.clientX - left) + 'px ' +
+    Math.max(0, event.clientY - top) + 'px';
   appContextMenu = menu;
   menu.addEventListener('pointerdown', e => e.stopPropagation());
   setTimeout(() => {
@@ -363,7 +368,7 @@ const state = {
   level: 'home',
   configMeta: null,
   switchingNovel: false,
-  ui: { navLevel: null, zoomSource: null },
+  ui: { navLevel: null, zoomSource: null, contentKey: null },
   sel: {}
 };
 
@@ -1457,12 +1462,12 @@ async function switchNovel(id) {
     await refreshFiles();
     await loadCurrentSession();
     state.view = 'writer';
-    renderNav(); renderMain();
+    renderNav(); renderMain({ noFade: true });
     playZoomEnter(zoomSource, under);
     status(i18n.t('common.ready'), 'ok');
   } catch (error) {
     // 没进得去：撤掉定格层，把书架重新画回来，别留一张空主区。
-    if (under && under.parentNode) { under.remove(); renderMain(); }
+    if (under && under.parentNode) { under.remove(); renderMain({ noFade: true }); }
     toast(error.message, 'err');
   } finally { state.switchingNovel = false; }
 }
@@ -1504,16 +1509,20 @@ function go(view) {
   // 从作品回到书架：旧主区先留在原地，等书架渲染好再让它缩回封面。
   const held = wasNovel && state.level === 'home';
   const hold = held ? holdMainForZoom() : null;
-  renderMain();
+  renderMain({ noFade: !!hold });
   if (hold) playZoomExit(hold);
 }
 
-function renderMain() {
+function renderMain(opts) {
   closeContextMenu();
   const recordSession=state.ui.recordEditSession;
   if(recordSession && (recordSession.view!==state.view || recordSession.novel!==(state.activeNovelId || '')))delete state.ui.recordEditSession;
+  // 换页 / 换章节 / 换对话：先把旧页整块留住，渲染完再让它淡出——旧页淡出、新页淡入。
+  const hold = viewFadeWanted(opts) ? holdMainForZoom('fade') : null;
   const main = document.getElementById('main');
-  const keepTop = main.scrollTop;
+  // 主区可能刚被换成新的（定格层），滚动位置由它带过来。
+  const keepTop = typeof main.__keepScroll === 'number' ? main.__keepScroll : main.scrollTop;
+  delete main.__keepScroll;
   applyAppearance();
   main.classList.toggle('writer-main', state.view === 'writer');
   // 稿件处理是「章节 | 正文 | AI」三栏整屏布局，自己管滚动，不要再叠页面内边距。
@@ -1537,6 +1546,7 @@ function renderMain() {
   i18n.apply(main);
   main.scrollTop = state.ui.resetScroll ? 0 : keepTop;
   delete state.ui.resetScroll;
+  if (hold) playFadeOut(hold);
 }
 
 // ═══════════════════════════════════════════
@@ -1548,6 +1558,7 @@ function renderMain() {
 const ZOOM_MIN_SCALE = .1;
 const ZOOM_ENTER_MS = 340;
 const ZOOM_EXIT_MS = 300;
+const ZOOM_FADE_MS = 190;
 const ZOOM_SAFETY_MS = 260;   // animationend 万一没来（页面被切走等），兜底收尾
 
 /** 系统要求减少动效时整段跳过：CSS 里那套 0.01ms 的降级会闪一帧。 */
@@ -1556,6 +1567,26 @@ function zoomMotionAllowed() {
   if (typeof window.matchMedia !== 'function') return true;
   try { return !window.matchMedia('(prefers-reduced-motion: reduce)').matches; }
   catch (e) { return true; }
+}
+
+/** 当前页面展示的是哪一份内容：变了才做淡化，同一份内容的数据刷新（自动保存）不动。 */
+function contentKey() {
+  if (state.view === 'text') return 'text|' + ((state.ui.text && state.ui.text.path) || '');
+  if (state.view === 'writer') {
+    const ws = (state.db && state.db.state && state.db.state.workstation) || {};
+    return 'writer|' + (ws.current_session || '');
+  }
+  return state.view || '';
+}
+
+/** 这次重绘要不要交叉淡化：页面 / 章节 / 对话真的换了才做。 */
+function viewFadeWanted(opts) {
+  const key = contentKey();
+  const previous = state.ui.contentKey;
+  state.ui.contentKey = key;
+  if (opts && opts.noFade) return false;
+  if (previous == null || previous === key) return false;
+  return zoomMotionAllowed();
 }
 
 /** 卡片矩形 → 主区里的缩放比例与位移（位移让缩放后的窗口正对封面中心）。
@@ -1629,16 +1660,62 @@ function playZoomEnter(source, under) {
   timer = setTimeout(finish, ZOOM_ENTER_MS + ZOOM_SAFETY_MS);
 }
 
-/** 上一次返回动效还没收尾就被重新操作时，先撤掉那层正在缩小的旧页，别把新窗口挡在后面。 */
+/** 切换页面：旧页留在最上面淡出，底下已经渲染好新页，于是变成一次交叉淡化。 */
+function playFadeOut(hold) {
+  if (!hold) return;
+  hold.classList.add('zoom-fade');
+  let finished = false;
+  let timer = 0;
+  const finish = () => {
+    if (finished) return;
+    finished = true;
+    clearTimeout(timer);
+    hold.removeEventListener('animationend', onEnd);
+    hold.remove();
+  };
+  const onEnd = event => { if (event && event.target === hold) finish(); };
+  hold.addEventListener('animationend', onEnd);
+  timer = setTimeout(finish, ZOOM_FADE_MS + ZOOM_SAFETY_MS);
+}
+
+/** 同一个容器里换内容（点开另一条记录等）：先淡出，换完再淡入，中间不闪。 */
+function fadeSwap(container, paint) {
+  if (!container || typeof paint !== 'function' || !container.style ||
+      !zoomMotionAllowed() || container.dataset.swapping === '1') {
+    paint();
+    return;
+  }
+  container.dataset.swapping = '1';
+  container.classList.remove('swap-fade-in');
+  container.classList.add('swap-fade');
+  container.style.opacity = '0';
+  setTimeout(() => {
+    try {
+      paint();
+    } finally {
+      container.classList.add('swap-fade-in');
+      container.style.opacity = '1';
+      setTimeout(() => {
+        container.classList.remove('swap-fade', 'swap-fade-in');
+        container.style.opacity = '';
+        delete container.dataset.swapping;
+      }, 200);
+    }
+  }, 100);
+}
+
+/** 上一次动效还没收尾就被重新操作时，先撤掉还在淡出 / 缩小的旧页，别把新窗口挡在后面。 */
 function cancelZoomExit() {
   const nodes = typeof document.querySelectorAll === 'function'
-    ? document.querySelectorAll('.zoom-hold.zoom-exit') : [];
+    ? document.querySelectorAll('.zoom-hold.zoom-exit, .zoom-hold.zoom-fade') : [];
   Array.from(nodes || []).forEach(node => node.remove());
 }
 
-/** 把当前主区整块留在原位置，并给新页面腾出 #main。
+/** 把主区里的内容整块搬进定格层，主区自己留在原处给新页面用。
  *  layer='under'：进入方向，旧页（书架）留作背景，新窗口在它上面展开；
- *  不传：返回方向，旧页盖在书架上，随后缩回封面。 */
+ *  layer='fade'：切换页面，旧页留在最上面淡出；
+ *  不传：返回方向，旧页盖在书架上，随后缩回封面。
+ *  只搬内容、不换 #main 元素：别处拿到的 main 引用、滚动位置和事件都还在。 */
 function holdMainForZoom(layer) {
   if (!zoomMotionAllowed()) return null;
   cancelZoomExit();
@@ -1647,17 +1724,19 @@ function holdMainForZoom(layer) {
   if (typeof main.getBoundingClientRect !== 'function') return null;
   const rect = main.getBoundingClientRect();
   if (!rect || !rect.width || !rect.height) return null;
+  const scrollTop = main.scrollTop;
   const hold = h('div', { class: 'zoom-hold' + (layer === 'under' ? ' zoom-under' : ''), 'aria-hidden': 'true' });
   hold.style.left = rect.left + 'px';
   hold.style.top = rect.top + 'px';
   hold.style.width = rect.width + 'px';
   hold.style.height = rect.height + 'px';
-  // id 让给新主区；旧主区靠 .app-main 类保持外观，滚动位置和输入内容都在。
-  main.id = 'main-hold';
-  main.parentNode.insertBefore(hold, main);
-  hold.appendChild(main);
-  const fresh = h('main', { id: 'main', class: 'app-main' });
-  hold.parentNode.insertBefore(fresh, hold.nextSibling);
+  // 旧页带着主区当时的类（app-main / writer-main / main-bleed），尺寸与内边距才不变。
+  const held = h('div', { class: main.className || 'app-main' });
+  while (main.firstChild) held.appendChild(main.firstChild);
+  hold.appendChild(held);
+  main.parentNode.insertBefore(hold, main.nextSibling);
+  held.scrollTop = scrollTop;       // 保留旧页的滚动位置
+  main.__keepScroll = scrollTop;    // 渲染完由 renderMain 还原新内容的滚动位置
   return hold;
 }
 
