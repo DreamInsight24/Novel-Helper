@@ -531,11 +531,24 @@ function appearanceValue(key) {
   return Math.round(Math.min(limits[1], Math.max(limits[0], value)));
 }
 
-/** 当前主题 id：认不出来的值一律回落到白天，别让一份坏配置把界面留成全白字。 */
+/** 首帧镜像读回来（index.html 用同一个键先上色）；取不到存储时当作没有。 */
+function themeMirror() {
+  try { return localStorage.getItem(THEME_MIRROR_KEY) || ''; } catch (e) { return ''; }
+}
+
+/**
+ * 当前主题 id。三段取值：配置里认得出的主题 → 首帧镜像 → 白天。
+ * 中间那段不是冗余：主题是全局偏好，一旦内存里的配置暂时没了（还没加载完、
+ * 或者某条流程把 state.db 清掉了），光看配置就会以为用户选了白天，
+ * 界面整页变白，还会把这个「白天」写回镜像，刷新都救不回来。
+ * 认不出来的值也一律回落到白天，别让一份坏配置把界面留成全白字。
+ */
 function themeValue() {
   const appearance = (state.db && state.db.config && state.db.config.appearance) || {};
   const id = typeof appearance.theme === 'string' ? appearance.theme : '';
-  return THEMES.some(theme => theme.id === id) ? id : THEME_DEFAULT;
+  if (THEMES.some(theme => theme.id === id)) return id;
+  const mirror = themeMirror();
+  return THEMES.some(theme => theme.id === mirror) ? mirror : THEME_DEFAULT;
 }
 
 /** 主题只改 <html data-theme>，配色全在 CSS 变量里；顺手更新首帧镜像。 */
@@ -1623,6 +1636,22 @@ function editNovel(item) {
   title.focus();
 }
 
+/**
+ * 删掉当前打开的小说之后回到书架：小说侧数据整块作废，但全局配置必须留下。
+ * 以前这里把 state.db 直接置空，等于连 config 一起丢掉——主题、栏宽、接口都在里面，
+ * 于是界面当场退回白天，还把这个「白天」写进了首帧镜像（刷新也回不来）。
+ * 现在只保留 config，再向服务端要一次「没有打开小说」时的全局状态覆盖它。
+ */
+async function releaseNovelData() {
+  const keptConfig = (state.db && state.db.config) || {};
+  state.db = { config: keptConfig };
+  try {
+    const r = await api('/api/state');
+    if (r && r.collections && r.collections.config) state.db.config = r.collections.config;
+    if (r && typeof r.active_novel_id === 'string') state.activeNovelId = r.active_novel_id;
+  } catch (e) { /* 拉不到就沿用删除前的配置，别把主题和宽度一起丢掉 */ }
+}
+
 function confirmDeleteNovel(item) {
   const broken = item.ok === false;
   const confirmation = broken ? item.id : item.title;
@@ -1633,7 +1662,10 @@ function confirmDeleteNovel(item) {
       if (wasActive) await flushPendingSaves();
       await api('/api/novels/delete', { method: 'POST', body: { id: item.id, title_confirmation: confirmation } });
       await loadNovelList();
-      if (wasActive) { state.activeNovelId = ''; state.db = null; state.level = 'home'; state.configMeta = null; state.view = 'home'; }
+      if (wasActive) {
+        state.activeNovelId = ''; state.level = 'home'; state.configMeta = null; state.view = 'home';
+        await releaseNovelData();
+      }
       renderNav(); renderMain();
     } catch (error) { toast(error.message, 'err'); }
   }, { confirmLabel: i18n.t('common.delete_named', { name }), danger: true });

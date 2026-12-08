@@ -112,9 +112,32 @@ assert.equal(run('themeValue()'), 'light', 'an unknown theme falls back instead 
 run(`state.db.config.appearance.theme = 'dark'; applyAppearance();`);
 assert.equal(context.document.documentElement.dataset.theme, 'dark', 'the theme lands on the root element only');
 assert.equal(storage.get('novelhelper.theme'), 'dark', 'and is mirrored for the next first paint');
-run(`state.db.config.appearance = {theme: 'light', sidebar_width: 300}; applyAppearance();`);
+run(`state.db = {config: {appearance: {theme: 'light', sidebar_width: 300}}}; applyAppearance();`);
 assert.equal(context.document.documentElement.dataset.theme, 'light');
 assert.equal(run('appearanceValue("sidebar_width")'), 300, 'appearance still drives the column widths');
+
+// ── 3b. 内存里的配置没了，界面不能退回白天 ─────────────────────
+// 主题是全局偏好：配置暂时读不到（还没加载完 / 某条流程把 state.db 清掉了）时，
+// 宁可沿用首帧镜像，也不要整页变白并把「白天」写回镜像。
+run(`state.db = {config: {appearance: {theme: 'winter'}}}; applyAppearance();`);
+run(`state.db = null;`);
+assert.equal(run('themeValue()'), 'winter', 'losing the config in memory must not flip the page to light');
+run(`applyAppearance();`);
+assert.equal(context.document.documentElement.dataset.theme, 'winter', 'and the fallback value is what gets applied');
+assert.equal(storage.get('novelhelper.theme'), 'winter', 'the mirror is not overwritten with the wrong theme');
+run(`state.db = {config: {appearance: {theme: 'dark'}}}; applyAppearance();`);
+assert.equal(run('themeValue()'), 'dark', 'a live config still wins over the mirror');
+run(`state.db = {config: {appearance: {}}};`);
+assert.equal(run('themeValue()'), 'dark', 'a config without a theme keeps the last known look');
+run(`state.db = {config: {appearance: {theme: 'light'}}}; applyAppearance();`);
+
+// 删掉「当前打开的小说」时最容易踩到上面这条：只能丢小说侧数据，全局配置必须留下。
+assert.ok(!/state\.db\s*=\s*null/.test(core),
+  'never drop the whole db: the global config (theme, widths, api) lives in it too');
+assert.match(core, /if \(wasActive\) \{\s*\n\s*state\.activeNovelId = ''[\s\S]{0,400}releaseNovelData\(\)/,
+  'deleting the open novel keeps the global config and refetches the shelf-level state');
+assert.match(core, /async function releaseNovelData\(\)[\s\S]{0,400}state\.db = \{ config: keptConfig \}/,
+  'releaseNovelData carves the novel data out but carries config over');
 
 // ── 4. CSS：两套主题变量名对齐，选择器里不再写死颜色 ──────────
 const css = read(path.join(WEB, 'style.css'));
