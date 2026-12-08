@@ -775,9 +775,9 @@ th.axis-th:hover { color: var(--accent); text-decoration: underline; }
 }
 
 /* ── 主题切换的过渡 ────────────────────────────
-   切换只做两件事：旧主题的图形播「关场」，新主题的图形播「开场」——中间隔着遮罩。
-   每个主题只描述自己（颜色 + 一枚图形 + 这套图形的关场 / 开场），所以加第三、第四套
-   主题（青色、天蓝、季节色……）不需要和已有主题两两配对，也不会让规则变成 N×N。
+   切换只有三步：遮罩和图形一起淡入 → 旧主题的图形播「关场」、收场时换色、新图形播「开场」
+   → 一起淡出。每个主题只描述自己（颜色 + 一枚图形 + 这套图形的关场 / 开场），所以加第三、
+   第四套主题（青色、天蓝、季节色……）不需要和已有主题两两配对，也不会让规则变成 N×N。
    颜色同样不枚举：遮罩层挂目标主题的 data-theme（遮罩底色、新图形颜色都取它的
    --bg / --accent），旧图形再单独挂来源主题的 data-theme，于是 A 用 A 的颜色收场。
    层级 90 压过弹窗（50）、快速跳转（70）与提示条（80）。 */
@@ -785,18 +785,27 @@ th.axis-th:hover { color: var(--accent); text-decoration: underline; }
   position: fixed; inset: 0; z-index: 90;
   display: grid; place-items: center;
   pointer-events: auto;                 /* 过渡途中挡住点击，避免连点套出第二层 */
+  /* 时间线与 core.js 的 THEME_SWAP_TIMING 一致（测试会比对这个对应关系）：
+     淡入 = 遮罩与图形一起淡入的时长；关场 / 开场 = 图形自己那段动画的时长。
+     关场要等淡入结束才开始（延迟 = 淡入），开场再等关场结束（延迟 = 淡入 + 关场），
+     所以「图形一出现就动」不会再发生：延迟期间靠 animation-fill-mode: both 顶住 0% 那一帧。 */
+  --theme-fade-in: 620ms;
+  --theme-close: 620ms;
+  --theme-open: 520ms;
+  --theme-fade-out: 900ms;
 }
 .theme-transition-mask {
   position: absolute; inset: 0; opacity: 0;
   background-color: var(--bg);
   /* ease-in-out 而不是全站的 --ease-out：遮罩从「没有遮挡」涨到「全屏纯色」，
      起步太快等于一秒变色，反而更晃眼；两头都慢一点，眼睛才跟得上。 */
-  transition: opacity 620ms ease-in-out;
+  transition: opacity var(--theme-fade-in) ease-in-out;
 }
 .theme-transition[data-phase="show"] .theme-transition-mask,
-.theme-transition[data-phase="hold"] .theme-transition-mask { opacity: 1; }
+.theme-transition[data-phase="close"] .theme-transition-mask,
+.theme-transition[data-phase="open"] .theme-transition-mask { opacity: 1; }
 .theme-transition[data-phase="out"] .theme-transition-mask {
-  opacity: 0; transition-duration: 900ms;
+  opacity: 0; transition-duration: var(--theme-fade-out);
 }
 /* 中间那团光取目标主题的强调色：换到冬雪就是霜蓝，换到黑夜就是夜蓝。 */
 .theme-transition-mask::before {
@@ -809,68 +818,73 @@ th.axis-th:hover { color: var(--accent); text-decoration: underline; }
 .theme-transition-glyph {
   position: absolute; inset: 0; display: grid; place-items: center;
   color: var(--accent);
+  /* 两个槽位一起随遮罩淡入；淡出时也一起走，所以图形不会比遮罩早退或晚退。 */
+  opacity: 0; transition: opacity var(--theme-fade-in) ease-in-out;
+}
+.theme-transition[data-phase="show"] .theme-transition-glyph,
+.theme-transition[data-phase="close"] .theme-transition-glyph,
+.theme-transition[data-phase="open"] .theme-transition-glyph { opacity: 1; }
+.theme-transition[data-phase="out"] .theme-transition-glyph {
+  opacity: 0; transition-duration: var(--theme-fade-out);
 }
 .theme-transition-glyph svg {
   width: 96px; height: 96px; overflow: visible;
   filter: drop-shadow(0 0 10px currentColor);   /* 同色光晕：深色底上像发光，浅色底上像投影 */
 }
-/* 旧图形：跟着淡入把「关场」播完，换色的那一刻退场。 */
-.theme-transition-glyph-out { opacity: 1; transition: opacity 200ms linear; }
-.theme-transition[data-phase="hold"] .theme-transition-glyph-out,
-.theme-transition[data-phase="out"] .theme-transition-glyph-out { opacity: 0; }
-/* 新图形：换色之前一直藏着，登场后随遮罩淡出。 */
-.theme-transition-glyph-in { opacity: 0; transition: opacity 240ms var(--ease-out); }
-.theme-transition[data-phase="hold"] .theme-transition-glyph-in { opacity: 1; }
-.theme-transition[data-phase="out"] .theme-transition-glyph-in { opacity: 0; transition-duration: 700ms; }
+/* SVG 里的分组默认以 viewBox 左上角为变换原点，缩放会往左上角塌；统一改成中心。 */
+.theme-transition-glyph svg g { transform-box: view-box; transform-origin: 50% 50%; }
 
-/* 关场 620ms（＝淡入时长）、开场 520ms（在 hold 里播完）。
-   下面是「每枚图形一组」，加主题时复用或新增一组即可，没有按主题对写的规则。 */
-/* 关场：从插进 DOM 就开始跑，跑完停在最后一帧（opacity 0）。不要按阶段挂规则——
-   切到 hold 时规则一旦失效，动画被移除，旧图形会弹回不透明。 */
+/* 关场 / 开场各一条规则，时序全交给动画自己的延迟——规则从头到尾不按阶段换：
+   延迟期间 animation-fill-mode: both 会顶住 0% 那一帧，所以旧图形在淡入时保持原样、
+   新图形在关场结束前一直透明。踩过的坑：规则若按 data-phase 挂，切阶段时规则失效、
+   动画被移除，图形会弹回不透明（表现为「收完又亮一下」）。
+   关场用 ease-in-out（慢慢地被收走），开场用 --ease-out（涨得快、末尾再落定）：
+   关场紧接着淡入结束才开始，开头若是全站那个陡峭的 ease-out，会像被「抽」走一样。 */
 .theme-transition-glyph-out[data-glyph="sun"] .theme-glyph {
-  animation: theme-sun-close 620ms var(--ease-out) both;
+  animation: theme-sun-close var(--theme-close) var(--theme-fade-in) ease-in-out both;
 }
-.theme-transition[data-phase="hold"] .theme-transition-glyph-in[data-glyph="sun"] .theme-glyph,
-.theme-transition[data-phase="out"] .theme-transition-glyph-in[data-glyph="sun"] .theme-glyph {
-  animation: theme-sun-open 520ms var(--ease-out) both;
+.theme-transition-glyph-in[data-glyph="sun"] .theme-glyph {
+  animation: theme-sun-open var(--theme-open) calc(var(--theme-fade-in) + var(--theme-close)) var(--ease-out) both;
 }
-/* 关场：从插进 DOM 就开始跑，跑完停在最后一帧（opacity 0）。不要按阶段挂规则——
-   切到 hold 时规则一旦失效，动画被移除，旧图形会弹回不透明。 */
 .theme-transition-glyph-out[data-glyph="moon"] .theme-glyph {
-  animation: theme-moon-close 620ms var(--ease-out) both;
+  animation: theme-moon-close var(--theme-close) var(--theme-fade-in) ease-in-out both;
 }
-.theme-transition[data-phase="hold"] .theme-transition-glyph-in[data-glyph="moon"] .theme-glyph,
-.theme-transition[data-phase="out"] .theme-transition-glyph-in[data-glyph="moon"] .theme-glyph {
-  animation: theme-moon-open 520ms var(--ease-out) both;
+.theme-transition-glyph-in[data-glyph="moon"] .theme-glyph {
+  animation: theme-moon-open var(--theme-open) calc(var(--theme-fade-in) + var(--theme-close)) var(--ease-out) both;
 }
-/* 关场：从插进 DOM 就开始跑，跑完停在最后一帧（opacity 0）。不要按阶段挂规则——
-   切到 hold 时规则一旦失效，动画被移除，旧图形会弹回不透明。 */
 .theme-transition-glyph-out[data-glyph="snowflake"] .theme-glyph {
-  animation: theme-snowflake-close 620ms var(--ease-out) both;
+  animation: theme-snowflake-close var(--theme-close) var(--theme-fade-in) ease-in-out both;
 }
-.theme-transition[data-phase="hold"] .theme-transition-glyph-in[data-glyph="snowflake"] .theme-glyph,
-.theme-transition[data-phase="out"] .theme-transition-glyph-in[data-glyph="snowflake"] .theme-glyph {
-  animation: theme-snowflake-open 520ms var(--ease-out) both;
+.theme-transition-glyph-in[data-glyph="snowflake"] .theme-glyph {
+  animation: theme-snowflake-open var(--theme-open) calc(var(--theme-fade-in) + var(--theme-close)) var(--ease-out) both;
 }
 
-/* 太阳：光芒收拢、自己转走；回来时反着来。 */
+/* 太阳：光芒收回圆盘、圆盘收小熄灭。不整个打转（转 110° 再加上光芒缩放，
+   看着像一团在乱转的刺），只留一点点旋转让光芒像「卷」回去；回来时先涨过头一点再落定。 */
 @keyframes theme-sun-close {
-  from { transform: rotate(0deg) scale(1); opacity: 1; }
-  to { transform: rotate(110deg) scale(.42); opacity: 0; }
+  from { transform: scale(1); opacity: 1; }
+  to { transform: scale(.5); opacity: 0; }
 }
 @keyframes theme-sun-open {
-  from { transform: rotate(-110deg) scale(.42); opacity: 0; }
-  to { transform: rotate(0deg) scale(1); opacity: 1; }
+  from { transform: scale(.5); opacity: 0; }
+  70% { transform: scale(1.08); opacity: 1; }
+  to { transform: scale(1); opacity: 1; }
 }
 .theme-transition-glyph-out[data-glyph="sun"] .glyph-rays {
-  animation: theme-sun-rays-close 620ms var(--ease-out) both;
+  animation: theme-sun-rays-close var(--theme-close) var(--theme-fade-in) ease-in-out both;
 }
-.theme-transition[data-phase="hold"] .theme-transition-glyph-in[data-glyph="sun"] .glyph-rays,
-.theme-transition[data-phase="out"] .theme-transition-glyph-in[data-glyph="sun"] .glyph-rays {
-  animation: theme-sun-rays-open 520ms var(--ease-out) both;
+.theme-transition-glyph-in[data-glyph="sun"] .glyph-rays {
+  animation: theme-sun-rays-open var(--theme-open) calc(var(--theme-fade-in) + var(--theme-close)) var(--ease-out) both;
 }
-@keyframes theme-sun-rays-close { from { transform: scale(1); } to { transform: scale(.35); } }
-@keyframes theme-sun-rays-open { from { transform: scale(.35); } to { transform: scale(1); } }
+@keyframes theme-sun-rays-close {
+  from { transform: scale(1) rotate(0deg); opacity: 1; }
+  to { transform: scale(.1) rotate(24deg); opacity: 0; }
+}
+@keyframes theme-sun-rays-open {
+  from { transform: scale(.1) rotate(-24deg); opacity: 0; }
+  70% { transform: scale(1.06) rotate(0deg); opacity: 1; }
+  to { transform: scale(1) rotate(0deg); opacity: 1; }
+}
 
 /* 月亮：落下去 / 升起来。 */
 @keyframes theme-moon-close {

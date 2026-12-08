@@ -569,19 +569,22 @@ function applyAppearance() {
 }
 
 // ═══════════════════════════════════════════
-// 主题切换的过渡：旧主题「关场」→ 遮罩后面换色 → 新主题「开场」
+// 主题切换的过渡：一起淡入 → 旧主题「关场」→ 换色 → 新主题「开场」→ 一起淡出
 // ═══════════════════════════════════════════
-/* 直接翻转太刺眼。切换时先铺一层整页遮罩把眼睛从旧配色里「摘」出来（淡入），
-   在完全盖住的那一刻才真正换主题（页面瞬间换色是看不见的，它藏在遮罩后面），再淡出。
-   整段约 2 秒：淡入 620ms（这段时间里旧主题的图形播自己的「关场」）→ 换色并停 380ms
-   （新主题的图形播自己的「开场」）→ 淡出 900ms。
+/* 直接翻转太刺眼，所以整段分成三步，全在遮罩层上完成：
+   ① 淡入 620ms：遮罩和图形**一起**淡入——图形不能一出现就已经在动，那样像是「闪一下再抖」；
+   ② 换动画 620 + 520ms：淡入结束后旧主题的图形才开始播自己的「关场」；收场的最后一刻换主题
+      （遮罩已盖满，页面换色看不见），新主题的图形紧接着播自己的「开场」；
+   ③ 淡出 900ms：遮罩和图形一起淡出，露出新配色。
+   共约 2.7 秒。
    关键：每个主题只描述自己（颜色 + 一枚图形 + 这套图形的关场 / 开场动画），
    切换时只做「A 的关场 → B 的开场」，所以加第三、第四套主题不用和已有主题两两配对，
-   也不需要在这里枚举任何组合。 */
+   也不需要在这里枚举任何组合。三段时间与 CSS 里的 --theme-* 变量必须一致，测试会比对。 */
 const THEME_SWAP_TIMING = {
-  fadeIn: 620,     // 遮罩由透明到盖满（CSS 里用 ease-in-out，起步别太快）
-  hold: 380,       // 盖满后停一下：换色已完成，让新主题的图形登场、眼睛适应
-  fadeOut: 900,    // 淡出露出新主题
+  fadeIn: 620,     // 遮罩与图形一起淡入（CSS 里用 ease-in-out，起步别太快）
+  close: 620,      // 淡入完成后，旧图形才开始收场（CSS 里用 animation-delay 实现）
+  open: 520,       // 收场结束、换色之后，新图形登场
+  fadeOut: 900,    // 遮罩与图形一起淡出
   safety: 40       // 淡出结束后再留一点余量，确保最后一帧落定再拆层
 };
 let themeTransition = null;
@@ -705,15 +708,18 @@ function playThemeTransition(from, to, applySwitch) {
     themeTransition = null;
   };
   themeTransition = { layer, finish };
+  // 三个阶段各落一个时间点：淡入结束播关场、关场结束换色并播开场、开场结束一起淡出。
+  const closeAt = THEME_SWAP_TIMING.fadeIn;
+  const openAt = closeAt + THEME_SWAP_TIMING.close;
+  const outAt = openAt + THEME_SWAP_TIMING.open;
+  later(() => { layer.dataset.phase = 'close'; }, closeAt);
+  // 旧图形收场结束的那一刻换主题：遮罩早已盖满，用户看不到「啪」的一下。
   later(() => {
-    // 遮罩已经盖满：这一刻换主题，用户看不到「啪」的一下。
     applySwitch();
-    layer.dataset.phase = 'hold';
-  }, THEME_SWAP_TIMING.fadeIn);
-  later(() => layer.dataset.phase = 'out',
-    THEME_SWAP_TIMING.fadeIn + THEME_SWAP_TIMING.hold);
-  later(finish, THEME_SWAP_TIMING.fadeIn + THEME_SWAP_TIMING.hold
-    + THEME_SWAP_TIMING.fadeOut + THEME_SWAP_TIMING.safety);
+    layer.dataset.phase = 'open';
+  }, openAt);
+  later(() => { layer.dataset.phase = 'out'; }, outAt);
+  later(finish, outAt + THEME_SWAP_TIMING.fadeOut + THEME_SWAP_TIMING.safety);
   return themeTransition;
 }
 

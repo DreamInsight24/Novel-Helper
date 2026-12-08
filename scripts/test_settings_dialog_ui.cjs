@@ -243,20 +243,65 @@ assert.match(core, /if \(themeTransition\) return themeTransition;/, 'double cli
 const transitionZ = /#theme-transition\s*\{[^}]*z-index:\s*(\d+)/.exec(css);
 assert.ok(transitionZ && Number(transitionZ[1]) > 80, 'the transition mask sits above dialogs and toasts');
 
-// 三段时长以 JS 里的 THEME_SWAP_TIMING 为准，CSS 必须跟着它，否则淡入没完就换色。
+// 三段时长以 JS 里的 THEME_SWAP_TIMING 为准，CSS 必须跟着它走（用同名 --theme-* 变量），
+// 否则会出现「淡入还没完就开始收场」「开场没播完就淡出」这类错位。
+const timingOf = key => Number(new RegExp('\\n\\s*' + key + ':\\s*(\\d+)').exec(core)[1]);
 const timing = {
-  fadeIn: Number(/fadeIn:\s*(\d+)/.exec(core)[1]),
-  hold: Number(/\n\s*hold:\s*(\d+)/.exec(core)[1]),
-  fadeOut: Number(/fadeOut:\s*(\d+)/.exec(core)[1])
+  fadeIn: timingOf('fadeIn'), close: timingOf('close'),
+  open: timingOf('open'), fadeOut: timingOf('fadeOut')
 };
-assert.match(css, new RegExp(`\\.theme-transition-mask\\s*\\{[^}]*transition: opacity ${timing.fadeIn}ms`),
-  'the mask fades in for the same duration the timeline waits before swapping');
-assert.match(css, new RegExp(`\\[data-phase="out"\\] \\.theme-transition-mask\\s*\\{[^}]*transition-duration: ${timing.fadeOut}ms`),
-  'and fades out for the duration the timeline reserves');
+const layerCss = (() => {
+  const start = css.indexOf('#theme-transition {');
+  assert.ok(start >= 0, 'missing the transition layer');
+  return css.slice(start, css.indexOf('\n}', start));
+})();
+const cssVar = name => {
+  const hit = new RegExp('--' + name + ':\\s*(\\d+)ms').exec(layerCss);
+  assert.ok(hit, 'missing the transition timing variable --' + name);
+  return Number(hit[1]);
+};
+assert.equal(cssVar('theme-fade-in'), timing.fadeIn, 'the mask/glyph fade in for the timeline\'s fadeIn');
+assert.equal(cssVar('theme-close'), timing.close, 'the close animation lasts the timeline\'s close');
+assert.equal(cssVar('theme-open'), timing.open, 'the open animation lasts the timeline\'s open');
+assert.equal(cssVar('theme-fade-out'), timing.fadeOut, 'the fade out lasts the timeline\'s fadeOut');
+assert.match(css, /\.theme-transition-mask\s*\{[^}]*transition: opacity var\(--theme-fade-in\)/,
+  'the mask fades in with the shared fade-in duration');
+assert.match(css, /\[data-phase="out"\] \.theme-transition-mask\s*\{[^}]*transition-duration: var\(--theme-fade-out\)/,
+  'and fades out with the shared fade-out duration');
 assert.ok(timing.fadeOut > timing.fadeIn, 'fading out is slower than fading in, so the change lands softly');
-// 换色必须在遮罩「盖满」之后：先 show（淡入）、再 hold（换色 + 换图标）。
-assert.match(core, /dataset\.phase = 'show'[\s\S]{0,400}?applySwitch\(\);\s*\n?\s*layer\.dataset\.phase = 'hold'/,
-  'the theme is swapped only once the mask covers the page');
+
+// 图形和遮罩一起淡入：不能一出现就已经在动（那样等于「闪一下再抖」）。
+assert.match(css, /\.theme-transition-glyph\s*\{[^}]*opacity: 0;[^}]*transition: opacity var\(--theme-fade-in\)/,
+  'the glyph slots fade in together with the mask');
+assert.match(css, /\[data-phase="show"\] \.theme-transition-glyph,[\s\S]{0,120}?\[data-phase="close"\] \.theme-transition-glyph,[\s\S]{0,120}?\[data-phase="open"\] \.theme-transition-glyph \{ opacity: 1; \}/,
+  'the glyph is fully visible while the close / open animation plays');
+assert.match(css, /\[data-phase="out"\] \.theme-transition-glyph \{\s*\n\s*opacity: 0; transition-duration: var\(--theme-fade-out\)/,
+  'and fades out with the mask once the animation has finished');
+
+// 时序靠动画自己的延迟排：淡入结束后才收场，收场结束后才开场。
+assert.match(core, /const closeAt = THEME_SWAP_TIMING\.fadeIn;/,
+  'the close animation only starts once the fade-in is done');
+assert.match(core, /const openAt = closeAt \+ THEME_SWAP_TIMING\.close;/,
+  'the open animation only starts once the close animation is done');
+assert.match(core, /const outAt = openAt \+ THEME_SWAP_TIMING\.open;/,
+  'the fade-out only starts once the open animation is done');
+assert.match(core, /later\(\(\) => \{\s*\n\s*applySwitch\(\);\s*\n\s*layer\.dataset\.phase = 'open';\s*\n\s*\}, openAt\)/,
+  'the theme is swapped at the exact moment the old glyph has finished closing');
+assert.match(core, /dataset\.phase = 'show'[\s\S]{0,600}?dataset\.phase = 'close'[\s\S]{0,600}?applySwitch\(\)/,
+  'phases run in order: fade in → close → swap');
+
+// 关场 / 开场规则不按阶段挂（切阶段时规则失效会让动画被移除、图形弹回不透明），
+// 起跑时间交给 animation-delay。
+for (const slot of ['out', 'in']) {
+  assert.ok(!new RegExp(`data-phase="[a-z]+"\\][^{]*\\.theme-transition-glyph-${slot}\\[data-glyph=`).test(css),
+    'glyph slot "' + slot + '" must not be gated on a phase (its animation would be dropped mid-flight)');
+}
+const closeRule = /\.theme-transition-glyph-out\[data-glyph="(\w+)"\] \.theme-glyph \{\s*\n\s*animation: theme-\1-close var\(--theme-close\) var\(--theme-fade-in\) ease-in-out/;
+const openRule = /\.theme-transition-glyph-in\[data-glyph="(\w+)"\] \.theme-glyph \{\s*\n\s*animation: theme-\1-open var\(--theme-open\) calc\(var\(--theme-fade-in\) \+ var\(--theme-close\)\)/;
+assert.match(css, closeRule, 'close rules start after the fade-in (delay = --theme-fade-in)');
+assert.match(css, openRule, 'open rules start after the close animation (delay = fade-in + close)');
+assert.ok(!/var\(--theme-close\) var\(--theme-fade-in\) var\(--ease-out\)/.test(css),
+  'close animations use ease-in-out: the steep site-wide ease-out would yank the glyph away right after the fade-in');
 
 // ── 6. 过渡与「哪两个主题」无关：A 关场 → B 开场，不枚举主题对 ──────────
 // 遮罩把目标主题挂在自己身上，里面只用目标主题的变量，所以任何两个主题之间都一样。
@@ -311,8 +356,23 @@ assert.match(css, /\.theme-swatch\s*\{[^}]*linear-gradient\(135deg, var\(--bg\)[
   'the swatch is painted from the theme palette');
 assert.ok(!/\.theme-swatch-(light|dark|winter)/.test(css), 'no per-theme swatch rules');
 
-// 一段约 2 秒的过渡：眼睛来得及适应，不要太快。
-const total = timing.fadeIn + timing.hold + timing.fadeOut;
-assert.ok(total >= 1700 && total <= 2300, `the whole transition lasts about two seconds (got ${total}ms)`);
+// 一段约 2.7 秒的过渡：淡入 + 收场 + 登场 + 淡出，眼睛来得及适应，也不要拖沓。
+const total = timing.fadeIn + timing.close + timing.open + timing.fadeOut;
+assert.ok(total >= 2400 && total <= 3000, `the whole transition lasts about 2.7s (got ${total}ms)`);
+
+// 太阳的重画：不再整个打转（转起来像一团乱转的刺），而是光芒收进圆盘、圆盘收小熄灭。
+assert.match(css, /@keyframes theme-sun-close \{\s*\n\s*from \{ transform: scale\(1\); opacity: 1; \}/,
+  'the sun closes by scaling down in place instead of spinning');
+assert.ok(!/theme-sun-(close|open)[^}]*rotate\(1[0-9]{2}deg\)/.test(css),
+  'the whole sun glyph must not rotate by a large angle');
+assert.match(css, /@keyframes theme-sun-rays-close \{\s*\n\s*from \{ transform: scale\(1\) rotate\(0deg\); opacity: 1; \}/,
+  'the rays retract into the disc (small, controlled rotation only)');
+assert.match(css, /\.theme-transition-glyph-out\[data-glyph="sun"\] \.glyph-rays \{\s*\n\s*animation: theme-sun-rays-close var\(--theme-close\) var\(--theme-fade-in\)/,
+  'the rays close on the same schedule as the disc');
+assert.match(css, /\.theme-transition-glyph-in\[data-glyph="sun"\] \.glyph-rays \{\s*\n\s*animation: theme-sun-rays-open var\(--theme-open\) calc\(var\(--theme-fade-in\) \+ var\(--theme-close\)\)/,
+  'and open on the same schedule too');
+// SVG 分组默认绕 viewBox 左上角缩放，会让光芒往角落里塌——必须显式改成中心。
+assert.match(css, /\.theme-transition-glyph svg g \{[^}]*transform-origin: 50% 50%/,
+  'inner SVG groups scale around their centre');
 
 console.log('settings dialog + theme: all assertions passed');
