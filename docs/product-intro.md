@@ -36,7 +36,7 @@ NovelHelper 是一款**本地优先的小说创作工具**。它以设定管理�
 ### 1.3 获取方式
 
 - **免安装**：从 [GitHub Releases](https://github.com/DreamInsight24/Novel-Helper/releases/latest) 下载 `NovelHelper.exe`，放入可写目录后双击运行；
-- **源码运行**：安装 Python 3.10 或更高版本，执行 `python -m pip install -r app\requirements.txt` 后运行 `python app\run.py`。
+- **源码运行**：安装 Python 3.10 或更高版本后，双击仓库根目录的 `run.bat`——它会建好 `.venv`、问一次 y/N 装依赖再启动。仓库里**不含** `.venv` 与已装依赖，克隆后必须走这一步；也可以手动执行 `py -3 -m venv .venv` → `.venv\Scripts\python.exe -m pip install -r app\requirements.txt` → `.venv\Scripts\python.exe app\run.py`。详见 README 的「从源码运行」。
 
 ## 二、功能总览
 

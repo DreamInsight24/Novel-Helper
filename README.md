@@ -1,5 +1,7 @@
 # NovelHelper
 
+简体中文 · [English](README.en.md)
+
 本地优先的小说创作与管理工具。
 
 ## 主要功能
@@ -10,12 +12,24 @@
 - **润色修订 Agent**：一句话许愿就能改稿——自动生成需求卡与改稿计划，先改一段样例确认方向，再批量局部改写并分层审核；按段落 ID 与原文哈希合并，越界返回直接丢弃；默认 3 轮内收敛、最多 5 轮，可随时保留、换一版、回滚或继续提要求。
 - **AI 只做辅助**：工作站只整理与操作设定，不代写正文；稿件处理的修订参数仍可按模式配置，本次用哪个模型、多强的推理在发送前临时选。
 - **接口自由**：支持 DeepSeek、OpenAI、OpenRouter、SiliconFlow、Moonshot/Kimi、阿里云百炼、智谱 GLM，以及任意 OpenAI 兼容接口。
-- **开箱即用**：提供免安装的 Windows 单文件 EXE，不需要 Python 环境。
+- **两种获取方式**：EXE 免安装、不需要 Python（[下载即用版](#下载即用版windows-exe)）；源码运行需要 Python 3.10+ 与本地虚拟环境（[从源码运行](#从源码运行)）。
 
 ## 快速开始
 
-- 不想装 Python：从 [最新版本](https://github.com/DreamInsight24/Novel-Helper/releases/latest) 下载 `NovelHelper.exe`，放进可写目录后双击运行，详见[下载即用版](#下载即用版windows-exe)。
-- 想改代码：安装 Python 3.10 或更高版本，执行 `python -m pip install -r app\requirements.txt`，再执行 `python app\run.py`，详见[从源码运行](#从源码运行)。
+- **只想用**：从 [最新版本](https://github.com/DreamInsight24/Novel-Helper/releases/latest) 下载 `NovelHelper.exe`，放进可写目录后双击运行。不需要 Python，也不需要安装，详见[下载即用版](#下载即用版windows-exe)。
+- **想改代码**：装好 Python 3.10+（安装时勾选 *Add python.exe to PATH*），在仓库根目录双击 `run.bat`。它会在第一次运行时创建 `.venv`、问一句 y/N 是否安装依赖，然后启动，详见[从源码运行](#从源码运行)。
+- **注意**：克隆下来的仓库**只有源码**，`.venv/` 与依赖都不在里面（`.venv/` 已写进 `.gitignore`）。所以「拉下来直接跑」是不成立的，第一次必须创建虚拟环境并安装依赖——`run.bat` 就是把这步做成一次确认。
+
+## 环境要求
+
+| 项目 | 要求 | 说明 |
+|---|---|---|
+| 操作系统 | Windows 10 / 11（x64） | 窗口模式与 EXE 只在 Windows 上验证；`--no-window` 只起 HTTP 服务 |
+| Python | **3.10 或更高** | 只有源码运行需要，EXE 版不需要 |
+| WebView2 | Microsoft Edge WebView2 Runtime | 只有窗口模式需要；Windows 11 与较新的 Windows 10 一般已内置，缺失时程序会提示安装地址 |
+| 依赖 | `app/requirements.txt` | PyYAML 必需；pywebview 仅窗口模式需要；openai 可选，未装时回退标准库 urllib |
+| 磁盘 | 源码约 3 MB，`.venv` 与依赖约 60–100 MB | 另需可写的数据目录（默认 `app/data`、`app/workspace`） |
+| 网络 | 首次安装依赖需要联网 | 之后只在调用 AI 接口时联网 |
 
 ## 使用声明
 
@@ -52,19 +66,70 @@ $env:NOVELHELPER_HOME = "D:\NovelHelperData"
 
 ## 从源码运行
 
-### Windows
+仓库只带源码：`.venv/`、已安装的依赖、`app/data/` 都不在仓库里（都在 `.gitignore` 中）。下面两种方式任选一种，第一次运行都要先建虚拟环境并装依赖。
 
-1. 安装 Python 3.10 或更高版本。
-2. 在仓库根目录安装依赖并启动：
+### 方式 A：一键脚本（推荐）
 
-   ```powershell
-   python -m pip install -r app\requirements.txt
-   python app\run.py
-   ```
+在仓库根目录双击 `run.bat`，或在命令行里执行：
 
-3. 按首次引导选择接口、填写 API Key 并选择模型。可以跳过，稍后在左下角齿轮 → 设置里配置。
+```bat
+run.bat
+```
 
-仓库不提供 `.bat` 启动脚本；源码运行统一使用 `python app\run.py`，需要固定端口或只启动服务时在命令后加参数。
+脚本会依次做：
+
+1. 找可用的 Python（先试 `py -3`，再试 `python`），并检查版本 ≥ 3.10；
+2. 没有 `.venv` 就创建；已有就直接用；
+3. 自检依赖（`import yaml, webview`），缺了会**先问 `y/N`** 再执行 `pip install -r app\requirements.txt`——它不会偷偷往系统 Python 里装东西；
+4. 用 `.venv` 里的 Python 启动 `app\run.py`，参数原样传给程序。
+
+常用写法：
+
+```bat
+run.bat                  :: 打开桌面窗口
+run.bat --no-window      :: 只启动本地服务（控制台会打印地址）
+run.bat --port 9000      :: 指定端口
+run.bat --debug          :: 调试模式，数据隔离在 app\debug
+run.bat --reinstall      :: 强制重装依赖（这个参数不会传给 run.py）
+```
+
+### 方式 B：手动执行
+
+```powershell
+# 1. 创建虚拟环境（只需一次）
+py -3 -m venv .venv
+
+# 2. 安装依赖（只需一次，依赖清单变了再装）
+.venv\Scripts\python.exe -m pip install -r app\requirements.txt
+
+# 3. 启动
+.venv\Scripts\python.exe app\run.py
+```
+
+也可以先激活环境（`.venv\Scripts\activate`）再执行 `python app\run.py`，效果相同。**不建议**直接往系统 Python 里 `pip install`：不同项目的依赖版本会互相覆盖，出问题也很难复现。
+
+### 依赖说明
+
+| 包 | 是否必需 | 用途 |
+|---|---|---|
+| `PyYAML` | 必需 | 配置与本地化文件解析 |
+| `pywebview` | 窗口模式必需 | 桌面窗口（Windows 上还会连带装 pythonnet）；只跑 `--no-window` 可以不装 |
+| `openai` | 可选 | 装了就走官方 SDK，没装时自动回退标准库 `urllib` 调用接口 |
+
+升级代码后一般**不需要**重装依赖；只有 `app/requirements.txt` 变了才需要重新执行一次安装，`run.bat` 每次启动都会自检。
+
+### 启动不起来时
+
+| 现象 | 处理 |
+|---|---|
+| 提示 `没有找到可用的 Python` | 装 Python 3.10+，安装时勾选 *Add python.exe to PATH*；或直接用 `py -3` 启动器 |
+| 提示版本低于 3.10 | 用 `py -3.12` 之类装一个新版本，再运行 `run.bat` |
+| 弹出「无法加载 pywebview 桌面组件」 | 依赖没装进 `.venv`：`.venv\Scripts\python.exe -m pip install -r app\requirements.txt` |
+| 弹出 WebView2 安装提示 | 装 [Microsoft Edge WebView2 Runtime](https://go.microsoft.com/fwlink/p/?LinkId=2124703)；或先用 `run.bat --no-window` 在浏览器里打开 |
+| 端口被占用 | 换 `run.bat --port 9000`，或删掉配置里的固定端口改用自动分配 |
+| `pip install` 卡住或失败 | 换镜像重试：`.venv\Scripts\python.exe -m pip install -r app\requirements.txt -i https://pypi.tuna.tsinghua.edu.cn/simple` |
+
+启动细节见 `log/` 下最新的日志文件，自检可用 `run.bat --check`。
 
 ### 命令行启动
 
@@ -73,6 +138,8 @@ python app/run.py                  # 打开桌面窗口
 python app/run.py --port 9000      # 本次使用固定端口
 python app/run.py --no-window      # 只启动本地服务（源码运行时在控制台查看地址）
 ```
+
+第一次启动会进入[首次引导](#首次引导)：选择语言、填接口与 API Key、选模型。可以跳过，稍后在左下角齿轮 → 设置里配置。
 
 不使用 `--port` 时，程序会读取全局配置 `app/data/config.json` 的端口设置。默认使用 `port_mode=auto`，由系统分配空闲端口；固定端口冲突会直接报错退出，不会自动换端口，也不会打开浏览器。`--no-browser` 仍可用，但已弃用，等同 `--no-window`。
 
@@ -235,30 +302,32 @@ PyInstaller 的程序文件会解包到系统临时目录，但数据不会写�
 
 调试模式只能通过命令行启动，使用独立的 `app/debug/`（EXE 版为 EXE 旁边的 `debug/`）数据、输出和日志目录，与正式版本互不共享。界面会显示 `DEBUG` 标识。
 
-```bash
-python app/run.py --debug
-python app/run.py --debug --port 8790
+```bat
+run.bat --debug
+run.bat --debug --port 8790
 ```
+
+等价于 `.venv\Scripts\python.exe app\run.py --debug`（用 `run.bat` 可以省掉记住虚拟环境路径）。
 
 调试模式同样默认自动分配端口，可用 `--port` 临时指定固定端口。清理调试模式产生的全部文件：
 
-```bash
-python app/run.py --clean-debug
+```bat
+.venv\Scripts\python.exe app\run.py --clean-debug
 ```
 
 `app/debug/` 已加入 `.gitignore`。
 
 ## 自检
 
-```bash
-python app/selftest.py
+```bat
+.venv\Scripts\python.exe app\selftest.py
 ```
 
 自检使用临时目录，不联网、不修改真实数据。
 
 ## 打包 Windows EXE
 
-本项目只保留一种 EXE 打包方式：[PyInstaller](https://pyinstaller.org/) 单文件构建，配置为 `NovelHelper.spec`。它会把 Python、`openai`、`pywebview`/pythonnet 依赖、图标、开屏页和网页资源一起打进单个 `NovelHelper.exe`。EXE 使用窗口子系统（`console=False`），双击不会弹出控制台；仓库不提供 `.bat` 启动脚本，也不维护其他打包器配置。
+本项目只保留一种 EXE 打包方式：[PyInstaller](https://pyinstaller.org/) 单文件构建，配置为 `NovelHelper.spec`。它会把 Python、`openai`、`pywebview`/pythonnet 依赖、图标、开屏页和网页资源一起打进单个 `NovelHelper.exe`。EXE 使用窗口子系统（`console=False`），双击不会弹出控制台；仓库里的批处理只有开发用的 `run.bat`（源码启动器，见[从源码运行](#从源码运行)），不维护其他打包器配置。
 
 ### 本地打包
 

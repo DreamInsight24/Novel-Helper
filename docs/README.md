@@ -42,6 +42,7 @@ scripts/
 | 路径 | 职责 | 是否长期维护 |
 |---|---|---|
 | `docs/README.md` | 文档规范本身 | 是 |
+| `README.md` / `README.en.md` | 仓库门面：环境要求、源码运行（含 `.venv` 与 `run.bat`）、EXE、打包、许可。两份必须同步修改 | 是 |
 | `docs/product-intro.md` | 面向使用者的产品功能介绍 | 是 |
 | `docs/architecture.md` | 代码结构、包边界、行为不变约束、迁移记录 | 是 |
 | `docs/code-map.md` | 面向 AI Agent 的功能 → 文件/函数映射、API 路由与数据布局 | 是 |
