@@ -361,8 +361,14 @@ assert.ok(!/class: 'theme-choice'[\s\S]{0,400}?dataset: \{ theme: theme\.id \}/.
   'the button background follows the current theme, not the previewed one (a row of black chips on a light dialog looks broken)');
 assert.match(configJs, /class: 'theme-swatch', 'aria-hidden': 'true', dataset: \{ theme: theme\.id \}/,
   'the swatch is the only element that carries the previewed theme');
+assert.match(configJs, /class: 'theme-swatch'[\s\S]{0,140}?themeGlyph\(themeGlyphOf\(theme\.id\)\)/,
+  'the swatch also shows that theme\'s glyph on top of the two-tone background');
 assert.match(css, /\.theme-swatch\s*\{[^}]*linear-gradient\(135deg, var\(--bg\) 0 58%, var\(--panel\) 58% 100%\)/,
   'the swatch stays the two-tone page / panel preview');
+assert.match(css, /\.theme-swatch\s*\{[^}]*color: var\(--glyph\)/,
+  'and draws the glyph in that theme\'s own glyph colour');
+assert.match(css, /\.theme-swatch \.theme-glyph\s*\{[^}]*width: 17px/,
+  'the glyph is scaled down to fit the chip');
 assert.match(css, /\.theme-choice\s*\{[^}]*background: var\(--panel\)/,
   'buttons are painted with the current theme panel');
 assert.ok(!/\.theme-choice\s*\{[^}]*color:\s*var\(--glyph\)/.test(css), 'the button text is not the previewed theme colour');

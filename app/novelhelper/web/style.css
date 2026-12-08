@@ -823,7 +823,8 @@ th.axis-th:hover { color: var(--accent); text-decoration: underline; }
 
 /* 主题选择：按钮跟着当前主题（底色 / 字色 / 选中框都用当前这套），
    预览放在左边那一小格里——那格自己挂着目标主题的 data-theme，
-   于是左半边是它的页面色、右半边是它的卡片色，一眼就能看出两套配色的关系。
+   于是背景是它的「页面色 + 卡片色」斜面双色，上面压着这套主题自己的图形（颜色取 --glyph）。
+   图形正好落在双色的交界上：一半在页面色、一半在卡片色，两种底色一起看得到。
    按钮本身别挂 data-theme：否则一排按钮会各亮各的，在浅色界面上像几块黑贴纸。 */
 .theme-choices { display: flex; gap: 10px; flex-wrap: wrap; }
 .theme-choice {
@@ -835,9 +836,16 @@ th.axis-th:hover { color: var(--accent); text-decoration: underline; }
 .theme-choice[aria-checked="true"] { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); font-weight: 600; }
 .theme-choice:focus-visible { outline: var(--ring); outline-offset: 2px; }
 .theme-swatch {
+  display: grid; place-items: center;
   width: 34px; height: 26px; border-radius: 6px; border: 1px solid rgba(120, 130, 150, .45);
   background: linear-gradient(135deg, var(--bg) 0 58%, var(--panel) 58% 100%);
+  color: var(--glyph);
 }
+/* 小格里那枚图形：缩到 17px，线加粗一点，否则 1.7 的细线在这个尺寸下几乎看不清。 */
+.theme-swatch .theme-glyph { width: 17px; height: 17px; filter: none; }
+.theme-swatch .theme-glyph line,
+.theme-swatch .theme-glyph path,
+.theme-swatch .theme-glyph circle { stroke-width: 3; }
 
 /* ── 主题切换的过渡 ────────────────────────────
    切换只有三步：遮罩和图形一起淡入 → 旧主题的图形播「关场」、收场时换色、新图形播「开场」

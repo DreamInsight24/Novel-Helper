@@ -502,7 +502,9 @@ function settingsPaneAppearance(pane) {
           node.setAttribute('aria-checked', String(node.dataset.themeId === theme.id)));
       }
     },
-      h('span', { class: 'theme-swatch', 'aria-hidden': 'true', dataset: { theme: theme.id } }),
+      // 左格：这套主题的「页面色 + 卡片色」双色底，上面压着它自己的图形（颜色取 --glyph）。
+      h('span', { class: 'theme-swatch', 'aria-hidden': 'true', dataset: { theme: theme.id } },
+        themeGlyph(themeGlyphOf(theme.id))),
       h('span', { text: i18n.t(theme.labelKey) })));
   });
   themeCard.appendChild(choices);
