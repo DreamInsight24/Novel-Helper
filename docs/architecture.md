@@ -184,7 +184,7 @@ app/novelhelper/
 - 稿件处理章节栏的「+」调用 `POST /api/chapters/new` → `project.create_chapter`：新建空白 `.txt` 后重写 `.chapters.json`，把新章节固定到末尾。没有显式顺序时先记录当前顺序再追加，避免按 mtime 排序把新章顶到最前；AI 生成章节仍沿用 `write_chapter` 的置顶行为。
 - 写作模式顺序在前端 `web/core.js::orderWriteModes` 统一为「draft → outline → logic → brainstorm」，内置模式按固定名次排序，自定义模式保持原相对顺序排在其后；`prompts.DEFAULT_MODES` 同步调整，新小说从源头就是同一顺序。模式页与工作站共用该排序。
 - AI 辅助面板高度由 `--agent-h` 控制（默认 `clamp(420px, calc(100vh - 320px), 900px)`，保证输入栏落在首屏），正文栏 `min-height` 跟随同一变量使两栏等高；面板底部 `.manuscript-agent-resizer` 用 Pointer Events 拖动改高度（底边跟随指针，向下拖变高；键盘 ↑/↓、双击复位），像素值存进 `state.json` 的 `textPanel.assistantHeight`。窄屏（≤1180px）上下堆叠时改用 50vh 起始。
-- 封面取景在浏览器内完成：`web/core.js::coverCropFit` 是纯函数，按「铺满取景框」的最小比例乘 zoom 计算图片位置，并把平移量夹紧到不露白边的区间，同时给出取景框对应的原图矩形；`cropCoverImage` 用 canvas 按该矩形输出 720×960 JPEG（先铺白底处理透明 PNG），再走原来的 `/api/novels/cover` 上传。取景弹窗单独挂在 `#overlay-root` 上，不经过 `modal()` 的清空逻辑，因此不会把下层的「编辑信息」关掉；Esc 只关取景层。
+- 封面取景在浏览器内完成：`web/core.js::coverCropFit` 是纯函数，按「铺满取景框」的最小比例乘 zoom 计算图片位置，并把平移量夹紧到不露白边的区间，同时给出取景框对应的原图矩形；`cropImage(file, options)` 用 canvas 按该矩形输出 JPEG（先铺白底处理透明 PNG）。同一个取景器被两处复用：`cropCoverImage()` 走封面那组尺寸（框 252×336、输出 720×960），`cropPortraitImage()` 走人物头像 / 设定图那组（框 216×288、输出 600×800，都是 3:4，跟档案里的缩略图一致）；框的尺寸写在 `options.stage` 上并落到元素的行内样式（CSS 里的 252×336 只是封面默认值），标题 / 说明 / 按钮文案也从 `options` 传入。取景弹窗单独挂在 `#overlay-root` 上，不经过 `modal()` 的清空逻辑，因此不会把下层的「编辑信息」「新建人物」关掉；Esc 只关取景层，取消时 `cropPortraitImage` 返回 `null`，调用方保持原来那张图。
 
 ### v2612.1 工作站页内对话列表
 

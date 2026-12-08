@@ -56,6 +56,13 @@ cloud.upload: 上传到云端
 cloud.uploaded: 已放进待上传队列，云端接入后自动推送
 errors.cloud_not_found: 云端没有这个角色。
 errors.novel_not_open: 请先打开一部作品。
+records.crop_desc: 拖动图片移动取景，滚轮或滑杆缩放；取景框内不会留白。
+records.crop_failed: 无法读取这张图片，请换一张试试。
+records.crop_reset: 重置
+records.crop_title: 调整肖像
+records.crop_use: 使用这张
+records.crop_viewport: 肖像取景框
+records.crop_zoom: 缩放
 records.profile_age: 年龄
 records.profile_avatar: 头像
 records.profile_basic: 基本信息
@@ -64,6 +71,7 @@ records.profile_card_failed: '存为角色卡失败：{reason}'
 records.profile_card_saved: 已存为角色卡「{name}」
 records.profile_created: 已新建人物「{name}」
 records.profile_create: 新建人物
+records.profile_cropping: 正在调整取景…
 records.profile_gender: 性别
 records.profile_hint: 保存后会整理成一条 Markdown 设定。
 records.profile_markdown_hint: 保存后生成 Markdown 正文。

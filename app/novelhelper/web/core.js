@@ -1250,11 +1250,15 @@ function novelCoverImage(item) {
 }
 
 // ═══════════════════════════════════════════
-// 封面取景：导入前在 3:4 取景框里拖动 / 缩放，取景框内始终铺满图片
+// 取景裁剪：导入前在框里拖动 / 缩放，框内始终铺满图片
+// 小说封面与人物肖像都用这一套，只是框的尺寸、输出尺寸和文案不同。
 // ═══════════════════════════════════════════
 const COVER_CROP_MAX_ZOOM = 4;
 const COVER_CROP_SIZE = { width: 252, height: 336 };
 const COVER_CROP_OUTPUT = { width: 720, height: 960 };
+/** 人物肖像：取景框小一点，输出 600×800（同样是 3:4，跟档案里的缩略图一致）。 */
+const PORTRAIT_CROP_SIZE = { width: 216, height: 288 };
+const PORTRAIT_CROP_OUTPUT = { width: 600, height: 800 };
 
 /**
  * 取景框与图片的几何关系。zoom=1 表示「刚好铺满取景框」，
@@ -1286,14 +1290,27 @@ function coverCropFit(natural, stage, zoom, dx, dy) {
 }
 
 /**
- * 选择图片后先取景：拖动移动、滚轮/滑杆缩放，确认后输出 720×960 的 3:4 JPEG。
+ * 选择图片后先取景：拖动移动、滚轮/滑杆缩放，确认后按 `options.output` 裁成 JPEG。
  * 取消或读图失败时 resolve(null)。
+ * `options` 里可以换框与输出的尺寸、以及标题 / 说明 / 按钮这四类文案：
+ * 默认是小说封面（720×960，3:4），人物肖像走 `cropPortraitImage()`。
  */
-function cropCoverImage(file) {
+function cropImage(file, options) {
+  const opts = options || {};
+  const stageSize = opts.stage || COVER_CROP_SIZE;
+  const output = opts.output || COVER_CROP_OUTPUT;
+  const label = (key, fallback) => i18n.t(key || fallback);
+  const titleText = label(opts.titleKey, 'novels.crop_title');
+  const descText = label(opts.descKey, 'novels.crop_desc');
+  const viewportText = label(opts.viewportKey, 'novels.crop_viewport');
+  const zoomText = label(opts.zoomKey, 'novels.crop_zoom');
+  const resetText = label(opts.resetKey, 'novels.crop_reset');
+  const useText = label(opts.useKey, 'novels.crop_use');
+  const failedText = label(opts.failedKey, 'novels.crop_failed');
   return new Promise((resolve, reject) => {
     let url = '';
     try { url = URL.createObjectURL(file); }
-    catch (e) { reject(new Error(i18n.t('novels.crop_failed'))); return; }
+    catch (e) { reject(new Error(failedText)); return; }
     let released = false;
     const release = () => {
       if (released) return;
@@ -1301,16 +1318,16 @@ function cropCoverImage(file) {
       try { URL.revokeObjectURL(url); } catch (e) { /* 已经释放 */ }
     };
     const image = new Image();
-    image.onerror = () => { release(); reject(new Error(i18n.t('novels.crop_failed'))); };
+    image.onerror = () => { release(); reject(new Error(failedText)); };
     image.onload = () => {
       const natural = { width: image.naturalWidth, height: image.naturalHeight };
       if (!natural.width || !natural.height) {
         release();
-        reject(new Error(i18n.t('novels.crop_failed')));
+        reject(new Error(failedText));
         return;
       }
       let zoom = 1, dx = 0, dy = 0;
-      let fit = coverCropFit(natural, COVER_CROP_SIZE, zoom, dx, dy);
+      let fit = coverCropFit(natural, stageSize, zoom, dx, dy);
       let settled = false;
       const finish = value => {
         if (settled) return;
@@ -1322,16 +1339,17 @@ function cropCoverImage(file) {
       const photo = h('img', { class: 'cover-crop-photo', alt: '', draggable: 'false', src: url });
       const stage = h('div', {
         class: 'cover-crop-stage', tabindex: '0', role: 'application',
-        'aria-label': i18n.t('novels.crop_viewport')
+        'aria-label': viewportText,
+        style: 'width: ' + stageSize.width + 'px; height: ' + stageSize.height + 'px'
       }, photo);
       const slider = h('input', {
         type: 'range', min: '100', max: String(COVER_CROP_MAX_ZOOM * 100), step: '1', value: '100',
-        'aria-label': i18n.t('novels.crop_zoom')
+        'aria-label': zoomText
       });
       const zoomLabel = h('span', { class: 'small muted cover-crop-zoom-label', text: '100%' });
 
       function apply() {
-        fit = coverCropFit(natural, COVER_CROP_SIZE, zoom, dx, dy);
+        fit = coverCropFit(natural, stageSize, zoom, dx, dy);
         dx = fit.dx; dy = fit.dy;
         photo.style.width = fit.width + 'px';
         photo.style.height = fit.height + 'px';
@@ -1346,8 +1364,8 @@ function cropCoverImage(file) {
       const reset = () => { zoom = 1; dx = 0; dy = 0; apply(); };
       const renderCrop = () => {
         const canvas = document.createElement('canvas');
-        canvas.width = COVER_CROP_OUTPUT.width;
-        canvas.height = COVER_CROP_OUTPUT.height;
+        canvas.width = output.width;
+        canvas.height = output.height;
         const ctx = typeof canvas.getContext === 'function' ? canvas.getContext('2d') : null;
         if (!ctx) return '';
         // 先铺白底：带透明通道的 PNG 不会变成黑块。
@@ -1413,10 +1431,10 @@ function cropCoverImage(file) {
         closeDialog();
       };
       const useButton = h('button', {
-        class: 'primary', text: i18n.t('novels.crop_use'), dataset: { noclose: '1' },
+        class: 'primary', text: useText, dataset: { noclose: '1' },
         onclick: () => {
           const dataUrl = renderCrop();
-          if (!dataUrl) { toast(i18n.t('novels.crop_failed'), 'err'); return; }
+          if (!dataUrl) { toast(failedText, 'err'); return; }
           finish(dataUrl);
           closeDialog();
         }
@@ -1425,10 +1443,10 @@ function cropCoverImage(file) {
         h('div', { class: 'cover-crop-frame' }, stage),
         h('div', { class: 'cover-crop-controls' },
           h('label', { class: 'cover-crop-zoom' },
-            h('span', { class: 'small muted', text: i18n.t('novels.crop_zoom') }),
+            h('span', { class: 'small muted', text: zoomText }),
             slider, zoomLabel),
-          h('button', { type: 'button', class: 'mini', text: i18n.t('novels.crop_reset'), onclick: reset })),
-        h('p', { class: 'small muted', text: i18n.t('novels.crop_desc') }));
+          h('button', { type: 'button', class: 'mini', text: resetText, onclick: reset })),
+        h('p', { class: 'small muted', text: descText }));
       const foot = h('div', { class: 'dlg-foot' },
         h('button', { text: i18n.t('common.cancel'), onclick: closeDialog }),
         useButton);
@@ -1438,8 +1456,8 @@ function cropCoverImage(file) {
       });
       const dialog = h('div', {
         class: 'dialog', role: 'dialog', 'aria-modal': 'true',
-        'aria-label': i18n.t('novels.crop_title'), dataset: { size: 'form' }
-      }, h('h3', { text: i18n.t('novels.crop_title') }), body, foot);
+        'aria-label': titleText, dataset: { size: 'form' }
+      }, h('h3', { text: titleText }), body, foot);
       dialog.addEventListener('keydown', event => {
         if (event.key !== 'Tab') return;
         const controls = [...dialog.querySelectorAll('button, input, [tabindex="0"]')]
@@ -1457,6 +1475,22 @@ function cropCoverImage(file) {
       requestAnimationFrame(() => { if (!closed) useButton.focus({ preventScroll: true }); });
     };
     image.src = url;
+  });
+}
+
+/** 小说封面：720×960（3:4）。 */
+function cropCoverImage(file) {
+  return cropImage(file, {});
+}
+
+/** 人物肖像（头像 / 设定图）：600×800（3:4），框比封面小一圈。 */
+function cropPortraitImage(file) {
+  return cropImage(file, {
+    stage: PORTRAIT_CROP_SIZE, output: PORTRAIT_CROP_OUTPUT,
+    titleKey: 'records.crop_title', descKey: 'records.crop_desc',
+    viewportKey: 'records.crop_viewport', zoomKey: 'records.crop_zoom',
+    resetKey: 'records.crop_reset', useKey: 'records.crop_use',
+    failedKey: 'records.crop_failed'
   });
 }
 

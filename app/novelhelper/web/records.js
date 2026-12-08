@@ -710,18 +710,7 @@ function recordImageUrl(name) {
   return name ? '/api/media/' + encodeURIComponent(name) : '';
 }
 
-/** 把一个文件读成 data URL，交给服务端存成小说素材。 */
-function readImageDataUrl(file) {
-  return new Promise((resolve, reject) => {
-    if (typeof FileReader === 'undefined') { reject(new Error(i18n.t('records.profile_upload_failed', {reason: 'FileReader'}))); return; }
-    const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result || ''));
-    reader.onerror = () => reject(new Error(i18n.t('records.profile_upload_failed', {reason: 'read'})));
-    reader.readAsDataURL(file);
-  });
-}
-
-/** 头像 / 设定图各一张：选图即上传，填写区只保留文件名。 */
+/** 头像 / 设定图各一张：选图后先取景（拖动 / 缩放），确认即上传，填写区只保留文件名。 */
 function profileImageField(labelKey, key, profile, onChange) {
   const box = h('div', { class: 'profile-image' });
   const preview = h('img', { class: 'profile-image-preview', alt: '' });
@@ -732,14 +721,21 @@ function profileImageField(labelKey, key, profile, onChange) {
     onchange: async event => {
       const picked = event.target.files && event.target.files[0];
       if (!picked) return;
-      hint.textContent = i18n.t('records.profile_uploading');
+      hint.textContent = i18n.t('records.profile_cropping');
       try {
-        const dataUrl = await readImageDataUrl(picked);
+        // 和小说封面同一套取景：拖动、滚轮 / 滑杆缩放，确认后裁成 3:4 再上传。
+        // 返回 null 表示在取景框里取消了，什么都不做（原来的图保持不变）。
+        const dataUrl = await cropPortraitImage(picked);
+        if (!dataUrl) { hint.textContent = profile[key] || i18n.t('records.profile_no_image'); return; }
+        hint.textContent = i18n.t('records.profile_uploading');
         const res = await api('/api/media/upload', { method: 'POST', body: { data_url: dataUrl, kind: key } });
         profile[key] = res.name || '';
         onChange();
       } catch (error) {
         hint.textContent = i18n.t('records.profile_upload_failed', { reason: error.message });
+      } finally {
+        // 允许再选同一张图重来：不清空的话 change 不会触发。
+        event.target.value = '';
       }
     }
   });

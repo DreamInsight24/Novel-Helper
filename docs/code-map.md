@@ -287,7 +287,7 @@ log/                               # 日志（配置 paths.log_dir）
 | 侧栏 / 列表收起 | `web/core.js`: sidebarCollapsed、applySidebarState、setSidebarCollapsed、applyAppearance；`web/index.html`: #sidebar-handle；`web/workstation.js`: ws-rail-handle；`web/manuscript.js`: manuscript-rail-handle；`web/style.css`: --sidebar-w / --rail-w / --agent-w、.edge-handle | 浏览器验收截图 |
 | 手动新建章节 | `web/manuscript.js`: createChapter；`project/_outputs.py`: create_chapter；`server/_api.py`: /api/chapters/new | `scripts/test_chapters.py`、`scripts/test_setting_io.py` |
 | 稿件处理三栏与栏宽 | `web/manuscript.js`: viewManuscript（.manuscript-page）、assistantPanel；`web/core.js`: applyAppearance；`web/config.js`: appearance-fields；`web/style.css`: --rail-w / --agent-w、.manuscript-editor | `scripts/test_manuscript_ui.cjs`、浏览器验收截图 |
-| 封面取景与裁剪 | `web/core.js`: coverCropFit、cropCoverImage；`web/style.css`: .cover-crop* | `scripts/test_cover_crop_ui.cjs`、浏览器验收截图 |
+| 取景与裁剪 | `web/core.js`: coverCropFit、cropImage（共用取景器）、cropCoverImage（封面 720×960）、cropPortraitImage（人物头像 / 设定图 600×800）；`web/style.css`: .cover-crop* | `scripts/test_cover_crop_ui.cjs`、浏览器验收截图 |
 
 ## 设定横栏与分组排序、恢复
 

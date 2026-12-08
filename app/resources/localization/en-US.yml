@@ -56,6 +56,13 @@ cloud.upload: Upload to cloud
 cloud.uploaded: Queued for upload; it will sync once the cloud service is live
 errors.cloud_not_found: That character is not in the cloud library.
 errors.novel_not_open: Open a novel first.
+records.crop_desc: Drag the image to move the frame, scroll or use the slider to zoom; the frame never shows blank space.
+records.crop_failed: Could not read that image; please try another one.
+records.crop_reset: Reset
+records.crop_title: Frame the portrait
+records.crop_use: Use this image
+records.crop_viewport: Portrait frame
+records.crop_zoom: Zoom
 records.profile_age: Age
 records.profile_avatar: Portrait
 records.profile_basic: Basics
@@ -64,6 +71,7 @@ records.profile_card_failed: 'Could not save the card: {reason}'
 records.profile_card_saved: 'Saved the card "{name}"'
 records.profile_created: Created the character "{name}"
 records.profile_create: Create character
+records.profile_cropping: Framing…
 records.profile_gender: Gender
 records.profile_hint: Saving turns these basics into one Markdown setting.
 records.profile_markdown_hint: Saving writes a Markdown body.

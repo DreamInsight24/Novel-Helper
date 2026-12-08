@@ -59,4 +59,42 @@ assert.equal(panned.x, 0);
 assert.equal(panned.source.x, 0);
 assert.equal(panned.dx, 42);
 
+// ── 人物肖像：同一套取景几何，3:4，框小一点、输出小一点 ──────────────
+const portraitStage = JSON.parse(run('JSON.stringify(PORTRAIT_CROP_SIZE)'));
+const portraitOutput = JSON.parse(run('JSON.stringify(PORTRAIT_CROP_OUTPUT)'));
+assert.ok(portraitStage.width < stage.width, 'the portrait frame is smaller than the cover frame');
+assert.ok(Math.abs(portraitStage.width / portraitStage.height - 3 / 4) < 1e-6,
+  'the portrait frame is 3:4 as well (the profile previews are 3 / 4)');
+assert.ok(Math.abs(portraitOutput.width / portraitOutput.height - 3 / 4) < 1e-6,
+  'and the portrait output keeps the same ratio');
+const portraitFit = (natural, zoom, dx, dy) => JSON.parse(run(
+  `JSON.stringify(coverCropFit(${JSON.stringify(natural)}, ${JSON.stringify(portraitStage)}, ${zoom}, ${dx}, ${dy}))`));
+for (const natural of [{ width: 400, height: 400 }, { width: 4000, height: 1000 }, { width: 1000, height: 4000 }]) {
+  for (const zoom of [1, 2, 4]) {
+    const g = portraitFit(natural, zoom, 60, -40);
+    assert.ok(g.x <= 1e-6 && g.y <= 1e-6, 'portrait: image starts at or before the frame origin');
+    assert.ok(g.x + g.width >= portraitStage.width - 1e-6, 'portrait: image covers the right edge');
+    assert.ok(g.y + g.height >= portraitStage.height - 1e-6, 'portrait: image covers the bottom edge');
+    assert.ok(Math.abs(g.source.width / g.source.height - 3 / 4) < 1e-6, 'portrait: crop keeps 3:4');
+  }
+}
+
+// 取景框与输出尺寸都从参数来，肖像走自己的那一组，封面不受影响。
+const coreSource = fs.readFileSync(path.join(__dirname, '../app/novelhelper/web/core.js'), 'utf8');
+assert.match(coreSource, /function cropImage\(file, options\)[\s\S]{0,400}?const stageSize = opts\.stage \|\| COVER_CROP_SIZE/,
+  'the cropper is parameterised by stage / output size');
+assert.match(coreSource, /function cropPortraitImage\(file\) \{\s*\n\s*return cropImage\(file, \{[\s\S]{0,400}?stage: PORTRAIT_CROP_SIZE, output: PORTRAIT_CROP_OUTPUT/,
+  'portraits reuse the same cropper with their own frame and output');
+assert.match(coreSource, /style: 'width: ' \+ stageSize\.width \+ 'px; height: ' \+ stageSize\.height \+ 'px'/,
+  'the stage element takes its size from the options (the CSS default is the cover frame)');
+
+// 人物肖像选图后必须先取景再上传：直接读原图上传就退回「不能调整」的老样子。
+const recordsSource = fs.readFileSync(path.join(__dirname, '../app/novelhelper/web/records.js'), 'utf8');
+assert.match(recordsSource, /const dataUrl = await cropPortraitImage\(picked\);[\s\S]{0,400}?api\('\/api\/media\/upload'/,
+  'the portrait is framed before it is uploaded');
+assert.match(recordsSource, /if \(!dataUrl\) \{ hint\.textContent = profile\[key\]/,
+  'cancelling the frame keeps the previous image');
+assert.ok(!/readImageDataUrl/.test(recordsSource), 'the raw-file shortcut is gone');
+
 console.log('PASS: cover crop always fills the 3:4 frame, keeps its aspect, clamps pan/zoom and maps the source rect');
+console.log('PASS: portraits use the same cropper (3:4, smaller frame) before uploading');
