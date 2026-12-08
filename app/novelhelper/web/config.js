@@ -490,17 +490,19 @@ function settingsPaneAppearance(pane) {
   THEMES.forEach(theme => {
     choices.appendChild(h('button', {
       type: 'button', class: 'theme-choice', role: 'radio',
-      'aria-checked': String(theme.id === themeValue()), dataset: { theme: theme.id },
+      // 按钮自己**不**挂 data-theme：它的底色、字色、选中框都跟当前主题走，
+      // 否则一排按钮会各亮各的（浅色界面上挂着几块黑底按钮），看着割裂。
+      // 预览只由左边那一小格负责（那格才挂 data-theme），身份标记另用 data-theme-id。
+      'aria-checked': String(theme.id === themeValue()), dataset: { themeId: theme.id },
       onclick: () => {
         if (themeValue() === theme.id) return;
         // 带过渡地换主题：遮罩盖满后才真正换色（弹窗自己也跟着换），不刺眼。
         switchTheme(theme.id, () => commitAppearance('theme', theme.id));
         choices.querySelectorAll('.theme-choice').forEach(node =>
-          node.setAttribute('aria-checked', String(node.dataset.theme === theme.id)));
+          node.setAttribute('aria-checked', String(node.dataset.themeId === theme.id)));
       }
     },
-      h('span', { class: 'theme-swatch', 'aria-hidden': 'true', dataset: { theme: theme.id } },
-        themeGlyph(themeGlyphOf(theme.id))),
+      h('span', { class: 'theme-swatch', 'aria-hidden': 'true', dataset: { theme: theme.id } }),
       h('span', { text: i18n.t(theme.labelKey) })));
   });
   themeCard.appendChild(choices);

@@ -353,16 +353,19 @@ for (const glyph of new Set(shipped.map(theme => theme.glyph))) {
 assert.ok(!/theme-transition-glyph-(out|in)\[data-theme=/.test(transitionCss),
   'glyph slots key off the glyph, not the theme id');
 
-// 主题小样：整颗按钮就是那套主题的小样（按钮自己挂着 data-theme），左边那格画它的图形。
+// 主题选择：按钮跟着当前主题，预览只在那小格里（那格才挂目标主题的 data-theme）。
 const configJs = read(path.join(WEB, 'config.js'));
-assert.match(configJs, /class: 'theme-choice', role: 'radio',\s*\n\s*'aria-checked':[\s\S]{0,160}?dataset: \{ theme: theme\.id \}/,
-  'each theme button carries its own data-theme, so the button itself is painted with that theme');
-assert.match(configJs, /class: 'theme-swatch'[\s\S]{0,120}?themeGlyph\(themeGlyphOf\(theme\.id\)\)/,
-  'the swatch shows the theme glyph itself');
+assert.match(configJs, /class: 'theme-choice', role: 'radio',[\s\S]{0,400}?dataset: \{ themeId: theme\.id \}/,
+  'the theme button keeps an id for aria-checked but must NOT carry data-theme');
+assert.ok(!/class: 'theme-choice'[\s\S]{0,400}?dataset: \{ theme: theme\.id \}/.test(configJs),
+  'the button background follows the current theme, not the previewed one (a row of black chips on a light dialog looks broken)');
+assert.match(configJs, /class: 'theme-swatch', 'aria-hidden': 'true', dataset: \{ theme: theme\.id \}/,
+  'the swatch is the only element that carries the previewed theme');
+assert.match(css, /\.theme-swatch\s*\{[^}]*linear-gradient\(135deg, var\(--bg\) 0 58%, var\(--panel\) 58% 100%\)/,
+  'the swatch stays the two-tone page / panel preview');
 assert.match(css, /\.theme-choice\s*\{[^}]*background: var\(--panel\)/,
-  'the button background follows the theme panel colour');
-assert.match(css, /\.theme-swatch\s*\{[^}]*background: var\(--bg\)[^}]*color: var\(--glyph\)/,
-  'the swatch shows the page colour and the glyph colour of that theme');
+  'buttons are painted with the current theme panel');
+assert.ok(!/\.theme-choice\s*\{[^}]*color:\s*var\(--glyph\)/.test(css), 'the button text is not the previewed theme colour');
 assert.ok(!/\.theme-swatch-(light|dark|winter|gold)/.test(css), 'no per-theme swatch rules');
 
 // 小字只留一句可用信息：主题的那句提示不许再讲过渡时长之类的实现细节。
