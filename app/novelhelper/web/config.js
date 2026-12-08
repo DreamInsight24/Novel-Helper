@@ -499,7 +499,8 @@ function settingsPaneAppearance(pane) {
           node.setAttribute('aria-checked', String(node.dataset.theme === theme.id)));
       }
     },
-      h('span', { class: 'theme-swatch', 'aria-hidden': 'true', dataset: { theme: theme.id } }),
+      h('span', { class: 'theme-swatch', 'aria-hidden': 'true', dataset: { theme: theme.id } },
+        themeGlyph(themeGlyphOf(theme.id))),
       h('span', { text: i18n.t(theme.labelKey) })));
   });
   themeCard.appendChild(choices);

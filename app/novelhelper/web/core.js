@@ -512,11 +512,12 @@ const APPEARANCE_LIMITS = {
 
 /** 界面主题。每个主题只描述自己：一套颜色（style.css 里的 [data-theme="id"]）和一枚图形。
  *  切换时 A 先播自己的「关场」、再独播 B 的「开场」，所以加第三、第四套主题只在这里加一行，
- *  不需要和已有主题两两配对。 */
+ *  不需要和已有主题两两配对。图形颜色也是每套主题自己的（CSS 里的 --glyph）。 */
 const THEMES = [
   { id: 'light', labelKey: 'settings.theme_light', glyph: 'sun' },
   { id: 'dark', labelKey: 'settings.theme_dark', glyph: 'moon' },
-  { id: 'winter', labelKey: 'settings.theme_winter', glyph: 'snowflake' }
+  { id: 'winter', labelKey: 'settings.theme_winter', glyph: 'snowflake' },
+  { id: 'gold', labelKey: 'settings.theme_gold', glyph: 'ginkgo' }
 ];
 const THEME_DEFAULT = 'light';
 /** 主题写在 config.json 里；localStorage 只是给首帧上色用的镜像：
@@ -624,6 +625,16 @@ function themeGlyph(kind) {
   };
   if (kind === 'moon') {
     stroked(svg, 'path', { d: 'M31.5 28.6A11 11 0 1 1 18.4 10.2a9 9 0 0 0 13.1 18.4z' });
+  } else if (kind === 'ginkgo') {
+    // 银杏叶：扇形叶面（上缘一道圆弧）+ 中间那道缺口一直连到叶底当主脉 + 两条侧脉 + 叶柄。
+    // 只画扇面会被看成心形，所以缺口必须连到底、侧脉往扇缘散开，才像银杏的平行脉。
+    // 顺序是叶脉先、叶面后、叶柄最后：后画的压在上面，接缝干净。
+    const veins = group('glyph-veins');
+    stroked(veins, 'line', { x1: '24', y1: '35', x2: '11.5', y2: '14.5' });
+    stroked(veins, 'line', { x1: '24', y1: '35', x2: '36.5', y2: '14.5' });
+    stroked(veins, 'line', { x1: '24', y1: '35', x2: '24', y2: '9' });
+    stroked(svg, 'path', { d: 'M24 38L3 17C8 4 40 4 45 17L24 38Z' });
+    stroked(svg, 'line', { x1: '24', y1: '38', x2: '24', y2: '45' });
   } else if (kind === 'snowflake') {
     // 六条主枝 + 每条两对短分枝：先画枝干，再画分枝，都在同一组里一起转。
     const arms = group('glyph-arms');

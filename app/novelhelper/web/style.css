@@ -44,6 +44,8 @@
   --accent-line: #c9d8ff;
   --accent-ink: #31518e;
   --accent-solid: #3b6ef0;
+  /* 主题图形的颜色（切换过渡里的太阳 / 月亮 / 雪花 / 银杏叶）：默认跟着强调色，也可以单独挑。 */
+  --glyph: #3b6ef0;
   --ok: #1f8f5f;
   --ok-bg: #f2faf4;
   --ok-line: #cfe6d6;
@@ -121,6 +123,7 @@
   --accent-line: #2d4070;
   --accent-ink: #aac3ff;
   --accent-solid: #2f5fd0;
+  --glyph: #6f95ff;
   --ok: #48c78e;
   --ok-bg: #0d1b13;
   --ok-line: #21422f;
@@ -179,6 +182,7 @@
   --accent-line: #b6d3ee;
   --accent-ink: #235377;
   --accent-solid: #3f7fbf;
+  --glyph: #3f7fbf;
   --ok: #1f8f5f;
   --ok-bg: #f2faf4;
   --ok-line: #cfe6d6;
@@ -210,6 +214,66 @@
   --toast-ink: #ffffff;
   --overlay: rgba(20, 36, 52, .38);
   --shadow: 0 1px 2px rgba(16, 36, 56, .07), 0 8px 24px rgba(16, 36, 56, .09);
+}
+
+/* 主题三：黑金（近黑底 + 暗金按钮）。这件的用途之一是验证「换主题时按钮跟着变色」：
+   --accent-solid 决定实心按钮底色（这里是暗金），--accent 决定文字 / 链接 / 强调，
+   --glyph 决定切换过渡里的银杏叶。加主题的步骤仍然是三步，不用改任何选择器。 */
+[data-theme="gold"] {
+  color-scheme: dark;
+  --bg: #0d0c0a;
+  --panel: #171410;
+  --panel-2: #1f1a13;
+  --surface: #171410;
+  --surface-2: #221d15;
+  --fill: #241f17;
+  --fill-soft: #1a1611;
+  --fill-strong: #2c261c;
+  --hover: #241f17;
+  --line: #332b1f;
+  --line-strong: #4a3f2c;
+  --line-soft: #241f17;
+  --text: #f3e9d2;
+  --text-2: #d8c9a8;
+  --text-3: #9c8f75;
+  --muted: #b3a488;
+  --accent: #e3c368;
+  --accent-soft: #2a2410;
+  --accent-line: #5a4a1d;
+  --accent-ink: #f0d68f;
+  --accent-solid: #8a6a1e;
+  --glyph: #e6c667;
+  --ok: #7fcf9b;
+  --ok-bg: #0f1b13;
+  --ok-line: #23422f;
+  --ok-ink: #9fe0b6;
+  --ok-solid: #1c6642;
+  --danger: #ff8a75;
+  --danger-bg: #1e1210;
+  --danger-line: #4a2620;
+  --danger-ink: #ffab98;
+  --danger-strong: #b8402a;
+  --danger-solid: #8e2b21;
+  --warn-bg: #241c09;
+  --warn-line: #4a3a12;
+  --warn-ink: #ecd08a;
+  --diff-add-bg: #12301d;
+  --diff-add-ink: #8ee7ae;
+  --diff-del-bg: #3a1614;
+  --diff-del-ink: #ffb0a2;
+  --canvas: #080706;
+  --canvas-line: #241f17;
+  --canvas-grid: #2e2719;
+  --canvas-ink: #cbb98f;
+  --canvas-edge: #6b5a3c;
+  --canvas-edge-sel: #c9a447;
+  --canvas-edge-sel-2: #e6cd8a;
+  --canvas-edge-hi: #a98f52;
+  --canvas-edge-hover: #d8bb6b;
+  --toast-bg: #1f1a13;
+  --toast-ink: #f3e9d2;
+  --overlay: rgba(0, 0, 0, .7);
+  --shadow: 0 1px 2px rgba(0, 0, 0, .7), 0 10px 30px rgba(0, 0, 0, .55);
 }
 
 
@@ -757,7 +821,10 @@ th.axis-th:hover { color: var(--accent); text-decoration: underline; }
 }
 .settings-foot-hint { margin-right: auto; font-size: 12px; color: var(--muted); }
 
-/* 主题选择：两块小样 + 名字。小样用自己的固定色，才看得出另一套主题长什么样。 */
+/* 主题选择：每颗按钮自己就是那套主题的小样——按钮挂着那套主题的 data-theme，
+   于是背景＝它的卡片色、文字＝它的字色、选中框＝它的强调色，换主题时按钮会跟着变色，
+   不会出现「深色小样块挂在浅色按钮上」的突兀感。左边那格画这套主题的图形，
+   颜色取它自己的 --glyph（黑金就是金色银杏叶），一眼能看出图标颜色。 */
 .theme-choices { display: flex; gap: 10px; flex-wrap: wrap; }
 .theme-choice {
   display: flex; align-items: center; gap: 10px; padding: 8px 14px 8px 8px;
@@ -768,11 +835,15 @@ th.axis-th:hover { color: var(--accent); text-decoration: underline; }
 .theme-choice[aria-checked="true"] { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); font-weight: 600; }
 .theme-choice:focus-visible { outline: var(--ring); outline-offset: 2px; }
 .theme-swatch {
-  width: 34px; height: 26px; border-radius: 6px; border: 1px solid rgba(120, 130, 150, .45);
-  /* 小样自己挂着那套主题的 data-theme，于是这里取到的就是它的底色与卡片色——
-     加主题时不用再补一条 .theme-swatch-xxx。 */
-  background: linear-gradient(135deg, var(--bg) 0 58%, var(--panel) 58% 100%);
+  display: grid; place-items: center;
+  width: 34px; height: 26px; border-radius: 6px;
+  border: 1px solid var(--line-strong);
+  background: var(--bg); color: var(--glyph);
 }
+.theme-swatch .theme-glyph { width: 20px; height: 20px; filter: none; }
+.theme-swatch .theme-glyph line,
+.theme-swatch .theme-glyph path,
+.theme-swatch .theme-glyph circle { stroke-width: 3.4; }
 
 /* ── 主题切换的过渡 ────────────────────────────
    切换只有三步：遮罩和图形一起淡入 → 旧主题的图形播「关场」、收场时换色、新图形播「开场」
@@ -807,17 +878,18 @@ th.axis-th:hover { color: var(--accent); text-decoration: underline; }
 .theme-transition[data-phase="out"] .theme-transition-mask {
   opacity: 0; transition-duration: var(--theme-fade-out);
 }
-/* 中间那团光取目标主题的强调色：换到冬雪就是霜蓝，换到黑夜就是夜蓝。 */
+/* 中间那团光取目标主题的图形色：换到冬雪就是霜蓝，换到黑金就是金光。 */
 .theme-transition-mask::before {
   content: ''; position: absolute; inset: 0; opacity: .16;
-  background: radial-gradient(closest-side at 50% 46%, var(--accent) 0%, transparent 70%);
+  background: radial-gradient(closest-side at 50% 46%, var(--glyph) 0%, transparent 70%);
 }
 
 /* 两枚图形叠在同一个位置：旧的先收，新的后开。 */
 .theme-transition-stage { position: relative; width: 96px; height: 96px; }
 .theme-transition-glyph {
   position: absolute; inset: 0; display: grid; place-items: center;
-  color: var(--accent);
+  /* 图形颜色取主题自己的 --glyph：白天是蓝、冬雪是霜蓝、黑金是金色（银杏叶）。 */
+  color: var(--glyph);
   /* 两个槽位一起随遮罩淡入；淡出时也一起走，所以图形不会比遮罩早退或晚退。 */
   opacity: 0; transition: opacity var(--theme-fade-in) ease-in-out;
 }
@@ -857,6 +929,12 @@ th.axis-th:hover { color: var(--accent); text-decoration: underline; }
 }
 .theme-transition-glyph-in[data-glyph="snowflake"] .theme-glyph {
   animation: theme-snowflake-open var(--theme-open) calc(var(--theme-fade-in) + var(--theme-close)) var(--ease-out) both;
+}
+.theme-transition-glyph-out[data-glyph="ginkgo"] .theme-glyph {
+  animation: theme-ginkgo-close var(--theme-close) var(--theme-fade-in) ease-in-out both;
+}
+.theme-transition-glyph-in[data-glyph="ginkgo"] .theme-glyph {
+  animation: theme-ginkgo-open var(--theme-open) calc(var(--theme-fade-in) + var(--theme-close)) var(--ease-out) both;
 }
 
 /* 太阳：光芒收回圆盘、圆盘收小熄灭。不整个打转（转 110° 再加上光芒缩放，
@@ -904,6 +982,17 @@ th.axis-th:hover { color: var(--accent); text-decoration: underline; }
 @keyframes theme-snowflake-open {
   from { transform: rotate(-200deg) scale(.3); opacity: 0; }
   to { transform: rotate(0deg) scale(1); opacity: 1; }
+}
+
+/* 银杏叶：像一片叶子落下去 / 飘回来——往下沉、偏一点角度，不整圈转。 */
+@keyframes theme-ginkgo-close {
+  from { transform: translateY(0) rotate(0deg) scale(1); opacity: 1; }
+  to { transform: translateY(18px) rotate(-38deg) scale(.62); opacity: 0; }
+}
+@keyframes theme-ginkgo-open {
+  from { transform: translateY(18px) rotate(-38deg) scale(.62); opacity: 0; }
+  70% { transform: translateY(-2px) rotate(3deg) scale(1.04); opacity: 1; }
+  to { transform: translateY(0) rotate(0deg) scale(1); opacity: 1; }
 }
 
 

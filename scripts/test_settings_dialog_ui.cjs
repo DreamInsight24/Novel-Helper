@@ -96,8 +96,8 @@ for (const key of ['settings.autosave_hint', 'settings.theme_section', 'settings
 
 // ── 3. 主题：只改 <html data-theme>，值全在 CSS 变量里 ─────────
 const themes = plain(run('THEMES'));
-assert.deepEqual(themes.map(theme => theme.id), ['light', 'dark', 'winter'],
-  'the picker offers light, dark and winter');
+assert.deepEqual(themes.map(theme => theme.id), ['light', 'dark', 'winter', 'gold'],
+  'the picker offers light, dark, winter and black-gold');
 for (const theme of themes) {
   assert.ok(zh.has(theme.labelKey), 'missing zh-CN theme label: ' + theme.labelKey);
   assert.ok(en.has(theme.labelKey), 'missing en-US theme label: ' + theme.labelKey);
@@ -159,9 +159,9 @@ const lightVars = declarations(block(LIGHT)).map(entry => entry.name);
 assert.ok(lightVars.length > 30, 'the palette is a named token set');
 // 每套主题都必须把白天的颜色令牌补齐：少一个，切过去就会露出旧主题的颜色。
 const themeIds = [...css.matchAll(/\[data-theme="([\w-]+)"\]\s*\{/g)].map(match => match[1]);
-assert.deepEqual([...new Set(themeIds)].sort(), ['dark', 'light', 'winter'],
-  'the shipped themes are light / dark / winter');
-for (const id of ['dark', 'winter']) {
+assert.deepEqual([...new Set(themeIds)].sort(), ['dark', 'gold', 'light', 'winter'],
+  'the shipped themes are light / dark / winter / gold');
+for (const id of ['dark', 'winter', 'gold']) {
   assert.deepEqual(declarations(block('[data-theme="' + id + '"]')).map(entry => entry.name).sort(),
     colourVars(block(LIGHT)),
     'theme ' + id + ' must define every colour token of light, or one of them silently stays light');
@@ -325,8 +325,11 @@ const transitionCss = (() => {
 })();
 assert.match(transitionCss, /\.theme-transition-mask\s*\{[^}]*background-color:\s*var\(--bg\)/,
   'the mask uses the target theme surface, not a hard-coded colour');
-assert.match(transitionCss, /\.theme-transition-glyph\s*\{[^}]*color:\s*var\(--accent\)/,
-  'the glyphs take their colour from the theme they belong to');
+assert.match(transitionCss, /\.theme-transition-glyph\s*\{[^}]*color:\s*var\(--glyph\)/,
+  'the glyphs take their colour from the theme they belong to (--glyph, not a hard-coded blue)');
+assert.match(css, /--glyph:\s*#[\w]{3,8}/, 'every theme names its own glyph colour');
+assert.match(transitionCss, /\.theme-transition-mask::before\s*\{[^}]*radial-gradient\([^)]*var\(--glyph\)/,
+  'the glow behind the glyph uses the same colour family');
 // 不按主题对写规则：过渡里不许出现具体主题 id（那会变成 N×N）。
 assert.ok(!/\[data-theme=/.test(transitionCss),
   'the transition must not branch on theme ids (that would be N×N rules)');
@@ -334,7 +337,8 @@ assert.ok(!/data-(from|to)=/.test(transitionCss), 'nor on the pair being switche
 
 // 每枚图形都要有关场 + 开场两组动画；加主题复用已有图形就不用再写。
 const shipped = plain(run('THEMES'));
-assert.deepEqual(shipped.map(theme => theme.id), ['light', 'dark', 'winter'], 'three themes ship today');
+assert.deepEqual(shipped.map(theme => theme.id), ['light', 'dark', 'winter', 'gold'],
+  'four themes ship today');
 assert.ok(shipped.every(theme => typeof theme.glyph === 'string' && theme.glyph.length > 0),
   'every theme names its own glyph');
 for (const glyph of new Set(shipped.map(theme => theme.glyph))) {
@@ -349,12 +353,38 @@ for (const glyph of new Set(shipped.map(theme => theme.glyph))) {
 assert.ok(!/theme-transition-glyph-(out|in)\[data-theme=/.test(transitionCss),
   'glyph slots key off the glyph, not the theme id');
 
-// 主题小样也取主题自己的颜色：加主题不用补 .theme-swatch-xxx。
-assert.match(read(path.join(WEB, 'config.js')), /class: 'theme-swatch'[\s\S]{0,120}?dataset: \{ theme: theme\.id \}/,
-  'the swatch carries the theme id so its palette applies');
-assert.match(css, /\.theme-swatch\s*\{[^}]*linear-gradient\(135deg, var\(--bg\)[^}]*var\(--panel\)/,
-  'the swatch is painted from the theme palette');
-assert.ok(!/\.theme-swatch-(light|dark|winter)/.test(css), 'no per-theme swatch rules');
+// 主题小样：整颗按钮就是那套主题的小样（按钮自己挂着 data-theme），左边那格画它的图形。
+const configJs = read(path.join(WEB, 'config.js'));
+assert.match(configJs, /class: 'theme-choice', role: 'radio',\s*\n\s*'aria-checked':[\s\S]{0,160}?dataset: \{ theme: theme\.id \}/,
+  'each theme button carries its own data-theme, so the button itself is painted with that theme');
+assert.match(configJs, /class: 'theme-swatch'[\s\S]{0,120}?themeGlyph\(themeGlyphOf\(theme\.id\)\)/,
+  'the swatch shows the theme glyph itself');
+assert.match(css, /\.theme-choice\s*\{[^}]*background: var\(--panel\)/,
+  'the button background follows the theme panel colour');
+assert.match(css, /\.theme-swatch\s*\{[^}]*background: var\(--bg\)[^}]*color: var\(--glyph\)/,
+  'the swatch shows the page colour and the glyph colour of that theme');
+assert.ok(!/\.theme-swatch-(light|dark|winter|gold)/.test(css), 'no per-theme swatch rules');
+
+// 小字只留一句可用信息：主题的那句提示不许再讲过渡时长之类的实现细节。
+const hint = /settings\.theme_hint:\s*(.+)/.exec(read(path.join(ROOT, 'app/resources/localization/zh-CN.yml')))[1];
+assert.ok(hint.trim().length <= 20, 'the theme hint must stay a short line (got ' + hint.trim().length + ' chars)');
+assert.ok(!/620|900|ms|秒|过渡|收场|登场/.test(hint), 'the theme hint should not narrate the transition');
+
+// 黑金：按钮要跟着变暗金（这件的用途之一就是验证实心按钮会不会变色）。
+const goldBlock = block('[data-theme="gold"]');
+const accentSolid = text => /--accent-solid:\s*(#[0-9a-fA-F]{3,8})/.exec(text)[1];
+assert.notEqual(accentSolid(goldBlock), accentSolid(block(LIGHT)),
+  'the gold theme recolours filled buttons');
+assert.notEqual(accentSolid(goldBlock), accentSolid(darkBlock), 'and is not just another dark theme');
+assert.match(goldBlock, /--bg:\s*#0d0c0a/, 'the gold theme keeps a near-black surface');
+assert.match(goldBlock, /--accent:\s*#e3c368/, 'with a gold accent for text and links');
+assert.match(goldBlock, /--glyph:\s*#e6c667/, 'and a gold ginkgo');
+assert.match(goldBlock, /color-scheme:\s*dark/, 'native widgets follow the dark surface');
+// 银杏叶：扇形叶面 + 连到底的缺口（主脉）+ 侧脉 + 叶柄。只画扇面会被看成心形。
+assert.match(read(path.join(WEB, 'core.js')), /const veins = group\('glyph-veins'\);[\s\S]{0,400}?M24 38L3 17C8 4 40 4 45 17L24 38Z/,
+  'the ginkgo glyph is a fan with a stem-deep notch and radiating veins');
+assert.match(css, /@keyframes theme-ginkgo-close \{[\s\S]{0,200}?translateY\(18px\)/,
+  'the ginkgo leaf drifts away instead of spinning');
 
 // 一段约 2.7 秒的过渡：淡入 + 收场 + 登场 + 淡出，眼睛来得及适应，也不要拖沓。
 const total = timing.fadeIn + timing.close + timing.open + timing.fadeOut;

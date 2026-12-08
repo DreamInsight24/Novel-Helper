@@ -65,14 +65,14 @@ records.profile_card_saved: 'Saved the card "{name}"'
 records.profile_created: Created the character "{name}"
 records.profile_create: Create character
 records.profile_gender: Gender
-records.profile_hint: Fill in a few basics; saving turns them into one Markdown setting you can keep editing.
-records.profile_markdown_hint: Saving writes a Markdown body; keep writing there instead of filling fields.
+records.profile_hint: Saving turns these basics into one Markdown setting.
+records.profile_markdown_hint: Saving writes a Markdown body.
 records.profile_name: Name
 records.profile_need_name: Please fill in a name first
 records.profile_no_image: No image yet
 records.profile_personality: Personality
 records.profile_preset: Card preset (optional)
-records.profile_preset_hint: Pick a card to fill in its details, then adjust as needed.
+records.profile_preset_hint: Pick a card to fill in its details.
 records.profile_remove_image: Remove
 records.profile_role: Role
 records.profile_save_card: Save as card
@@ -550,7 +550,7 @@ elements.apply_to_all: Apply to all records
 elements.collapse_all: Collapse all
 elements.delete_confirm: Delete element "{key}"? Its child elements will be deleted too.
 elements.delete_title: Delete this element
-elements.doc_hint: Document overview; switch to Tree to add / delete / rename
+elements.doc_hint: Switch to Tree to add, delete or rename.
 elements.doc_mode: Overview
 elements.doc_mode_title: 'Document view: see all elements at once and edit only what you need'
 elements.edit_which: Edit template for which collection
@@ -558,7 +558,7 @@ elements.empty: (No elements yet — click "+ Top-level Element" to add)
 elements.empty_group: (empty group)
 elements.expand_all: Expand all
 elements.export_json: Export template JSON
-elements.group_hint: 'Tip: append / to a name to create a "group"; groups can nest further (subsets of subsets).'
+elements.group_hint: Append / to a name to create a nested group.
 elements.group_tip: Append / to the name to make it a group that can nest further
 elements.help: '- Checked elements + elements with content → appear in the prompt sent to the model and in the exported
   JSON / TXT.
@@ -697,7 +697,7 @@ novels.title: Title
 novels.author: Author (optional)
 novels.description: Description (optional)
 novels.cover: Cover
-novels.cover_hint: After picking an image, drag and zoom to frame the 3:4 cover; PNG / JPEG / WebP.
+novels.cover_hint: "Drag and zoom to frame the 3:4 cover."
 novels.cover_set: Set cover
 novels.cover_change: Change cover
 novels.cover_remove: Remove cover
@@ -715,7 +715,7 @@ novels.unknown_author: Unattributed
 novels.open_named: 'Open “{title}”'
 novels.card_hint: Click to open; right-click to edit or delete.
 novels.mode: Setup mode
-novels.mode_hint: Pick a starting point; more setting sections can be enabled later in Settings.
+novels.mode_hint: More sections can be enabled later in Settings.
 novels.mode_simple: Simple
 novels.mode_simple_desc: Just character profiles with essential fields, ready to write.
 novels.mode_normal: Standard
@@ -1046,10 +1046,8 @@ records.import_panel_title: '{title}　(files in {path})'
 records.import_title: Import JSON into {label}
 records.import_title_other: Import Markdown / JSON into Other Settings
 records.imported_from_card: 'Imported “{name}” from character cards.'
-records.inventory_hint: 'Carried items and worn equipment are not edited here: open the Inventory page on the left,
-  select a character, then add to inventory / wear (both places share the same data).'
-records.json_format_hint: 'Supports NovelHelper-exported JSON, {"items": [...]}, or {"名称": {...}} structures; format
-  errors are reported.'
+records.inventory_hint: Carried items are edited on the Inventory page.
+records.json_format_hint: "Accepts NovelHelper JSON or {\"items\": [...]}."
 records.json_to_current: JSON → current settings
 records.keep_original: Keep original entries (copy instead of move)
 records.map_json_hint: Map JSON must contain the four fields rows, cols, cells, regions; missing fields or invalid
@@ -1081,8 +1079,7 @@ records.slot_label: Worn slot
 records.target_empty: The target collection is empty.
 records.template_added: Added {count} elements
 records.template_exists: All template elements already exist
-records.tidy_hint: Check entries to move them to Characters / Factions / Items / Equipment / Memories in one step,
-  or convert them into entries of any custom section
+records.tidy_hint: Check entries to move them to their sections in one step.
 records.tidy_title: Organize imported content
 records.total: '{count} entries total'
 sections.add: + New Section
@@ -1138,15 +1135,14 @@ settings.backup_section: Data backup
 settings.width_sidebar: Sidebar width
 settings.width_rail: List width (conversations / chapters)
 settings.width_agent: AI panel width
-settings.width_hint: In pixels. On small screens or with display scaling, shrink these to give the workspace more room; changes apply and save immediately.
+settings.width_hint: In pixels; changes apply immediately.
 settings.width_section: Interface size
 settings.backed_up_to: 'Backed up to: {path}'
 settings.backup_all: Back up all data
 settings.backup_failed_reason: 'Backup failed: {reason}'
 settings.custom_preset: Custom / OpenAI-compatible
 settings.custom_url_hint: 'Custom URL: uses the generic API prompt without assuming a specific model or vendor.'
-settings.data_dir_hint: The data directory is app/data/ by default and can be overridden with the NOVELHELPER_DATA
-  environment variable. Restart the server after changing directories.
+settings.data_dir_hint: app/data/ by default; override with NOVELHELPER_DATA.
 settings.dir_export: Export directory
 settings.dir_import: Import directory
 settings.dir_log: Log directory
@@ -1162,8 +1158,7 @@ settings.force_reasoning: Force-send reasoning_effort (may be needed by custom A
 settings.force_thinking: Force-send thinking parameter
 settings.generic_prompt: Generic prompt
 settings.generic_prompt_hint: 'Generic API prompt: assumes no specific model name, vendor, or special capability.'
-settings.key_optional_hint: This is a custom or local API; the API key can be left empty. Fill it in only if the
-  API requires authentication.
+settings.key_optional_hint: Optional for custom or local APIs.
 settings.key_placeholder: Paste your API key
 settings.language: Language
 settings.language_hint: Takes effect immediately
@@ -1178,7 +1173,7 @@ settings.license_warranty: 'This program is distributed in the hope that it will
   Public License for more details.'
 settings.max_tokens_label: max_tokens field name
 settings.models_endpoint_hint: Requires the API to support the /models endpoint; if unsupported, enter models manually.
-settings.models_hint: The AI workstation and manuscript page read this list; the model itself is picked in the workstation
+settings.models_hint: Shared by the workstation and manuscript AI panels.
 settings.models_label: Available models (one per line)
 settings.models_section: Available models
 settings.models_updated: Model list updated
@@ -1187,9 +1182,8 @@ settings.openai_compat_note: Currently using an OpenAI-compatible API.
 settings.open: Settings
 settings.page_desc: Supports many OpenAI-compatible providers and any custom URL. The API key is stored only in
   the local data/config.json.
-settings.port_desc: Auto lets the system choose a free port; Fixed uses the port you enter. Changes take effect on the
-  next start; --port overrides them temporarily.
-settings.port_effective_hint: Changing the port does not affect the running service; restart the app to apply it.
+settings.port_desc: Takes effect on the next start.
+settings.port_effective_hint: Restart the app to apply.
 settings.port_fixed_label: Fixed port (1–65535)
 settings.port_global_current: 'Current global port setting: {mode}'
 settings.port_global_note: The port is a global setting. Change it in Global Settings on the home page; novels do not
@@ -1233,7 +1227,8 @@ settings.test_ok: 'Connected: {model} ({elapsed}s)'
 settings.test_ok_short: Connected
 settings.theme: Theme
 settings.theme_dark: Dark
-settings.theme_hint: Dark is a pure black background with white text; Winter is a frost-white palette with icy blue accents. Switching takes about two seconds (the old theme bows out, the new one comes in), applies immediately, and is saved in the global config.
+settings.theme_gold: Black Gold
+settings.theme_hint: Applies immediately.
 settings.theme_light: Light
 settings.theme_section: Interface theme
 settings.theme_winter: Winter
@@ -1387,8 +1382,7 @@ worldmap.attach_existing: Attach existing region
 worldmap.attach_loose: 'or attach an unplaced region: {list}'
 worldmap.axes_button: Row / column names…
 worldmap.axes_empty: Rows and columns cannot be emptied.
-worldmap.axes_hint: Rename by editing; writing fewer lines deletes trailing rows/columns (their regions become unplaced,
-  never deleted). Use the + buttons to add.
+worldmap.axes_hint: Rename by editing; fewer lines deletes trailing ones. Use + to add.
 worldmap.axes_title: Row / column names
 worldmap.axes_too_many: There can't be more names than existing rows/columns; use the + buttons to add.
 worldmap.axis_blank_name: There is an empty {axis} name.
@@ -1478,7 +1472,7 @@ records.count_filtered: "Showing {shown} of {total} entries"
 
 # Setting management cards
 sections.card_desc: "Click a card to open its settings. Drag cards to reorder them."
-sections.card_hint: "Drag cards to reorder them, or focus a card and press Alt + Left/Right. Press Enter to open."
+sections.card_hint: Drag to reorder, or Alt + Left/Right.
 sections.open_named: "Open {name}"
 sections.edit_named: "Edit {name}"
 sections.edit_title: "Edit setting section"
@@ -1698,9 +1692,9 @@ relations.create_collection: "Section for the new record"
 relations.default_type: "Related"
 relations.suggestions: "Related|Belongs to|Knows|Cooperates|Opposes|Located in|Owns|Participates|Investigates"
 relations.discarded: "Discarded {count} invalid relationships. The remaining links were saved."
-relations.network_hint: "Select a record to inspect its links, or click empty space to preview every relationship. Double-click to open it, or click an edge to name it. Right-click an edge to edit or delete it, or a record to add a relationship or setting. Drag to pan; scroll to zoom."
-relations.radial_hint: "Right-click a record to add a relationship; click an edge to name it, or right-click it to edit or delete. Double-click another record to open it. Drag to reposition; scroll to zoom."
-relations.network_all_hint: "All relationships are shown; select a record to inspect its links."
+relations.network_hint: Select a record to see its links; click an edge to name it, right-click to edit. Drag to pan, scroll to zoom.
+relations.radial_hint: Right-click a record to add a relationship; click an edge to name it. Scroll to zoom.
+relations.network_all_hint: All relationships are shown.
 book.export_title: Export book
 book.export_desc: Merge every chapter in chapter-bar order with an automatic title page, chapter headings and paragraph layout.
 book.format: File format

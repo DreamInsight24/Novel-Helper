@@ -65,14 +65,14 @@ records.profile_card_saved: 已存为角色卡「{name}」
 records.profile_created: 已新建人物「{name}」
 records.profile_create: 新建人物
 records.profile_gender: 性别
-records.profile_hint: 填几项基础信息就好，保存时会自动整理成一条 Markdown 设定；之后直接改正文。
-records.profile_markdown_hint: 保存后生成 Markdown 正文，之后在正文里继续写，不用再逐项填字段。
+records.profile_hint: 保存后会整理成一条 Markdown 设定。
+records.profile_markdown_hint: 保存后生成 Markdown 正文。
 records.profile_name: 姓名
 records.profile_need_name: 请先填写姓名
 records.profile_no_image: 还没有选图
 records.profile_personality: 性格
 records.profile_preset: 角色卡预设（可选）
-records.profile_preset_hint: 点一张角色卡就把它的信息填进来，再按需要修改。
+records.profile_preset_hint: 点一张角色卡就把信息填进来。
 records.profile_remove_image: 移除
 records.profile_role: 身份
 records.profile_save_card: 存为角色卡
@@ -546,7 +546,7 @@ elements.apply_to_all: 应用到全部记录
 elements.collapse_all: 全部折叠
 elements.delete_confirm: 删除元素「{key}」？子元素会一起删除。
 elements.delete_title: 删除这个元素
-elements.doc_hint: 文档总览；加 / 删 / 改名请切到「树状」
+elements.doc_hint: 加 / 删 / 改名请切到「树状」。
 elements.doc_mode: 总览
 elements.doc_mode_title: 文档式：一次看完所有元素，只改需要改的地方
 elements.edit_which: 编辑哪个集合的模板
@@ -554,7 +554,7 @@ elements.empty: （还没有元素，点「＋ 顶层元素」添加）
 elements.empty_group: （空分组）
 elements.expand_all: 全部展开
 elements.export_json: 导出模板 JSON
-elements.group_hint: 提示：在名称末尾加 / 可以建立「分组」，分组可以继续往下分（子集的子集）。
+elements.group_hint: 名称末尾加 / 可建分组，支持多级。
 elements.group_tip: 名称末尾加 / 表示这是分组，可以继续往下分
 elements.help: '- 勾选的元素 + 有内容的元素 → 才会出现在**发送给模型**的提示词和**导出的 JSON / TXT**里。
 
@@ -683,7 +683,7 @@ novels.title: 标题
 novels.author: 作者（可选）
 novels.description: 简介（可选）
 novels.cover: 封面
-novels.cover_hint: 选择图片后可拖动、缩放取景，输出 3:4 竖版封面；支持 PNG / JPEG / WebP。
+novels.cover_hint: "拖动、缩放取景，输出 3:4 竖版封面。"
 novels.cover_set: 设置封面
 novels.cover_change: 更换封面
 novels.cover_remove: 移除封面
@@ -701,7 +701,7 @@ novels.unknown_author: 未署名
 novels.open_named: 打开《{title}》
 novels.card_hint: 点击进入作品；右键可编辑信息或删除。
 novels.mode: 创建模式
-novels.mode_hint: 先按写作需要选一个起点；之后可在「设定管理」里随时开启更多栏目。
+novels.mode_hint: 之后可在「设定管理」里开启更多栏目。
 novels.mode_simple: 简易
 novels.mode_simple_desc: 只保留人物档案和最必要的字段，打开就能写。
 novels.mode_normal: 普通
@@ -1020,8 +1020,8 @@ records.import_panel_title: '{title}　（{path} 里的文件）'
 records.import_title: 导入 JSON 到{label}
 records.import_title_other: 导入 Markdown / JSON 到其他设定
 records.imported_from_card: 已从角色卡导入「{name}」
-records.inventory_hint: 随身物品与穿戴不在这里编辑：请到左侧「人物背包」页，选中人物后入包 / 穿戴（两处共用同一份数据，这里不再重复）。
-records.json_format_hint: '支持 NovelHelper 导出的 JSON、{"items": [...]}，或 {"名称": {...}} 结构；格式错误会提示。'
+records.inventory_hint: 随身物品请在「人物背包」页编辑。
+records.json_format_hint: "支持 NovelHelper 导出的 JSON 或 {\"items\": [...]}。"
 records.json_to_current: JSON → 当前设定
 records.keep_original: 保留原条目（复制而不是移动）
 records.map_json_hint: 地图 JSON 必须包含 rows、cols、cells、regions 四个字段；字段缺失或区域引用错误会给出提示。
@@ -1051,7 +1051,7 @@ records.slot_label: 穿戴部位
 records.target_empty: 目标集合还是空的。
 records.template_added: 补充了 {count} 个元素
 records.template_exists: 模板元素都已存在
-records.tidy_hint: 勾选后一键搬到人物 / 势力 / 物品 / 记忆，或转为任意自定义栏目的条目
+records.tidy_hint: 勾选后一键搬到对应栏目。
 records.tidy_title: 整理导入的内容
 records.total: 共 {count} 条
 sections.add: ＋ 新增栏目
@@ -1098,14 +1098,14 @@ settings.backup_section: 数据备份
 settings.width_sidebar: 侧栏宽度
 settings.width_rail: 列表宽度（对话 / 章节）
 settings.width_agent: AI 面板宽度
-settings.width_hint: 单位 px。小屏或高分屏缩放下，调小栏宽就能给右侧工作区留出空间；改完立即生效并保存。
+settings.width_hint: 单位 px，改完立即生效。
 settings.width_section: 界面尺寸
 settings.backed_up_to: 已备份到：{path}
 settings.backup_all: 备份全部数据
 settings.backup_failed_reason: 备份失败：{reason}
 settings.custom_preset: 自定义 / OpenAI 兼容
 settings.custom_url_hint: 自定义 URL：使用通用接口提示词，不强调具体模型或厂商。
-settings.data_dir_hint: 数据目录默认是 app/data/，可通过环境变量 NOVELHELPER_DATA 覆盖。改完目录记得重启服务。
+settings.data_dir_hint: 默认 app/data/，可用 NOVELHELPER_DATA 覆盖。
 settings.dir_export: 导出目录
 settings.dir_import: 导入目录
 settings.dir_log: 日志目录
@@ -1121,7 +1121,7 @@ settings.force_reasoning: 强制发送 reasoning_effort（自定义接口可能�
 settings.force_thinking: 强制发送 thinking 参数
 settings.generic_prompt: 通用提示词
 settings.generic_prompt_hint: 通用接口提示词：不假定具体模型名称、厂商或特殊能力。
-settings.key_optional_hint: 当前是自定义或本地接口，API Key 可以留空；如果接口要求鉴权，再手动填写即可。
+settings.key_optional_hint: 自定义或本地接口可以留空。
 settings.key_placeholder: 粘贴 API Key
 settings.language: 语言
 settings.language_hint: 切换后立即生效
@@ -1132,7 +1132,7 @@ settings.license_view: 查看许可证全文与对应源码：
 settings.license_warranty: 本程序按「原样」提供，不提供任何担保；详情见 GNU 通用公共许可证。
 settings.max_tokens_label: max_tokens 字段名
 settings.models_endpoint_hint: 需要接口支持 /models 端点；不支持时请手动填写。
-settings.models_hint: AI 工作站与稿件处理从这里取模型清单；本次用哪个在工作站里选
+settings.models_hint: 工作站与稿件处理共用这份清单。
 settings.models_label: 可选模型（每行一个）
 settings.models_section: 可用模型
 settings.models_updated: 模型列表已更新
@@ -1140,8 +1140,8 @@ settings.no_key_hint: 还没有填写 API Key，请在下方填写。
 settings.openai_compat_note: 当前使用 OpenAI 兼容接口。
 settings.open: 设置
 settings.page_desc: 支持多种 OpenAI 兼容提供商，也可以填写任意自定义 URL。API Key 只保存在本机 data/config.json。
-settings.port_desc: 自动模式由系统选择空闲端口；固定模式使用指定端口。保存后下次启动生效，命令行 --port 可临时覆盖。
-settings.port_effective_hint: 修改端口不会影响当前正在运行的服务，需重启应用后生效。
+settings.port_desc: 保存后下次启动生效。
+settings.port_effective_hint: 需重启应用后生效。
 settings.port_fixed_label: 固定端口（1–65535）
 settings.port_global_current: 当前全局端口设置：{mode}
 settings.port_global_note: 端口是全局设置，请在首页「全局设置」中修改；本小说不保存端口覆盖。
@@ -1182,7 +1182,8 @@ settings.test_ok: 连通成功：{model}（{elapsed}s）
 settings.test_ok_short: 连通正常
 settings.theme: 主题
 settings.theme_dark: 黑夜
-settings.theme_hint: 黑夜是全黑底、白字，冬雪是冷白底配霜蓝；切换约 2 秒的过渡（旧主题收场、新主题登场），立即生效并记在全局配置里。
+settings.theme_gold: 黑金
+settings.theme_hint: 切换后立即生效。
 settings.theme_light: 白天
 settings.theme_section: 界面主题
 settings.theme_winter: 冬雪
@@ -1328,7 +1329,7 @@ worldmap.attach_existing: 挂接已有区域
 worldmap.attach_loose: 或者挂接一个还没挂上的区域：{list}
 worldmap.axes_button: 行 / 列名称…
 worldmap.axes_empty: 行列不能清空。
-worldmap.axes_hint: 改名字直接改；少写几行＝从末尾删掉几行（里面挂的区域会变成未挂接，不会删掉区域）。增加请用 ＋ 按钮。
+worldmap.axes_hint: 改名直接改；少写几行＝删除末尾几行。增加请用 ＋。
 worldmap.axes_title: 行 / 列名称
 worldmap.axes_too_many: 名字数量不能多于现有行列；增加请用 ＋ 按钮。
 worldmap.axis_blank_name: 有空的{axis}名。
@@ -1413,7 +1414,7 @@ records.count_filtered: "显示 {shown} / 共 {total} 条"
 
 # Setting management cards
 sections.card_desc: "点击卡片进入设定，拖动卡片调整排列。"
-sections.card_hint: "拖动卡片调整顺序；也可聚焦卡片后按 Alt + 左右方向键排序，按 Enter 进入。"
+sections.card_hint: 拖动排序，或 Alt + ← / →。
 sections.open_named: "打开{name}"
 sections.edit_named: "编辑{name}"
 sections.edit_title: "编辑设定栏目"
@@ -1633,9 +1634,9 @@ relations.create_collection: "新条目所属栏目"
 relations.default_type: "关联"
 relations.suggestions: "关联|隶属|认识|合作|敌对|位于|持有|参与|追查"
 relations.discarded: "已丢弃 {count} 条无效关联，其余关联已保存。"
-relations.network_hint: "点击条目查看关联，点击空白预览全部关系；双击跳转关联页；点击连线命名，右键连线可编辑或删除。右键条目可添加关系或增加设定。拖动可平移，滚轮可缩放。"
-relations.radial_hint: "右键条目添加关系；点击连线命名，右键连线可编辑或删除；双击其他条目跳转。拖动调整位置，滚轮缩放。"
-relations.network_all_hint: "当前显示全部关系；点击条目查看单个条目的关联。"
+relations.network_hint: 点条目看关联，点连线命名，右键可编辑；拖动平移，滚轮缩放。
+relations.radial_hint: 右键条目加关系；点击连线命名；滚轮缩放。
+relations.network_all_hint: 当前显示全部关系。
 book.export_title: 导出全书
 book.export_desc: 按章节栏的顺序合并全部章节，自动生成书名页、章节标题和段落排版。
 book.format: 文件格式
