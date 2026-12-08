@@ -168,6 +168,8 @@ def check_dynamic_imports() -> bool:
             env=env,
             capture_output=True,
             text=True,
+            encoding="utf-8",
+            errors="replace",
             timeout=30,
         )
         if result.returncode == 0:
@@ -180,6 +182,37 @@ def check_dynamic_imports() -> bool:
             if result.stderr:
                 print(result.stderr.rstrip())
     return passed
+
+
+def check_subprocess_encodings() -> bool:
+    """Every captured child stream must be decoded as UTF-8, not the console code page.
+
+    Without an explicit ``encoding=`` subprocess decodes with the locale code page
+    (GBK on Chinese Windows). The child processes here print Chinese and are started
+    with ``PYTHONUTF8=1``, so the decode raises UnicodeDecodeError and the captured
+    stdout turns into ``None``.
+    """
+    textual_calls = {"run", "Popen", "call", "check_call", "check_output"}
+    problems: list[str] = []
+    sources = sorted(APP.rglob("*.py")) + sorted((ROOT / "scripts").glob("*.py"))
+    for path in sources:
+        tree = ast.parse(path.read_text(encoding="utf-8-sig"), filename=str(path))
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.Call):
+                continue
+            name = getattr(node.func, "attr", None) or getattr(node.func, "id", None)
+            if name not in textual_calls:
+                continue
+            keywords = {keyword.arg for keyword in node.keywords if keyword.arg}
+            textual = "text" in keywords or "universal_newlines" in keywords
+            if textual and "encoding" not in keywords:
+                problems.append(f"{path.relative_to(ROOT)}:{node.lineno}")
+    if problems:
+        for where in problems:
+            print(f"[FAIL] subprocess 输出未指定编码: {where}")
+        return False
+    print(f"[PASS] 子进程输出统一按 UTF-8 解码（{len(sources)} 个源文件）")
+    return True
 
 
 def main() -> int:
@@ -212,7 +245,8 @@ def main() -> int:
         print("[PASS] 未发现跨包导入私有模块")
 
     dynamic_passed = check_dynamic_imports()
-    return 1 if cycles or private_crossings or not dynamic_passed else 0
+    encoding_passed = check_subprocess_encodings()
+    return 1 if cycles or private_crossings or not dynamic_passed or not encoding_passed else 0
 
 
 if __name__ == "__main__":

@@ -419,7 +419,8 @@ def test_cli_failures() -> None:
     base = [sys.executable, "-X", "utf8", "-B", str(ROOT / "app" / "run.py"),
             "--no-window"]
     zero = subprocess.run(base + ["--port", "0"], cwd=str(ROOT), env=env,
-                          capture_output=True, text=True, timeout=30)
+                          capture_output=True, text=True, encoding="utf-8",
+                          errors="replace", timeout=30)
     assert zero.returncode == 2, zero
     assert "自动端口只能" in (zero.stdout + zero.stderr), zero.stdout + zero.stderr
 
@@ -430,7 +431,8 @@ def test_cli_failures() -> None:
     try:
         conflict = subprocess.run(
             base + ["--port", str(port)], cwd=str(ROOT), env=env,
-            capture_output=True, text=True, timeout=30)
+            capture_output=True, text=True, encoding="utf-8",
+            errors="replace", timeout=30)
         assert conflict.returncode == 1, conflict
         combined = conflict.stdout + conflict.stderr
         assert "启动失败" in combined and str(port) in combined, combined
@@ -453,7 +455,7 @@ def test_no_window_process() -> None:
         [sys.executable, "-u", "-X", "utf8", "-B", str(ROOT / "app" / "run.py"),
          "--no-window", "--port", str(port)],
         cwd=str(ROOT), env=env, stdout=subprocess.PIPE,
-        stderr=subprocess.STDOUT, text=True,
+        stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace",
     )
     try:
         deadline = time.time() + 20
@@ -470,7 +472,8 @@ def test_no_window_process() -> None:
             assert resp.status == 200
         second = subprocess.run(
             [sys.executable, "-X", "utf8", "-B", str(ROOT / "app" / "run.py"), "--no-window"],
-            cwd=str(ROOT), env=env, capture_output=True, text=True, timeout=30,
+            cwd=str(ROOT), env=env, capture_output=True, text=True,
+            encoding="utf-8", errors="replace", timeout=30,
         )
         assert second.returncode == 1, second
         assert "已在运行" in (second.stdout + second.stderr), second.stdout + second.stderr

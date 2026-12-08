@@ -21,7 +21,8 @@ docs/
   requirements/
     v2610.2.md                 # 版本需求归档，一个版本一个文件
     v2610.3.md                 # 版本需求归档：多小说首页、设定视觉化、AI 设定生成、桌面化与动态端口
-    v2611.1.md                 # 当前版本需求：设定体验修复、关系网、角色卡与安卓迁移
+    v2611.1.md                 # 版本需求归档：设定体验修复、关系网、角色卡与安卓迁移
+    v2612.1.md                 # 当前版本需求：小说管理为主、AI 只做助手、设定改 Markdown、四套主题
   api/
     README.md                   # Python 公共 API 总索引
     <package>.md               # 各软件包接口文档，与 __all__/docstring 一致
@@ -34,6 +35,7 @@ scripts/
   test_desktop.py              # 端口迁移/优先级/冲突、窗口契约与 --no-window
   test_layout_migration.py     # v2 设定布局 / equipment → items 迁移回归
   exe_smoke_test.py            # PyInstaller EXE 隔离运行验收
+  test_readme.py               # 两份 README 与 run.bat 的一致性检查
   release_notes.py             # 从 CHANGELOG 提取 tag 对应的 Release 说明
 ```
 

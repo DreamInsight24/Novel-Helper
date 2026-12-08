@@ -93,6 +93,8 @@ run.bat --debug          :: developer mode with data isolated in app\debug
 run.bat --reinstall      :: force a dependency reinstall (this argument is not forwarded)
 ```
 
+When you double-click the script (no arguments) it pauses after the app exits so you can read an error; called with arguments it returns the exit code straight away, so batch files and CI can chain it.
+
 ### Option B: manual steps
 
 ```powershell
@@ -383,8 +385,8 @@ Locally you can run `python scripts/exe_smoke_test.py dist\NovelHelper.exe` for 
 Releasing a version:
 
 ```bash
-git tag -a v2611.1 -m "v2611.1"
-git push origin v2611.1
+git tag -a v2612.1 -m "v2612.1"
+git push origin v2612.1
 ```
 
 The workflow first verifies that the tag matches `novelhelper._version.APP_VERSION` (it fails otherwise), then runs the desktop/port tests, the self-test and the EXE `--check` / `--no-window` smoke tests before uploading artifacts and creating the release.

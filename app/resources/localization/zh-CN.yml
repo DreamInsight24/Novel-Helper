@@ -1132,7 +1132,7 @@ settings.generic_prompt_hint: 通用接口提示词：不假定具体模型名�
 settings.key_optional_hint: 自定义或本地接口可以留空。
 settings.key_placeholder: 粘贴 API Key
 settings.language: 语言
-settings.language_hint: 切换后立即生效
+settings.language_hint: 切换后立即生效。
 settings.license_body: 本程序是自由软件：你可以依据自由软件基金会发布的《GNU 通用公共许可证》（GPL）第 3 版或任何后续版本重新分发和/或修改它。
 settings.license_copyright: Copyright (C) 2026 DreamInsight24 and NovelHelper contributors
 settings.license_title: 许可与免责声明

@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import argparse
 import re
+import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -54,6 +55,16 @@ def extract(tag: str) -> str:
     return match.group(1).strip() + "\n"
 
 
+def use_utf8_stdout() -> None:
+    """Windows consoles still default to GBK; the notes carry full-width punctuation."""
+    stream = sys.stdout
+    if hasattr(stream, "reconfigure"):
+        try:
+            stream.reconfigure(encoding="utf-8")
+        except (OSError, ValueError):
+            pass
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("tag", help="tag 或版本号，例如 v2610.3")
@@ -63,6 +74,7 @@ def main() -> int:
     if args.output:
         Path(args.output).write_text(content, encoding="utf-8")
     else:
+        use_utf8_stdout()
         print(content, end="")
     return 0
 

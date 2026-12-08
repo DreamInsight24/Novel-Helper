@@ -1169,7 +1169,7 @@ settings.generic_prompt_hint: 'Generic API prompt: assumes no specific model nam
 settings.key_optional_hint: Optional for custom or local APIs.
 settings.key_placeholder: Paste your API key
 settings.language: Language
-settings.language_hint: Takes effect immediately
+settings.language_hint: Applies immediately.
 settings.license_body: 'This program is free software: you can redistribute it and/or modify it under the terms of the
   GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your
   option) any later version.'

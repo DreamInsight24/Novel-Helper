@@ -84,6 +84,11 @@ def main() -> int:
     check('"%PYEXE%" -m pip install -r "%REQ%"' in bat, "run.bat 应当按 requirements 安装依赖")
     check('"%PYEXE%" app\\run.py%PASSARGS%' in bat, "run.bat 应当启动 app\\run.py")
     check("%*" not in bat or "shift" in bat, "run.bat 透传参数时要处理 --reinstall 的 shift")
+    # 带参数时是自动化调用，结尾不能停下来等按键，否则脚本会挂住；双击（无参数）才 pause。
+    bare_pause = [line for line in bat.splitlines() if line.strip().lower() == "pause"]
+    check(not bare_pause, "run.bat 不应出现无条件 pause（会让带参数的调用挂住）")
+    check("if defined INTERACTIVE pause" in bat and 'if "%~1"==""' in bat,
+          "run.bat 应当只在双击（无参数）时 pause，带参数时直接返回退出码")
 
     # 5) 依赖清单里的三件套与 README 的说明对得上
     manifest = REQUIREMENTS.read_text(encoding="utf-8").lower()

@@ -115,7 +115,7 @@ def main() -> int:
          "print(store.DEBUG_MODE, store.PROJECT_ROOT, store.DATA_DIR, "
          "store.load('config')['server']['port_mode'], store.log_dir())"],
         cwd=str(APP_DIR.parent), env=debug_env, capture_output=True,
-        text=True, timeout=20,
+        text=True, encoding="utf-8", errors="replace", timeout=20,
     )
     debug_text = debug_probe.stdout.strip()
     check("调试模式使用独立目录与自动端口",

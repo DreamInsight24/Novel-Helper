@@ -93,6 +93,8 @@ run.bat --debug          :: 调试模式，数据隔离在 app\debug
 run.bat --reinstall      :: 强制重装依赖（这个参数不会传给 run.py）
 ```
 
+双击（不带参数）运行时，脚本在程序退出后会停一下，方便看报错；带参数调用时直接返回退出码，可以放进批处理或 CI 里连续调用。
+
 ### 方式 B：手动执行
 
 ```powershell
@@ -385,8 +387,8 @@ $check.ExitCode
 发布新版本：
 
 ```bash
-git tag -a v2611.1 -m "v2611.1"
-git push origin v2611.1
+git tag -a v2612.1 -m "v2612.1"
+git push origin v2612.1
 ```
 
 工作流会先检查 tag 与应用版本 `novelhelper._version.APP_VERSION` 是否一致（不一致直接失败），再运行桌面/端口测试、自检和 EXE `--check`/`--no-window` 冒烟；通过后才上传产物并创建 Release。
