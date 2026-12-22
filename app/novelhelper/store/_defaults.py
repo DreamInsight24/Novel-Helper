@@ -416,7 +416,9 @@ def default_for(name: str) -> Any:
         return default_meta()
     if name == "relations":
         return {"items": [], "initialized": False}
-    if name == "mindmap":
+    if name == "networks":
+        return {"version": 1, "active": "", "relations_migrated": False, "graphs": []}
+    if name == "thoughtmap":
         return {"version": 1, "active": "", "graphs": []}
     if name == "history":
         return default_history()

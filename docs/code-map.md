@@ -21,9 +21,9 @@
 | 元素模板 | `web/config.js`: `viewElements`；`web/records.js`: `applyPreset` | `elements.py`: `from_preset`、`apply_preset`、`normalize`；`store/_defaults.py`: `default_schema` | `data/novels/<id>/schema.json` |
 | 栏目（分区）管理 | `web/config.js`: `viewSections`、`settingMetadataEditor`、`reorderSettingIds` | `store/_defaults.py`: `default_sections`；`store/_layout.py`: `migrate_active_layout`、`_restore_sections` | `data/novels/<id>/sections.json` |
 | 分类与标签 | `web/records.js`: `manageRecordCategories`、`renameRecordCategory`、`recordTags`、`recordCategoryNames` | `store/_repository.py`: `_clean_records`（写入时清理） | 集合 JSON 内 `categories` / `tags` 字段 |
-| 关系网与关联 | `web/relations.js`: `relationCatalog`、`relationCollectionChoices`、`relationEdges`、`relationVisibleGraph`、`relationLayout`、`relationGraph`、`relationContextMenu`、`relationEditor`、`viewRelations` | `relations.py`: `catalog`、`memberships`、`normalize`、`sync_memberships`；`store/_repository.py`: `save('relations')` | `data/novels/<id>/relations.json` |
-| 创建/编辑关联 | `web/relations.js`: `relationDialog`、`relationSave`、`openRelationRecord` | `store/_repository.py`: `save('relations')`（坏边丢弃、快照与事务回滚）；`relations.normalize` | 同上 |
-| 思维图谱（多变关系网 / 思维导图） | `web/mindmap.js`: `viewMindmap`、`mindCanvas`、`mindStore`、`mindCreateGraph`/`mindRenameGraph`/`mindDuplicateGraph`/`mindDeleteGraph`、`mindAddRecordNode`/`mindAddNoteNode`/`mindRemoveNode`、`mindSaveEdge`/`mindFindEdge`、`mindGraphsOfRecord`、`mindRecordSection`、`mindCreateCentered`；`web/records.js`: `recordRelations`（在旧的关联编辑前挂 `mindRecordSection`） | `mindmap.py`: `normalize`、`default`；`store/_paths.py`: `COLLECTIONS`（`mindmap`）；`store/_collections.py`: `load_all`；`server/_api.py`: `/api/collections/mindmap`（GET/POST 都规范化） | `data/novels/<id>/mindmap.json`（`{version, active, graphs:[{id,name,nodes[],edges[]}]}`） |
+| 关系网（多变关系网，取代旧关系网） | `web/networks.js`: `netStore`、`netCatalog`、`netRefKey`、`netCreateGraph`/`netRenameGraph`/`netDuplicateGraph`/`netDeleteGraph`、`netAddRecordNode`/`netAddNoteNode`/`netRemoveNode`、`netSaveEdge`/`netFindEdge`、`netGraphsOfRecord`、`netNodeMeta`、`netCanvas`、`netOpenRecord`、`viewNetworks`、`netRecordSection`、`netCreateCentered`；`web/records.js`: `recordRelations` | `networks.py`: `normalize`、`migrate_relations`、`record_links`、`read_legacy_mindmap`；`store/_paths.py`: `COLLECTIONS`（`networks`）；`store/_collections.py`: `load_all`（迁移 `relations`、接入 `mindmap.json`）；`server/_api.py`: `/api/collections/networks`；`context.py`: `render_record_relations` 读关系网 | `data/novels/<id>/networks.json`（`{version, active, relations_migrated, graphs}`） |
+| 思维图谱（故事级约束 / 提示卡片） | `web/thoughtmap.js`: `thoughtStore`、`thoughtCreateGraph`/`thoughtRenameGraph`/`thoughtDuplicateGraph`/`thoughtDeleteGraph`、`thoughtAddNode`/`thoughtRemoveNode`、`thoughtSaveEdge`/`thoughtFindEdge`、`thoughtCanvas`、`viewThoughtmap` | `thoughtmap.py`: `normalize`、`default`；`store/_paths.py`（`thoughtmap`）；`store/_collections.py`；`server/_api.py`: `/api/collections/thoughtmap` | `data/novels/<id>/thoughtmap.json`（`{version, active, graphs:[{id,name,nodes[{id,kind,title,detail,x,y}],edges}]}`） |
+| 旧关系存储（仅迁移来源 / 势力投影） | 无界面（`web/relations.js` 已删除） | `relations.py` + `store/_repository.py` 的校验、绑定同步与事务仍保留；`networks.migrate_relations()` 只迁移一次 | `data/novels/<id>/relations.json` |
 | AI 上下文拼装 | — | `context.py`: `build_user_message`、`assemble_mode`、`render_record_selection`、`render_character/faction/item/other/memory/worldmap`、`render_record_relations` | 内存组装，不落盘 |
 | AI 工作站（小说管理助手） | `web/workstation.js`: `viewWorkstation`、`runWorkstation`、`streamAssistant`、`agentTurn`、`agentSteps`、`stepChip`、`assistantBadge`、`undoAssistantTurn`、`agentStreaming`、`paintStreaming`、`paintStep`、`aiModelEffortMenu`、`wsModelMenu`、`stopWorkstation` | `server/_assistant.py`: `_assistant_stream`（ndjson：start/step/delta/done/error）、`_assistant_undo`、`_assistant_journal`；`assistant.py`: `run`、`system_message`、`workspace_map`、`undo`、`editable_targets` | `data/novels/<id>/assistant_journal.json`、`data/history/` |
 | AI 设定生成 | `web/records.js`: `aiSettingGenDialog`、`showAiSettingGenResult`、`aiSettingGenButton` | `setting_gen.py`: `extract_records`、`validate_batch`、`write_batch`、`undo_last_batch`、`map_fields`；`server/_generation.py`: `_ai_setting_gen`、`_ai_setting_gen_undo` | 目标集合 JSON |
@@ -146,15 +146,15 @@
 |---|---|
 | `core.js` | `api()`、`h()`、`svgIcon()`、`modal()`、`confirmDialog()`、`askDialog()`、`contextMenu()`、`toast()`、`status()`、`state`、`go()`、`renderMain()`、`renderNav()`（设定导航右键重命名/拖动排序）、`applySidebarState()`/`setSidebarCollapsed()`（侧栏收起）、`commandEntries()`、`openCommandPalette()`（Ctrl+K）、`settingEntries()`、`defFor()`、`COLLECTIONS`、`touch()`/`saveNow()`（防抖保存）、`refreshFiles()`、`viewHome()`、`showCreateNovel()`、`switchNovel()`、`releaseNovelData()`（回书架时只丢小说侧数据、保留全局配置）、`coverCropFit()`、`cropCoverImage()`、`rememberZoomSource()`/`zoomGeometry()`/`holdMainForZoom()`/`playZoomEnter()`/`playZoomExit()`/`playFadeOut()`/`fadeSwap()`（进出与切换动效）、`openSettings()`、`THEMES`/`themeValue()`/`applyTheme()`/`applyAppearance()`（主题与栏宽） |
 | `records.js` | `viewRecords()`、`createRecord()`、`recordEditor()`、`newRecord()`、`elementTree()`、`applyPreset()`、`recordStrip()`、`manageRecordCategories()`、`renameRecordCategory()`、`recordTags()`、`importPanel()`、`exportButtons()`、`moveBar()`/`moveDialog()`、`aiSettingGenDialog()`、`showAiSettingGenResult()` |
-| `relations.js` | `relationCatalog()`、`relationCollectionChoices()`、`relationEdges()`、`relationVisibleGraph()`、`relationLayout()`、`relationGraph()`、`relationEditor()`、`relationDialog()`、`relationSave()`、`openRelationRecord()` |
-| `mindmap.js` | `mindStore()`、`mindGraph()`、`mindActiveGraph()`、`mindGraphsOfRecord()`、`mindCreateGraph()`、`mindRenameGraph()`、`mindDuplicateGraph()`、`mindDeleteGraph()`、`mindAddRecordNode()`、`mindAddNoteNode()`、`mindRemoveNode()`、`mindSaveEdge()`、`mindFindEdge()`、`mindNodeMeta()`、`mindCanvas()`（节点/连线/拖动/平移缩放/连线模式）、`mindOpenRecord()`、`viewMindmap()`、`mindRecordSection()`、`mindCreateCentered()` |
+| `networks.js` | `netStore()`、`netGraph()`、`netCatalog()`、`netRefKey()`、`netGraphsOfRecord()`、`netCreateGraph()`、`netRenameGraph()`、`netDuplicateGraph()`、`netDeleteGraph()`、`netAddRecordNode()`、`netAddNoteNode()`、`netRemoveNode()`、`netSaveEdge()`、`netFindEdge()`、`netNodeMeta()`、`netCanvas()`（节点/连线/拖动/平移缩放/连线模式）、`netOpenRecord()`、`viewNetworks()`、`netRecordSection()`、`netCreateCentered()` |
+| `thoughtmap.js` | `thoughtStore()`、`thoughtGraph()`、`thoughtCreateGraph()`、`thoughtRenameGraph()`、`thoughtDuplicateGraph()`、`thoughtDeleteGraph()`、`thoughtAddNode()`、`thoughtRemoveNode()`、`thoughtSaveEdge()`、`thoughtFindEdge()`、`thoughtCanvas()`（卡片画布）、`viewThoughtmap()` |
 | `views.js` | `viewInventory()`、`viewWorld()`、`previewFile()` |
 | `config.js` | `openSettingsDialog()`（设置弹窗：左侧分类 + 右侧内容）、`settingsTabs()`、`settingsContext()`、`commitAppearance()`、`settingsPaneAppearance()`、`settingsPaneApi()`、`settingsPaneModels()`、`settingsPaneApp()`、`settingsPaneAbout()`、`viewSections()`、`viewElements()`、`settingMetadataEditor()`、`currentModels()`、`refreshConfigMeta()`、`showOnboarding()`、`showSettingImport()` |
 | `workstation.js` | `viewWorkstation()`、`runWorkstation()`、`streamAssistant()`、`agentTurn()`、`agentSteps()`、`stepChip()`、`undoAssistantTurn()`、`paintStreaming()`、`paintStep()`、`wsModelMenu()`、`stopWorkstation()`、`previewWorkstation()`、`newConversation()`、`loadCurrentSession()`、`pollBusyState()`、`boot()`、`refreshWorkstationHistory()`、`switchWorkstationSession()`、`saveOutputDialog()` |
 | `manuscript.js` | `viewManuscript()`、`chapterRail()`、`createChapter()`、`loadChapter()`、`exportAs()`、`browseOpen()`、`processModes()`、`sendRevisionWish()`、`revisionExecute()`、`applyRevisionView()`、`revisionHandlers` |
 | `revision.js` | `streamRevision()`、`revisionFlowNode()`、`revisionCardNode()`、`revisionQuestionNode()`、`revisionSampleNode()`、`revisionReviewNode()`、`revisionChangesNode()`、`revisionStopNode()`、`revisionHistoryNode()` |
 | `i18n/i18n.js` | `i18n.t()`、`i18n.apply()`、`i18n.load()` |
-| `i18n/bootstrap.js` | 翻译表加载完成后按顺序加载 `core/records/relations/mindmap/cards/views/config/workstation/revision/manuscript`，再 `boot()` |
+| `i18n/bootstrap.js` | 翻译表加载完成后按顺序加载 `core/records/networks/thoughtmap/cards/views/config/workstation/revision/manuscript`，再 `boot()` |
 | `index.html` | 外壳：`#sidebar`、`#nav`、`#main`、`#overlay-root`、`#toast-root` |
 | `style.css` | 全部样式与响应式断点 |
 
@@ -206,7 +206,7 @@ data/
     novel.json                     # 小说元数据
     config.json                    # 小说级配置覆盖（use_global + values）
     characters.json factions.json items.json other.json memories.json
-    worldmap.json relations.json mindmap.json sections.json schema.json modes.json
+    worldmap.json relations.json networks.json thoughtmap.json sections.json schema.json modes.json
     state.json history.json meta.json
     conversations/<session_id>.json
     revisions/<revision_id>.json   # 润色修订会话：需求卡、计划、每轮 diff、审核、版本快照
@@ -224,7 +224,7 @@ log/                               # 日志（配置 paths.log_dir）
 - 基线：`python -X utf8 -B scripts/smoke_test.py`、`python -X utf8 -B app/selftest.py`、`python -X utf8 -B scripts/check_dependencies.py`
 - 前端语法：`node --check app/novelhelper/web/<file>.js`
 - 国际化：`node scripts/test_i18n.cjs`、`python scripts/test_localization.py`
-- 模块测试：`scripts/test_relations.py`、`test_relations_ui.cjs`、`test_mindmap.py`、`test_mindmap_ui.cjs`、`test_settings_ui.cjs`、`test_settings_dialog_ui.cjs`（设置弹窗与主题变量）、`test_record_forms.cjs`、`test_setting_gen.py`、`test_setting_gen_ui.cjs`、`test_novel_modes.py`、`test_workstation_ui.cjs`、`test_workstation_details.cjs`、`test_workstation_stream.py`、`test_manuscript_ui.cjs`、`test_revision.py`、`test_revision_stream.py`、`test_revision_ui.cjs`、`test_memories_ui.cjs`、`test_layout_migration.py`、`test_language_settings.py`、`test_desktop.py`、`test_run_cancel.py`
+- 模块测试：`scripts/test_relations.py`（旧关系存储与迁移来源）、`test_networks.py`、`test_networks_ui.cjs`、`test_thoughtmap.py`、`test_thoughtmap_ui.cjs`、`test_settings_ui.cjs`、`test_settings_dialog_ui.cjs`（设置弹窗与主题变量）、`test_record_forms.cjs`、`test_setting_gen.py`、`test_setting_gen_ui.cjs`、`test_novel_modes.py`、`test_workstation_ui.cjs`、`test_workstation_details.cjs`、`test_workstation_stream.py`、`test_manuscript_ui.cjs`、`test_revision.py`、`test_revision_stream.py`、`test_revision_ui.cjs`、`test_memories_ui.cjs`、`test_layout_migration.py`、`test_language_settings.py`、`test_desktop.py`、`test_run_cancel.py`
 - 打包：`scripts/exe_smoke_test.py`；Windows 工作流 `.github/workflows/build-windows.yml`
 
 ## 8. 常见改动定位示例
@@ -233,7 +233,7 @@ log/                               # 日志（配置 paths.log_dir）
 |---|---|
 | 改新建条目流程 | `web/records.js`: `newRecord`/`showRecordCreate`/`viewRecords`；模板字段 `store/_defaults.py: default_schema` + `elements.py: from_preset/apply_preset` |
 | 改分类/标签 | `web/records.js`: `manageRecordCategories`/`renameRecordCategory`/`recordTags`；写入清理 `store/_repository.py: _clean_records` |
-| 改关联图与创建关联 | `web/relations.js`；后端 `relations.py` + `store/_repository.py: save('relations')` |
+| 改关系网与创建关系 | `web/networks.js`；后端 `networks.py` + `store/_collections.py`（迁移 / 规范化）；`context.py` 读关系网 |
 | 改 AI 上下文拼装 | `context.py`: `build_user_message`/`render_record_selection`/`render_*` |
 | 改润色修订 Agent | `revision/engine.py`（状态机/轮次）、`revision/prompts.py`（三组提示词）、`revision/revise.py`（越界与哈希校验）、`revision/review.py`（分层审核）、`web/revision.js`（会话视图） |
 | 改导入 | `project/_imports.py` + `project/_parsers.py` + `server/_records.py: _import` + `web/records.js: importPanel` |
@@ -268,13 +268,14 @@ log/                               # 日志（配置 paths.log_dir）
 | 功能 | 代码 | 验证 |
 |---|---|---|
 | 全局角色卡数据、快照、图片 | `cards.py`: ensure/list_cards/save_card/delete_card/save_image/image_file；`server/_api.py`: /api/cards* | `scripts/test_cards.py` |
-| 独立角色卡页与编辑弹窗 | `web/cards.js`: viewCharacterCards/openCardEditor；`web/core.js`: HOME_NAV、renderMain；`web/card-default.svg` | `scripts/test_relations_cards_ui.cjs` |
-| 角色卡导入人物档案 | `web/records.js`: newCharacterDialog、recordFromCard、CARD_RECORD_FIELDS、viewRecords（createRecord）；`web/core.js`: COLLECTIONS.characters（hasTags） | `scripts/test_record_forms.cjs`、`scripts/test_relations_cards_ui.cjs` |
-| 全局网络、条目一层图、共享选择器 | `web/relations.js`: viewRelations/relationGraph/relationContextMenu/relationAddSetting/relationDialog/relationDirectList/relationRemove/relationSave | `scripts/test_relations_ui.cjs`、`scripts/test_relations_cards_ui.cjs` |
-| 坏边告警、关系投影事务 | `relations.py`: normalize；`store/_repository.py`: save('relations')；`server/_api.py`: /api/state、/api/collections/relations | `scripts/test_relations.py` |
-| 按条目渲染关联 | `context.py`: render_record_relations、render_record_selection、render_worldmap、build_user_message | `scripts/test_relations.py`、`app/selftest.py` |
+| 独立角色卡页与编辑弹窗 | `web/cards.js`: viewCharacterCards/openCardEditor；`web/core.js`: HOME_NAV、renderMain；`web/card-default.svg` | `scripts/test_cards.py` |
+| 角色卡导入人物档案 | `web/records.js`: newCharacterDialog、recordFromCard、CARD_RECORD_FIELDS、viewRecords（createRecord）；`web/core.js`: COLLECTIONS.characters（hasTags） | `scripts/test_record_forms.cjs` |
+| 关系网：多图列表、画布、条目关系网页 | `web/networks.js`: viewNetworks/netCanvas/netRecordSection/netCreateCentered；`web/records.js`: recordRelations | `scripts/test_networks.py`、`scripts/test_networks_ui.cjs` |
+| 思维图谱（独立）：多图卡片画布 | `web/thoughtmap.js`: viewThoughtmap/thoughtCanvas；后端 `thoughtmap.py` | `scripts/test_thoughtmap.py`、`scripts/test_thoughtmap_ui.cjs` |
+| 旧关系校验、势力投影、迁移只做一次 | `relations.py`: normalize；`store/_repository.py`: save('relations')；`networks.py`: migrate_relations；`server/_api.py`: /api/state、/api/collections/relations | `scripts/test_relations.py`、`scripts/test_networks.py` |
+| 按条目渲染关系网连线 | `context.py`: render_record_relations（读 `networks.record_links`）、render_record_selection、render_worldmap、build_user_message | `scripts/test_relations.py`、`scripts/test_networks.py`、`app/selftest.py` |
 
-角色卡全局布局：`DATA_DIR/cards.json`、`DATA_DIR/card_images/`、`DATA_DIR/card_backups/`。关系快照位于当前小说数据目录 `relation_backups/`，不改关系集合格式。浏览器验收截图默认生成到系统临时目录，不写 validation 目录。
+角色卡全局布局：`DATA_DIR/cards.json`、`DATA_DIR/card_images/`、`DATA_DIR/card_backups/`。旧关系快照位于当前小说数据目录 `relation_backups/`；新关系网存 `networks.json`，思维图谱存 `thoughtmap.json`。浏览器验收截图默认生成到系统临时目录，不写 validation 目录。
 
 ## 作品库封面、章节卡片与全书导出
 

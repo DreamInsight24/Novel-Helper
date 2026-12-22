@@ -15,17 +15,13 @@
 # You should have received a copy of the GNU General Public License
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-"""Novel-scoped mind maps: named graphs whose nodes are settings or text notes.
+"""Novel-scoped thought maps: macro story-level constraints and hints.
 
-One novel may own many graphs. A node either points at an existing setting
-record (``kind == "record"``: collection + recordId) or is a free-text
-supplement (``kind == "text"``: title + text). Edges only reference node ids of
-the same graph. A record may appear in several graphs, and each graph owns its
-own copy of the node (position included).
-
-The normalizer is structural only: it never checks whether a referenced record
-still exists, so deleting a setting never silently destroys a drawn graph. The
-front end shows a placeholder for missing records instead.
+A thought map is a whole-story planning canvas that is deliberately separate
+from the relationship networks (``networks.py``): it stores no record
+references, its nodes carry long-form detail instead of a link to a setting,
+and each novel may keep several named maps (for example "主线", "伏笔").
+Node kinds are ``constraint`` (约束), ``hint`` (提示) and ``note`` (补充).
 """
 from __future__ import annotations
 
@@ -33,16 +29,15 @@ import math
 from .localization import t
 
 VERSION = 1
-MAX_GRAPHS = 400
-MAX_NODES = 800
-MAX_EDGES = 2400
+MAX_GRAPHS = 200
+MAX_NODES = 600
+MAX_EDGES = 1800
 NAME_LIMIT = 120
+TITLE_LIMIT = 160
+DETAIL_LIMIT = 8000
 TYPE_LIMIT = 80
-NOTE_LIMIT = 1000
-TEXT_LIMIT = 4000
-COLLECTION_LIMIT = 64
-PAIR_LIMIT = 60
-TEXT_KINDS = ('text', 'note')
+NOTE_LIMIT = 2000
+KINDS = ('constraint', 'hint', 'note')
 
 
 def default() -> dict:
@@ -73,30 +68,21 @@ def _node(raw) -> dict | None:
     node_id = _text(raw.get("id"), 80)
     if not node_id:
         return None
-    kind = "text" if _text(raw.get("kind"), 16) in TEXT_KINDS else "record"
-    node = {"id": node_id, "kind": kind,
+    kind = _text(raw.get("kind"), 16)
+    return {"id": node_id, "kind": kind if kind in KINDS else "note",
+            "title": _text(raw.get("title"), TITLE_LIMIT),
+            "detail": _text(raw.get("detail"), DETAIL_LIMIT),
             "x": _number(raw.get("x")), "y": _number(raw.get("y"))}
-    if kind == "text":
-        node["title"] = _text(raw.get("title"), NAME_LIMIT)
-        node["text"] = _text(raw.get("text"), TEXT_LIMIT)
-    else:
-        node["collection"] = _text(raw.get("collection"), COLLECTION_LIMIT)
-        node["recordId"] = _text(raw.get("recordId") or raw.get("record"), 120)
-        note = _text(raw.get("note"), NOTE_LIMIT)
-        if note:
-            node["note"] = note
-    return node
 
 
 def _edge(raw, node_ids: set[str]) -> dict | None:
     if not isinstance(raw, dict):
         return None
     edge_id = _text(raw.get("id"), 80)
-    source = _text(raw.get("from"), 80)
-    target = _text(raw.get("to"), 80)
-    if not edge_id or not source or not target:
+    source, target = _text(raw.get("from"), 80), _text(raw.get("to"), 80)
+    if not edge_id or not source or not target or source == target:
         return None
-    if source == target or source not in node_ids or target not in node_ids:
+    if source not in node_ids or target not in node_ids:
         return None
     directed = raw.get("directed", True) is not False
     if not directed and target < source:
@@ -134,17 +120,16 @@ def _graph(raw) -> dict | None:
         edges.append(edge)
         if len(edges) >= MAX_EDGES:
             break
-    # `center` 只是创建时的布局提示，不构成「这张关系网属于某人」的绑定，因此不落盘。
     return {"id": graph_id, "name": _text(raw.get("name"), NAME_LIMIT),
             "nodes": nodes, "edges": edges}
 
 
 def normalize(data) -> dict:
-    """Return a structurally valid mind-map store; malformed parts are dropped."""
+    """Return a structurally valid thought-map store; malformed parts are dropped."""
     if data is None:
         return default()
     if not isinstance(data, dict) or not isinstance(data.get("graphs", []), list):
-        raise ValueError(t("mind.invalid_data"))
+        raise ValueError(t("thought.invalid_data"))
     graphs, ids = [], set()
     for item in data.get("graphs") or []:
         graph = _graph(item)

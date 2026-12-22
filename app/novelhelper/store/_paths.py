@@ -72,7 +72,8 @@ COLLECTIONS = (
     "meta",
     "history",
     "relations",
-    "mindmap",
+    "networks",
+    "thoughtmap",
 )
 
 RECORD_COLLECTIONS = ("characters", "factions", "items", "other", "memories")

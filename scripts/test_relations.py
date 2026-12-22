@@ -30,11 +30,18 @@ with tempfile.TemporaryDirectory(prefix='novelhelper_relations_') as temp:
     store.save('relations',{'items':[mutual,dict(mutual,target={'collection':'characters','id':'missing'}),
                                    dict(mutual,id='self',target=mutual['source'])],'initialized':True})
     assert len(store.load('relations')['items'])==1
+    # Relationships now live in the named relationship networks; the AI context reads them instead of relations.json.
+    store.save('networks', {'version':1,'active':'ng_test','relations_migrated':True,'graphs':[{
+        'id':'ng_test','name':'测试关系网',
+        'nodes':[{'id':'na','kind':'record','collection':'characters','recordId':'a','x':120,'y':120},
+                 {'id':'nb','kind':'record','collection':'characters','recordId':'b','x':360,'y':120}],
+        'edges':[{'id':'e1','from':'na','to':'nb','type':'knows','directed':False,'note':''}]}]})
     selection={'record_selections':{'characters':['a']},'setting_categories':['characters']}
     rendered=context.build_user_message({},store.load_all(),selection)
     assert 'knows' in rendered and 'B' in rendered and '## 条目关联' not in rendered
     assert rendered.count('### B')==0, 'An unselected peer is named without its content'
     assert '↔' in context.render_record_relations(store.load_all(),'characters',{'id':'a'})
+    assert '在关系网「测试关系网」中：' in rendered
     full=context.build_user_message({},store.load_all(),{'record_selections':{'characters':['a','b']},'setting_categories':['characters']})
     assert full.count('条目关联：')==2, 'Each selected endpoint carries its own relationship'
     region_db={'characters':{'items':[{'id':'a','name':'A'}]},
@@ -42,9 +49,14 @@ with tempfile.TemporaryDirectory(prefix='novelhelper_relations_') as temp:
                'sections':{'items':[{'key':'custom','label':'Custom'}]},
                'section_custom':{'items':[{'id':'s','name':'Setting','content':'setting body'}]},
                'worldmap':{'regions':{'r':{'id':'r','name':'Region'}}},
-               'relations':{'initialized':True,'items':[
-                   {'source':{'collection':'characters','id':'a'},'target':{'collection':'memories','id':'m'},'type':'remembers'},
-                   {'source':{'collection':'worldmap','id':'r'},'target':{'collection':'section_custom','id':'s'},'type':'contains'}]}}
+               'networks':{'version':1,'active':'ng_region','relations_migrated':True,'graphs':[{
+                   'id':'ng_region','name':'区域图谱',
+                   'nodes':[{'id':'n_a','kind':'record','collection':'characters','recordId':'a','x':0,'y':0},
+                            {'id':'n_m','kind':'record','collection':'memories','recordId':'m','x':100,'y':0},
+                            {'id':'n_r','kind':'record','collection':'worldmap','recordId':'r','x':200,'y':0},
+                            {'id':'n_s','kind':'record','collection':'section_custom','recordId':'s','x':300,'y':0}],
+                   'edges':[{'id':'e1','from':'n_a','to':'n_m','type':'remembers','directed':True,'note':''},
+                            {'id':'e2','from':'n_r','to':'n_s','type':'contains','directed':True,'note':''}]}]}}
     rendered=context.build_user_message({},region_db,{'record_selections':{'memories':['m'],'section_custom':['s']},'setting_categories':['memories','section_custom'],'include':{'worldmap':True}})
     assert '← Region：contains' in rendered and '→ Setting：contains' in rendered
     # 记忆库已整体移除：即使旧数据里还有记忆条目与相关关联，也不进提示词。
@@ -84,8 +96,8 @@ with tempfile.TemporaryDirectory(prefix='novelhelper_relations_') as temp:
         assert result['moved']==1
         edge=store.load('relations')['items'][0]
         assert {edge['source']['collection'],edge['target']['collection']}=={'characters','other'}
-        with urllib.request.urlopen(base+'/relations.js',timeout=10) as response:
-            assert b'relationVisibleGraph' in response.read()
+        with urllib.request.urlopen(base+'/networks.js',timeout=10) as response:
+            assert b'netCanvas' in response.read()
         result=post('/api/collections/relations',{'data':{'items':[edge,
             dict(mutual,target={'collection':'characters','id':'missing'}),None],'initialized':True}})
         assert result['discarded']==2 and len(result['data']['items'])==1

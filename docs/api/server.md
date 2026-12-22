@@ -95,7 +95,7 @@ httpd.serve_forever()
 
 `POST /api/collections/relations` 请求仍为 `{data:{items:[...],initialized:true}}`，可附 novel_id 防止迟到请求写入新小说。无效边（引用缺失、自环、空类型、非对象）丢弃，重复边合并，其余有效边正常保存。响应增加 `{data:<规范化关系>,factions:<成员投影>,discarded:<丢弃数>}`；saved 字段保留。格式不为对象/items 列表时返回 400。
 
-写入前生成该小说 `relation_backups/<唯一标识>/relations.json` 与 factions.json 快照，任一步失败回滚原始文件。`GET /api/state` 增加 relation_discarded，报告读取并清理旧坏关联的数量，前端显示双语告警。关系引用、方向及势力成员投影语义保持兼容。
+写入前生成该小说 `relation_backups/<唯一标识>/relations.json` 与 factions.json 快照，任一步失败回滚原始文件。`GET /api/state` 增加 relation_discarded，报告读取并清理旧坏关联的数量（旧关系网界面已下线，前端不再弹告警；旧关联在首次打开时迁入 `networks`）。关系引用、方向及势力成员投影语义保持兼容。
 
 ## 全局角色卡 API
 

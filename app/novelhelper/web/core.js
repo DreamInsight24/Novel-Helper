@@ -965,7 +965,7 @@ const NOVEL_NAV = [
   { group: i18n.t('nav.group_writing'), groupKey: 'writing' },
   { id: 'writer', label: i18n.t('nav.writer') },
   { id: 'text', label: i18n.t('nav.text') },
-  { id: 'mindmap', label: i18n.t('nav.mindmap') },
+  { id: 'thoughtmap', label: i18n.t('nav.thoughtmap') },
   { settings: true }
 ];
 
@@ -1107,7 +1107,7 @@ function renderNav() {
              h('span', { text: item.label })),
           count === null ? null : h('span', { class: 'count', text: String(count) })));
       });
-      if(!collapsed)settingNav.appendChild(h('button',{class:'nav-item nav-setting-item'+(state.view==='relations'?' active':''),'data-view':'relations','aria-current':state.view==='relations'?'page':null,text:i18n.t('relations.network'),onclick:()=>go('relations')}));
+      if(!collapsed)settingNav.appendChild(h('button',{class:'nav-item nav-setting-item'+(state.view==='networks'?' active':''),'data-view':'networks','aria-current':state.view==='networks'?'page':null,text:i18n.t('nav.networks'),onclick:()=>go('networks')}));
       nav.appendChild(settingNav);
       continue;
     }
@@ -1817,8 +1817,8 @@ function renderMain(opts) {
     home: viewHome,
     cards: viewCharacterCards,
     writer: viewWorkstation, text: viewManuscript,
-    mindmap: viewMindmap,
-    relations: viewRelations,
+    networks: viewNetworks,
+    thoughtmap: viewThoughtmap,
     inventory: viewInventory, world: viewWorld,
     elements: viewElements, sections: viewSections
   };
@@ -2089,7 +2089,7 @@ function commandEntries() {
   add(i18n.t('settings.open'), '', () => openSettings());
   const settings = settingEntries();
   settings.forEach(entry => add(entry.label, entry.desc || '', () => go(entry.id)));
-  add(i18n.t('relations.network'), '', () => go('relations'));
+  add(i18n.t('nav.networks'), '', () => go('networks'));
   const openRecord = (view, rec) => {
     const ui = state.ui[view] = state.ui[view] || { sel: null, q: '' };
     ui.sel = rec.id; ui.q = ''; ui.category = null; ui.tag = '';
@@ -2214,7 +2214,6 @@ async function refreshWorkspaceFiles() {
 
 async function refreshFiles() {
   const r = await api('/api/state');
-  if(r.relation_discarded)toast(i18n.t('relations.discarded',{count:r.relation_discarded}),'err');
   setDb(r.collections);
   state.sources = r.sources;
   state.chapters = r.chapters;

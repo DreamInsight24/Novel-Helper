@@ -19,7 +19,7 @@
 from __future__ import annotations
 
 from ._names import is_section, section_store_name
-from ._paths import COLLECTIONS, active_novel_id
+from ._paths import COLLECTIONS, active_novel_id, novel_data_dir
 from ._repository import load
 
 def section_names() -> list:
@@ -41,18 +41,29 @@ def load_all() -> dict:
         from ._novels import current_config
         result["config"] = current_config()
     if active_novel_id():
-        from .. import relations
+        from .. import networks, relations, thoughtmap
         from ._repository import save
         graph = relations.normalize(result.get("relations") or {}, result)
         if graph != result.get("relations"):
             save("relations", graph)
         result["relations"] = graph
         result["factions"] = relations.sync_memberships(result, graph)
-        from .. import mindmap
-        maps = mindmap.normalize(result.get("mindmap") or {})
-        if maps != result.get("mindmap"):
-            save("mindmap", maps)
-        result["mindmap"] = maps
+        maps = networks.normalize(result.get("networks") or {})
+        if not maps["graphs"]:
+            # 未发布的 mindmap.json（多变关系网早期构建）直接接过来，别让画好的图丢掉。
+            legacy = networks.read_legacy_mindmap(novel_data_dir(active_novel_id()) / "mindmap.json")
+            if legacy:
+                legacy["relations_migrated"] = maps["relations_migrated"]
+                maps = legacy
+        # 卸任的单图关系网：首次打开把 relations 的边迁成一张普通关系网，只迁一次。
+        maps = networks.migrate_relations(maps, result)
+        if maps != result.get("networks"):
+            save("networks", maps)
+        result["networks"] = maps
+        thoughts = thoughtmap.normalize(result.get("thoughtmap") or {})
+        if thoughts != result.get("thoughtmap"):
+            save("thoughtmap", thoughts)
+        result["thoughtmap"] = thoughts
     return result
 
 def load_all_names() -> list:

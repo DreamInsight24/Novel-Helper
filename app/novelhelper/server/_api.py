@@ -25,7 +25,7 @@ import re
 import urllib.parse
 from pathlib import Path
 
-from .. import ai, cloud, context, history, logger, media_store, project, prompts as prompts_mod, providers, store, relations, cards, mindmap
+from .. import ai, cloud, context, history, logger, media_store, networks, project, prompts as prompts_mod, providers, store, relations, cards, thoughtmap
 from ..ports import PortConfigError, normalize_server_config
 from ._helpers import _api_ready, _surface_error
 from ._language import first_run, save_language
@@ -348,8 +348,10 @@ class _ApiMixin:
             name = match.group(1)
             if method == "GET":
                 stored = store.load(name)
-                if name == "mindmap":
-                    stored = mindmap.normalize(stored)
+                if name == "networks":
+                    stored = networks.normalize(stored)
+                elif name == "thoughtmap":
+                    stored = thoughtmap.normalize(stored)
                 self._json({"ok": True, "name": name, "data": stored})
                 return
             body = self._body()
@@ -365,11 +367,15 @@ class _ApiMixin:
                 self._json({'ok': True, 'saved': str(saved), 'data': store.load('relations'),
                             'factions': store.load('factions'), 'discarded': len(discarded)})
                 return
-            if name == 'mindmap':
-                data = mindmap.normalize(data)
+            normalized = None
+            if name == 'networks':
+                data = normalized = networks.normalize(data)
+            elif name == 'thoughtmap':
+                data = normalized = thoughtmap.normalize(data)
             saved = store.save(name, data)
             logger.log_event("DATA", "save", collection=name, path=str(saved))
-            self._json({"ok": True, "saved": str(saved), "data": data} if name == 'mindmap' else {"ok": True, "saved": str(saved)})
+            self._json({"ok": True, "saved": str(saved), "data": normalized} if normalized is not None
+                       else {"ok": True, "saved": str(saved)})
             return
 
         if path == "/api/workspace/files" and method == "GET":

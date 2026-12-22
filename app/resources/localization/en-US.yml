@@ -1519,7 +1519,7 @@ records.name_required: "Enter a name first."
 records.create: "Create"
 records.editor_tabs: "Setting editor"
 records.tab_content: "Content"
-records.tab_relations: "Relationships"
+records.tab_relations: Networks
 records.tab_more: "More"
 records.edit_structure: "Edit field structure"
 records.add_group: "＋ Add information group"
@@ -1920,91 +1920,162 @@ errors.revision_version_missing: "The requested version does not exist."
 errors.revision_step_unknown: "Unknown revision step: {step}"
 
 # 思维图谱（多张关系网 / 思维导图）
-nav.mindmap: Mind map
-mind.invalid_data: Invalid mind-map data.
-mind.title: Mind map
-mind.desc: 'One network is one mind map: nodes can be setting entries or text notes.'
-mind.networks: Networks
-mind.rail_expand: Show networks
-mind.rail_collapse: Hide networks
-mind.rail_empty: No custom networks yet.
-mind.builtin: Built-in
-mind.legacy: All links
-mind.legacy_desc: Collected from Add relation
-mind.legacy_note: These links come from Add relation in settings.
-mind.legacy_open: Open full network
-mind.empty_title: No networks yet
-mind.empty_desc: Create a network and bring in the related settings or text notes.
-mind.new_graph: New network
-mind.graph_name: Network name
-mind.graph_name_default: New network
-mind.graph_name_required: Enter a network name
-mind.rename_graph: Rename network
-mind.duplicate_graph: Duplicate network
-mind.delete_graph: Delete network
-mind.delete_graph_confirm: Delete "{name}"? Its nodes and links are removed; the settings stay.
-mind.graph_created: Created "{name}"
-mind.graph_duplicated: Network duplicated
-mind.graph_deleted: Network deleted
-mind.untitled_graph: Untitled network
-mind.copy_suffix:  (copy)
-mind.nodes_edges: '{nodes} nodes · {edges} links'
-mind.stage_empty_title: This network is empty
-mind.stage_empty_desc: Add setting entries or text notes as nodes, then connect them.
-mind.add_node: Add node
-mind.add_record: Add setting entry
-mind.add_note: New text note
-mind.pick_record: Choose a setting entry
-mind.pick_search: Search settings
-mind.pick_empty: Nothing left to add
-mind.already_in_graph: '"{name}" is already in this network'
-mind.note_new: New text note
-mind.note_edit: Edit text note
-mind.note_title: Title
-mind.note_text: Note
-mind.note_title_required: Enter a title
-mind.note_placeholder: Describe what this node adds…
-mind.note_label: Text note
-mind.link: Connect
-mind.link_hint: Click the start node, then the target node
-mind.unlink: Disconnect
-mind.unlink_confirm: Remove this link? Both nodes stay.
-mind.edge_create: Connect two nodes
-mind.edge_edit: Edit link
-mind.edge_type: Relationship
-mind.edge_direction: Direction
-mind.edge_out: From → To
-mind.edge_in: To → From
-mind.edge_both: Both ways ↔
-mind.edge_note: Note (optional)
-mind.edge_from: From
-mind.edge_to: To
-mind.edge_required: Enter a relationship name
-mind.edge_duplicate: This link already exists
-mind.edge_added: Connected
-mind.edge_updated: Link updated
-mind.edge_missing: Both endpoints must exist
-mind.delete_node: Delete node
-mind.delete_node_confirm: Delete "{name}"? Its {count} links are removed too.
-mind.node_deleted: Node removed
-mind.open_setting: Open setting
-mind.edit_note: Edit note
-mind.from_here_link: Connect from here
-mind.from_here_graph: New network around this
-mind.canvas_label: Mind-map canvas
-mind.zoom_in: Zoom in
-mind.zoom_out: Zoom out
-mind.reset_view: Reset view
-mind.hint: Drag nodes to move, drag the background to pan, scroll to zoom; click a link to edit it, right-click a link or node to delete.
-mind.pick_node_hint: Click a node for details.
-mind.direct_count: '{count} direct links'
-mind.missing_record: Deleted entry
-mind.fallback_label: Setting
-mind.record_heading: Networks · {count}
-mind.record_create: New network around this entry
-mind.record_empty: This entry is not in any network yet.
-mind.record_switch: Switch network
-mind.record_open: Open Mind map
-mind.record_direct: In "{graph}", this entry has {count} direct links.
-mind.record_focus_hint: Only nodes directly linked to this entry are shown; the full network is in Mind map.
-mind.centered_default: '{name} network'
+
+# ── 关系网（取代旧关系网） / 思维图谱（独立的图谱模块） ──
+net.invalid_data: Invalid mind-map data.
+net.title: Relationship network
+net.desc: 'A novel can hold many relationship networks: nodes are settings or text notes, and links show how they relate.'
+net.networks: Networks
+net.rail_expand: Show networks
+net.rail_collapse: Hide networks
+net.rail_empty: No relationship networks yet.
+net.empty_title: No networks yet
+net.empty_desc: Create a network and bring in the related settings or text notes.
+net.new_graph: New network
+net.graph_name: Network name
+net.graph_name_default: New network
+net.graph_name_required: Enter a network name
+net.rename_graph: Rename network
+net.duplicate_graph: Duplicate network
+net.delete_graph: Delete network
+net.delete_graph_confirm: Delete "{name}"? Its nodes and links are removed; the settings stay.
+net.graph_created: Created "{name}"
+net.graph_duplicated: Network duplicated
+net.graph_deleted: Network deleted
+net.untitled_graph: Untitled network
+net.copy_suffix: (copy)
+net.nodes_edges: '{nodes} nodes · {edges} links'
+net.stage_empty_title: This network is empty
+net.stage_empty_desc: Add setting entries or text notes as nodes, then connect them.
+net.add_node: Add node
+net.add_record: Add setting entry
+net.add_note: New text note
+net.pick_record: Choose a setting entry
+net.pick_search: Search settings
+net.pick_empty: Nothing left to add
+net.already_in_graph: '"{name}" is already in this network'
+net.note_new: New text note
+net.note_edit: Edit text note
+net.note_title: Title
+net.note_text: Note
+net.note_title_required: Enter a title
+net.note_placeholder: Describe what this node adds…
+net.note_label: Text note
+net.link: Connect
+net.link_hint: Click the start node, then the target node
+net.unlink: Disconnect
+net.unlink_confirm: Remove this link? Both nodes stay.
+net.edge_create: Connect two nodes
+net.edge_edit: Edit link
+net.edge_type: Relationship
+net.edge_direction: Direction
+net.edge_out: From → To
+net.edge_in: To → From
+net.edge_both: Both ways ↔
+net.edge_note: Note (optional)
+net.edge_from: From
+net.edge_to: To
+net.edge_required: Enter a relationship name
+net.edge_duplicate: This link already exists
+net.edge_added: Connected
+net.edge_updated: Link updated
+net.edge_missing: Both endpoints must exist
+net.delete_node: Delete node
+net.delete_node_confirm: Delete "{name}"? Its {count} links are removed too.
+net.node_deleted: Node removed
+net.open_setting: Open setting
+net.edit_note: Edit note
+net.from_here_link: Connect from here
+net.from_here_graph: New network around this
+net.canvas_label: Relationship network canvas
+net.zoom_in: Zoom in
+net.zoom_out: Zoom out
+net.reset_view: Reset view
+net.hint: Drag nodes to move, drag the background to pan, scroll to zoom; click a link to edit it, right-click a link or node to delete.
+net.pick_node_hint: Click a node for details.
+net.direct_count: '{count} direct links'
+net.missing_record: Deleted entry
+net.fallback_label: Setting
+net.record_heading: Networks · {count}
+net.record_create: New network around this entry
+net.record_empty: This entry is not in any network yet.
+net.record_switch: Switch network
+net.record_open: Open relationships
+net.record_direct: In "{graph}", this entry has {count} direct links.
+net.record_focus_hint: Only nodes directly linked to this entry are shown; the full network is on the Relationships page.
+net.centered_default: '{name} network'
+net.default_type: Related
+net.suggestions: Related|Belongs to|Knows|Cooperates|Opposes|Located in|Owns|Participates|Investigates
+net.migrated_name: Relationship network
+nav.networks: Relationships
+nav.thoughtmap: Thought map
+thought.title: Thought map
+thought.desc: 'Plan the story from above: write constraints and hints as detailed cards, then draw how they constrain and echo each other.'
+thought.maps: Maps
+thought.rail_empty: No thought maps yet.
+thought.new_graph: New thought map
+thought.graph_name: Map name
+thought.graph_name_default: New map
+thought.graph_name_required: Enter a map name
+thought.rename_graph: Rename map
+thought.duplicate_graph: Duplicate map
+thought.delete_graph: Delete map
+thought.delete_graph_confirm: Delete "{name}"? Its nodes and links are removed too.
+thought.graph_created: Created "{name}"
+thought.graph_duplicated: Map duplicated
+thought.graph_deleted: Map deleted
+thought.untitled_graph: Untitled map
+thought.copy_suffix: ' (copy)'
+thought.nodes_edges: '{nodes} nodes · {edges} links'
+thought.empty_title: No thought maps yet
+thought.empty_desc: Create a map and write down the constraints and hints for how the story unfolds.
+thought.stage_empty_title: This map is empty
+thought.stage_empty_desc: Use Add node to write the first constraint or hint, then connect them.
+thought.canvas_label: Thought-map canvas
+thought.add_node: Add node
+thought.node_new: New node
+thought.node_edit: Edit node
+thought.node_title: Title
+thought.node_kind: Kind
+thought.node_detail: Details
+thought.title_placeholder: e.g. The hero must lose the apothecary before act three
+thought.detail_placeholder: Explain this constraint or hint — background, examples, boundaries…
+thought.title_required: Enter a title
+thought.untitled_node: Untitled node
+thought.no_detail: No details yet
+thought.kind_constraint: Constraint
+thought.kind_hint: Hint
+thought.kind_note: Note
+thought.pick_node_hint: Click a card to read its details.
+thought.node_deleted: Node removed
+thought.delete_node: Delete node
+thought.delete_node_confirm: Delete "{name}"? Its {count} links are removed too.
+thought.from_here_link: Connect from here
+thought.link: Connect
+thought.link_hint: Click the start node, then the target node
+thought.unlink: Disconnect
+thought.unlink_confirm: Remove this link? Both nodes stay.
+thought.edge_create: Connect two nodes
+thought.edge_edit: Edit link
+thought.edge_type: Relationship
+thought.edge_direction: Direction
+thought.edge_out: From → To
+thought.edge_in: To → From
+thought.edge_both: Both ways ↔
+thought.edge_note: Note (optional)
+thought.edge_from: From
+thought.edge_to: To
+thought.edge_required: Enter a relationship name
+thought.edge_duplicate: This link already exists
+thought.edge_added: Connected
+thought.edge_updated: Link updated
+thought.edge_missing: Both endpoints must exist
+thought.default_type: Related
+thought.suggestions: constrains|hints|echoes|sets up|pays off|causes|precedes
+thought.zoom_in: Zoom in
+thought.zoom_out: Zoom out
+thought.reset_view: Reset view
+thought.hint: Drag cards to move, drag the background to pan, scroll to zoom; double-click a card to edit its details, click a link to edit it.
+thought.rail_expand: Show maps
+thought.rail_collapse: Hide maps
+thought.invalid_data: Invalid thought-map data.

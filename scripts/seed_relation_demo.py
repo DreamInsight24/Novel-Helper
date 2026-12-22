@@ -2,7 +2,7 @@
 import sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'app'))
-from novelhelper import store
+from novelhelper import networks, store
 
 
 def seed():
@@ -49,15 +49,32 @@ def seed():
         ('仓库夜火','旧渡口失踪案','关联',False,'账簿在夜火中被转移'),
         ('三年前的约定','林舟','涉及',True,''),('三年前的约定','沈砚','涉及',True,''),
         ('红印信件','三年前的约定','唤起',True,''),('洛云','仓库夜火','调查',True,'')]
-    graph=store.load_all()['relations']
+    db=store.load_all()
+    maps=networks.normalize(db.get('networks') or {})
+    graph=next((g for g in maps['graphs'] if g['id']=='demo_net'), None)
+    if graph is None:
+        graph={'id':'demo_net','name':'示例关系网','nodes':[],'edges':[]}
+        maps['graphs'].insert(0,graph)
+    node_ids={}
+    def node_for(ref):
+        if ref in node_ids:
+            return node_ids[ref]
+        index=len(node_ids)
+        node={'id':'demo_n_'+str(index),'kind':'record','collection':ref[0],'recordId':ref[1],
+              'x':160+(index%5)*220,'y':140+(index//5)*160}
+        graph['nodes'].append(node)
+        node_ids[ref]=node['id']
+        return node['id']
     for index,(left,right,kind,directed,note) in enumerate(edges):
         rid='demo_graph_rel_'+str(index)
-        if any(edge['id']==rid for edge in graph['items']):
+        if any(edge['id']==rid for edge in graph['edges']):
             continue
         a,b=aliases[left],aliases[right]
-        graph['items'].append({'id':rid,'source':{'collection':a[0],'id':a[1]},
-                               'target':{'collection':b[0],'id':b[1]},'type':kind,'directed':directed,'note':note})
-    store.save('relations',graph)
+        graph['edges'].append({'id':rid,'from':node_for(a),'to':node_for(b),
+                               'type':kind,'directed':directed,'note':note})
+    maps['relations_migrated']=True
+    maps['active']=graph['id']
+    store.save('networks',networks.normalize(maps))
     print('Relationship examples ready:',len(records),'entries,',len(edges),'relationships; novel',store.active_novel_id())
 
 if __name__=='__main__':

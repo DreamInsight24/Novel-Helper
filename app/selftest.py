@@ -339,8 +339,12 @@ def main() -> int:
     relation_db = {"characters": {"items": [
         {"id": "rel_a", "name": "关联起点", "content": "被选中内容"},
         {"id": "rel_b", "name": "关联对端", "content": "对端内容不得展开"}]},
-        "relations": {"initialized": True, "items": [{"source": {"collection": "characters", "id": "rel_a"},
-        "target": {"collection": "characters", "id": "rel_b"}, "type": "合作", "note": "测试备注", "directed": True}]}}
+        "networks": {"version": 1, "active": "ng_test", "relations_migrated": True, "graphs": [{
+            "id": "ng_test", "name": "测试关系网",
+            "nodes": [
+                {"id": "na", "kind": "record", "collection": "characters", "recordId": "rel_a", "x": 0, "y": 0},
+                {"id": "nb", "kind": "record", "collection": "characters", "recordId": "rel_b", "x": 200, "y": 0}],
+            "edges": [{"id": "e1", "from": "na", "to": "nb", "type": "合作", "note": "测试备注", "directed": True}]}]}}
     relation_user = context.build_user_message({}, relation_db, {"record_selections": {"characters": ["rel_a"]}, "setting_categories": ["characters"]})
     check("选中条目携带对未选中条目的方向、类型与备注", "→ 关联对端：合作（测试备注）" in relation_user)
     check("关联不展开未选对端内容且没有全局关联区块", "对端内容不得展开" not in relation_user and "## 条目关联" not in relation_user)

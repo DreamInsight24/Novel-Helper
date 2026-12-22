@@ -450,23 +450,15 @@ def render_record_selection(db: dict, selection: dict) -> list[str]:
 
 
 def render_record_relations(db: dict, collection: str, rec: dict) -> str:
-    """Render only names and relation metadata, never unselected endpoint bodies."""
-    from .relations import catalog, ref_key, normalize
-    pool = catalog(db)
-    current = (collection, rec.get('id'))
+    """Render each relationship-network link around a record: names and metadata only."""
+    from .networks import record_links
+    groups = record_links(db, collection, str(rec.get('id') or ''))
     lines = []
-    for edge in normalize(db.get('relations') or {}, db)['items']:
-        source, target = ref_key(edge['source']), ref_key(edge['target'])
-        if current not in (source, target):
-            continue
-        other = target if source == current else source
-        node = pool.get(other)
-        if not node:
-            continue
-        label = node.get('name') or node.get('title') or other[1]
-        arrow = '↔' if edge.get('directed') is False else '→' if source == current else '←'
-        note = f"（{edge['note']}）" if edge.get('note') else ''
-        lines.append(f"- {arrow} {label}：{edge['type']}{note}")
+    for group in groups:
+        lines.append(f"在关系网「{group['graph']}」中：")
+        for link in group['links']:
+            note = f"（{link['note']}）" if link.get('note') else ''
+            lines.append(f"- {link['arrow']} {link['label']}：{link['type']}{note}")
     return '\n\n条目关联：\n' + '\n'.join(lines) if lines else ''
 
 
