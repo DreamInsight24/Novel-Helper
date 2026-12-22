@@ -182,6 +182,60 @@ common.title: Title
 common.unknown_page: Unknown page
 common.unnamed: Unnamed
 common.unnamed_paren: (Unnamed)
+assistant.thought_title: Thought maps (current novel)
+assistant.thought_none: This novel has no thought maps yet.
+assistant.thought_active: ' (current)'
+assistant.thought_map_row: '- {name} (id={id}) | {chains} groups / {blocks} blocks / {links} links{mark}'
+assistant.thought_no_maps: This novel has no thought maps yet; create one first.
+assistant.thought_graph_missing: No thought map matches "{ref}"
+assistant.thought_graph_ambiguous: '"{ref}" matches several maps: {names}. Use the map id or a fuller name.'
+assistant.thought_graph_name_required: Enter a map name
+assistant.thought_graph_created: Created thought map "{name}" (id={id})
+assistant.thought_graph_renamed: Renamed thought map to "{name}" (id={id})
+assistant.thought_graph_deleted: Deleted thought map "{name}"
+assistant.thought_empty: (this map has no blocks yet)
+assistant.thought_graph_header: 'Map: {name} (id={id}) | {chains} groups | {blocks} blocks | {links} links'
+assistant.thought_chain_line: 'Group {n} (id={id}, at {x},{y}):'
+assistant.thought_block_line: '- [{id}] {type} | {title}'
+assistant.thought_nested_line: '  - contains [{id}] {type} | {title}'
+assistant.thought_text_line: '    text: {text}'
+assistant.thought_note_line: '    supplement: {text}'
+assistant.thought_links_title: 'Links:'
+assistant.thought_link_line: '- [{edge}] {source} {arrow} {target}: {type}{note}'
+assistant.thought_block_required: Provide a block id or title
+assistant.thought_block_missing: No block matches "{ref}"
+assistant.thought_block_ambiguous: '"{ref}" matches several blocks: {names}. Use the block id.'
+assistant.thought_block_added: Added {type} block "{title}" (id={id}, in {where})
+assistant.thought_where_scene: scene "{name}"
+assistant.thought_where_new: a new block group
+assistant.thought_bad_type: 'Unknown block type: {value} (use event / scene / record / constraint / hint / note)'
+assistant.thought_place_conflict: Use only one of parent (insert into scene), chain (append to group), or after (insert after a block)
+assistant.thought_title_required: A block title is required
+assistant.thought_record_required: Inserting a setting needs target (section key) and ref (entry name or id)
+assistant.thought_record_missing: No entry matches "{ref}" in {target}
+assistant.thought_record_ambiguous: '"{ref}" matches several settings: {names}'
+assistant.thought_scene_records_only: Only record blocks can be inserted into a scene
+assistant.thought_scene_missing: '"{ref}" is not a scene block that can hold entries'
+assistant.thought_not_in_chain: Block "{ref}" is not in a block group
+assistant.thought_chain_missing: No block group matches "{ref}"
+assistant.thought_nothing_to_change: Nothing to change
+assistant.thought_block_updated: 'Updated block "{title}" (id={id}): {fields}'
+assistant.thought_block_deleted: Deleted block "{title}" ({blocks} block(s), {links} link(s))
+assistant.thought_block_moved: Moved block "{title}" (id={id}) to {where}
+assistant.thought_move_self: A block cannot move behind itself
+assistant.thought_bad_endpoint: 'Unknown endpoint type: {value} (use block / chain)'
+assistant.thought_link_self: A block or group cannot be linked to itself
+assistant.thought_link_exists: This link already exists
+assistant.thought_link_added: 'Link created (id={id}): {source} → {target} ({type})'
+assistant.thought_link_removed: Link {id} removed
+assistant.thought_edge_required: Provide edge (link id) or both from and to
+assistant.thought_edge_missing: No link matches "{ref}"
+assistant.thought_edge_ambiguous: Matches several links; provide the edge id
+assistant.step_thought_list: List thought maps
+assistant.step_thought_read: Read thought map
+assistant.step_thought_graph: Manage thought maps
+assistant.step_thought_block: Edit thought map
+assistant.step_thought_link: Link thought-map items
 # Built-in initialization presets (written in the language chosen at first run; later language switches do not rewrite them)
 defaults.agent.base_prompt: |-
   You are the novel-management assistant inside NovelHelper. Your job is to change this novel's setting library directly: look up the author's scattered ideas, organize them, and write them in — you do not write the novel for them.
@@ -209,6 +263,17 @@ defaults.agent.base_prompt: |-
   - {"tool":"update","target":"characters","ref":"Lin Xu","patch":{"content":"…","tags":["protagonist"],"append":"one more section"}}
   - {"tool":"delete","target":"characters","ref":"Lin Xu"}
   - {"tool":"chapters"}  list existing chapter names for timeline checks
+
+  Available thought-map actions (a separate store from the relationship networks):
+  - {"tool":"thought_list"}  list thought maps (id, name, group / block / link counts)
+  - {"tool":"thought_read","graph":"Main"}  read one map: groups, blocks (including settings inserted into scenes) and links
+  - {"tool":"thought_add_graph","name":"Main"}; {"tool":"thought_rename_graph","graph":"Main","name":"New name"}; {"tool":"thought_delete_graph","graph":"Main"}
+  - {"tool":"thought_add_block","graph":"Main","type":"event","title":"The apothecary on a rainy night","text":"…"}  type is event / scene / record / constraint / hint / note; use "chain":"tc_…" to append to a group, "after":"tb_…" to insert after a block, or omit both for a new group
+  - {"tool":"thought_add_block","graph":"Main","type":"record","target":"characters","ref":"Liu Ruyan","text":"note","parent":"scene block id"}  insert a setting into a scene; target is a setting section key (worldmap works too), the title and category come from the setting, text is only the local supplement
+  - {"tool":"thought_update_block","graph":"Main","block":"tb_…","patch":{"title":"…","text":"…","append":"…"}}  record blocks only accept text/append (title is ignored)
+  - {"tool":"thought_delete_block","graph":"Main","block":"tb_…"}; {"tool":"thought_move_block","graph":"Main","block":"tb_…","chain":"tc_…"} (or "after"; omit both for a new group)
+  - {"tool":"thought_link","graph":"Main","from":"tb_…","to":"tb_…","type":"causes"}  fromType / toType "chain" links whole groups; {"tool":"thought_unlink","graph":"Main","edge":"tx_…"}
+  Thought maps only reference setting entries; they never copy or edit the setting library.
 
   target may only be a section key shown under the setting library below (such as characters, factions, items, other, or section_…).
 
@@ -2010,7 +2075,7 @@ net.migrated_name: Relationship network
 nav.networks: Relationships
 nav.thoughtmap: Thought map
 thought.title: Thought map
-thought.desc: 'Plan the story from above: write constraints and hints as detailed cards, then draw how they constrain and echo each other.'
+thought.desc: 'Horizontal puzzle blocks: snap events, scenes, constraints and hints together into story lines. A scene block can hold setting entries, and blocks or whole groups can be linked.'
 thought.maps: Maps
 thought.rail_empty: No thought maps yet.
 thought.new_graph: New thought map
@@ -2020,42 +2085,77 @@ thought.graph_name_required: Enter a map name
 thought.rename_graph: Rename map
 thought.duplicate_graph: Duplicate map
 thought.delete_graph: Delete map
-thought.delete_graph_confirm: Delete "{name}"? Its nodes and links are removed too.
+thought.delete_graph_confirm: Delete "{name}"? Its blocks, groups and links are removed too.
 thought.graph_created: Created "{name}"
 thought.graph_duplicated: Map duplicated
 thought.graph_deleted: Map deleted
 thought.untitled_graph: Untitled map
 thought.copy_suffix: ' (copy)'
-thought.nodes_edges: '{nodes} nodes · {edges} links'
+thought.rail_meta: '{groups} groups · {blocks} blocks'
+thought.map_counts: '{blocks} blocks · {groups} groups · {links} links'
 thought.empty_title: No thought maps yet
-thought.empty_desc: Create a map and write down the constraints and hints for how the story unfolds.
+thought.empty_desc: Create a map and piece the constraints and hints for the story together with horizontal puzzle blocks.
 thought.stage_empty_title: This map is empty
-thought.stage_empty_desc: Use Add node to write the first constraint or hint, then connect them.
+thought.stage_empty_desc: 'Use Add block to start: place an event or a scene first, then snap more blocks after its group.'
 thought.canvas_label: Thought-map canvas
-thought.add_node: Add node
-thought.node_new: New node
-thought.node_edit: Edit node
-thought.node_title: Title
-thought.node_kind: Kind
-thought.node_detail: Details
-thought.title_placeholder: e.g. The hero must lose the apothecary before act three
-thought.detail_placeholder: Explain this constraint or hint — background, examples, boundaries…
+thought.add_block: Add block
+thought.new_block: New block
+thought.edit_block: Edit block
+thought.edit_record: Edit setting block
+thought.block_type: Block type
+thought.block_title: Title
+thought.block_text: Details
+thought.text_placeholder: Write the event, constraint or hint this block carries…
+thought.title_placeholder: e.g. The apothecary on a rainy night
 thought.title_required: Enter a title
-thought.untitled_node: Untitled node
-thought.no_detail: No details yet
-thought.kind_constraint: Constraint
-thought.kind_hint: Hint
-thought.kind_note: Note
-thought.pick_node_hint: Click a card to read its details.
-thought.node_deleted: Node removed
-thought.delete_node: Delete node
-thought.delete_node_confirm: Delete "{name}"? Its {count} links are removed too.
-thought.from_here_link: Connect from here
-thought.link: Connect
-thought.link_hint: Click the start node, then the target node
-thought.unlink: Disconnect
-thought.unlink_confirm: Remove this link? Both nodes stay.
-thought.edge_create: Connect two nodes
+thought.block_group: Block group
+thought.new_group: New block group
+thought.group_name: Block group {n}
+thought.group_badge: Block group
+thought.group_info: '{blocks} blocks, plus {nested} inserted settings, {links} links'
+thought.group_handle_hint: Drag to move the whole group; click to link this group to a block or another group
+thought.from_here_link: Link from here
+thought.link: Link
+thought.link_hint: Click a block or a group, then click the other one
+thought.unlink: Remove link
+thought.unlink_confirm: Remove this link? Both blocks/groups stay.
+thought.insert_record: Insert setting entry
+thought.remove_from_scene: Remove from scene
+thought.record_moved_out: Moved into a new block group
+thought.pick_record: Pick a setting entry
+thought.record_collection: Setting section
+thought.record_supplement: Supplement in this map
+thought.record_placeholder: 'Optional: this setting''s state, motive or role in the current scene…'
+thought.record_required: Pick a setting entry
+thought.record_fixed_hint: The title and category always come from the setting entry; only the supplement is local.
+thought.record_scene_hint: A setting block inserted into a scene; its title and category come from the setting itself.
+thought.record_edit_hint: Edit the setting entry itself in the library; this only adds what it means in this map.
+thought.no_records: This section has no setting entries to insert yet
+thought.no_supplement: No supplement yet
+thought.no_text: No details yet
+thought.untitled_setting: Untitled setting
+thought.missing_record: Deleted entry
+thought.fallback_label: Setting
+thought.untitled_block: Untitled block
+thought.pick_hint: Click a block or a group to inspect it; drag a block to move its whole group, drag the background to pan, scroll to zoom.
+thought.hint: Blocks snap left to right inside a group; use the + at each group's end to append, the dashed row in a scene to insert setting entries, and link lines to connect any blocks or groups.
+thought.type_event: Event
+thought.type_scene: Scene
+thought.type_record: Setting
+thought.type_constraint: Constraint
+thought.type_hint: Hint
+thought.type_note: Note
+thought.child_title: '{title} ({category})'
+thought.delete_block: Delete block
+thought.delete_block_confirm: Delete "{name}"? Its {count} links are removed too.
+thought.delete_record_confirm: Delete "{name}"? Its {count} links are removed too; the setting entry itself is kept.
+thought.delete_scene: Delete scene
+thought.delete_scene_confirm: Delete scene "{name}"? Its {items} inserted setting blocks and {count} links are removed too.
+thought.delete_group: Delete block group
+thought.delete_group_confirm: Delete group "{name}"? Its {blocks} blocks and {count} links are removed too.
+thought.block_deleted: Block deleted
+thought.group_deleted: Block group deleted
+thought.edge_create: Create link
 thought.edge_edit: Edit link
 thought.edge_type: Relationship
 thought.edge_direction: Direction
@@ -2066,16 +2166,15 @@ thought.edge_note: Note (optional)
 thought.edge_from: From
 thought.edge_to: To
 thought.edge_required: Enter a relationship name
-thought.edge_duplicate: This link already exists
-thought.edge_added: Connected
+thought.edge_duplicate: This link already exists between these blocks or groups
+thought.edge_added: Link created
 thought.edge_updated: Link updated
 thought.edge_missing: Both endpoints must exist
 thought.default_type: Related
-thought.suggestions: constrains|hints|echoes|sets up|pays off|causes|precedes
+thought.suggestions: causes|sets up|pays off|constrains|hints|echoes|precedes
 thought.zoom_in: Zoom in
 thought.zoom_out: Zoom out
 thought.reset_view: Reset view
-thought.hint: Drag cards to move, drag the background to pan, scroll to zoom; double-click a card to edit its details, click a link to edit it.
 thought.rail_expand: Show maps
 thought.rail_collapse: Hide maps
 thought.invalid_data: Invalid thought-map data.

@@ -23,7 +23,7 @@ docs/
     v2610.3.md                 # 版本需求归档：多小说首页、设定视觉化、AI 设定生成、桌面化与动态端口
     v2611.1.md                 # 版本需求归档：设定体验修复、关系网、角色卡与安卓迁移
     v2612.1.md                 # 版本需求归档：小说管理为主、AI 只做助手、设定改 Markdown、四套主题
-    v2612.2.md                 # 本版需求（开发中）：关系网改多图并取代旧关系网、独立思维图谱
+    v2612.2.md                 # 本版需求（开发中）：关系网改多图并取代旧关系网、独立思维图谱（横向积木拼图）、AI 可查看/操作思维图谱
   api/
     README.md                   # Python 公共 API 总索引
     <package>.md               # 各软件包接口文档，与 __all__/docstring 一致
@@ -37,7 +37,7 @@ scripts/
   test_layout_migration.py     # v2 设定布局 / equipment → items 迁移回归
   exe_smoke_test.py            # PyInstaller EXE 隔离运行验收
   test_networks.py             # 关系网集合的规范化、旧关系迁移、存取与按作品隔离
-  test_thoughtmap.py           # 思维图谱集合的规范化、存取与按作品隔离
+  test_thoughtmap.py           # 思维图谱积木结构、v1 升级、存取与按作品隔离
   test_readme.py               # 两份 README 与 run.bat 的一致性检查
   release_notes.py             # 从 CHANGELOG 提取 tag 对应的 Release 说明
 ```

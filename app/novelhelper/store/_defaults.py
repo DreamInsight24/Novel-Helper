@@ -419,7 +419,7 @@ def default_for(name: str) -> Any:
     if name == "networks":
         return {"version": 1, "active": "", "relations_migrated": False, "graphs": []}
     if name == "thoughtmap":
-        return {"version": 1, "active": "", "graphs": []}
+        return {"version": 2, "active": "", "graphs": []}
     if name == "history":
         return default_history()
     raise KeyError(t("errors.unknown_collection", name=name))

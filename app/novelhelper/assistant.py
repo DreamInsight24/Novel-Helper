@@ -37,7 +37,7 @@ import copy
 import json
 import time
 
-from . import logger, setting_gen, store
+from . import logger, setting_gen, store, thoughtmap
 from .agent.jsonio import ParseError, parse_json
 from .localization import t
 
@@ -117,7 +117,31 @@ def workspace_map(db: dict | None = None) -> str:
             more = f" …（共 {len(names)} 个名字）"
         body = "、".join(shown) + more if shown else "（空）"
         lines.append(f"- {target}｜{label}：{len(items)} 条｜{body}")
+    thought_lines = _thought_overview(db)
+    if thought_lines:
+        lines.append("")
+        lines.append("## " + t("assistant.thought_title"))
+        lines.extend(thought_lines)
     return "\n".join(lines) if lines else "（这部作品还没有任何设定栏目）"
+
+
+def _thought_overview(db: dict) -> list:
+    """One line per thought map so the model knows what it can read and edit."""
+    try:
+        data = thoughtmap.normalize((db or {}).get("thoughtmap") or {})
+    except ValueError:
+        data = thoughtmap.default()
+    graphs = data.get("graphs") or []
+    if not graphs:
+        return ["- " + t("assistant.thought_none")]
+    rows = []
+    for graph in graphs:
+        stats = thoughtmap.graph_stats(graph)
+        mark = t("assistant.thought_active") if graph.get("id") == data.get("active") else ""
+        rows.append(t("assistant.thought_map_row", name=graph.get("name") or t("thought.untitled_graph"),
+                       id=graph.get("id") or "", chains=stats["chains"], blocks=stats["blocks"],
+                       links=stats["links"], mark=mark))
+    return rows
 
 
 def system_message(db: dict | None = None) -> str:
@@ -136,6 +160,8 @@ class _Turn:
     def __init__(self) -> None:
         self.steps: list[dict] = []
         self.ops: list[dict] = []
+        self.thought_before: dict | None = None
+        self.thought_committed = False
 
     @property
     def undoable(self) -> bool:
@@ -341,6 +367,653 @@ def _act_chapters(action: dict) -> tuple:
     return _step("chapters", "", True, t("assistant.step_chapters"), body), body
 
 
+# ─────────────────────────────────────────────
+# 思维图谱（横排积木）
+# ─────────────────────────────────────────────
+def _thought_data() -> dict:
+    raw = store.load("thoughtmap")
+    return thoughtmap.normalize(raw if isinstance(raw, dict) else None)
+
+
+def _thought_db() -> dict:
+    return store.load_all()
+
+
+def _match_graphs(graphs: list, ref: str) -> list:
+    ref = str(ref or "").strip()
+    if not ref:
+        return []
+    by_id = [graph for graph in graphs if str(graph.get("id") or "") == ref]
+    if by_id:
+        return by_id
+    lowered = ref.casefold()
+    exact = [graph for graph in graphs
+             if str(graph.get("name") or "").strip().casefold() == lowered]
+    if exact:
+        return exact
+    prefix = [graph for graph in graphs
+              if str(graph.get("name") or "").strip().casefold().startswith(lowered)]
+    if prefix:
+        return prefix
+    return [graph for graph in graphs
+            if lowered in str(graph.get("name") or "").casefold()]
+
+
+def _pick_thought_graph(data: dict, ref: str) -> tuple:
+    graphs = data.get("graphs") or []
+    if not graphs:
+        return None, t("assistant.thought_no_maps")
+    ref = str(ref or "").strip()
+    if not ref:
+        active = data.get("active") or ""
+        for graph in graphs:
+            if graph.get("id") == active:
+                return graph, ""
+        return graphs[0], ""
+    found = _match_graphs(graphs, ref)
+    if not found:
+        return None, t("assistant.thought_graph_missing", ref=ref)
+    if len(found) > 1:
+        names = "、".join(str(graph.get("name") or graph.get("id") or "") for graph in found[:6])
+        return None, t("assistant.thought_graph_ambiguous", ref=ref, names=names)
+    return found[0], ""
+
+
+def _thought_record_of(db: dict, collection: str, record_id: str) -> dict | None:
+    if not collection or not record_id:
+        return None
+    if collection == "worldmap":
+        region = ((db.get("worldmap") or {}).get("regions") or {}).get(record_id)
+        return dict(region, id=record_id) if isinstance(region, dict) else None
+    for rec in (db.get(collection) or {}).get("items") or []:
+        if rec.get("id") == record_id:
+            return rec
+    return None
+
+
+def _thought_type_label(kind: str) -> str:
+    return t("thought.type_" + (kind if kind in thoughtmap.BLOCK_TYPES else "note"))
+
+
+def _thought_block_label(db: dict, block: dict) -> str:
+    if block.get("type") != "record":
+        return str(block.get("title") or "").strip() or t("thought.untitled_block")
+    rec = _thought_record_of(db, block.get("collection"), block.get("recordId"))
+    if not rec:
+        return t("thought.missing_record")
+    name = str(rec.get("name") or rec.get("title") or "").strip() or t("thought.untitled_block")
+    category = str(rec.get("category") or "").strip()
+    return name + ("（" + category + "）" if category else "")
+
+
+def _match_blocks(graph: dict, db: dict, ref: str) -> list:
+    ref = str(ref or "").strip()
+    if not ref:
+        return []
+    blocks = graph.get("blocks") or []
+    by_id = [block for block in blocks if str(block.get("id") or "") == ref]
+    if by_id:
+        return by_id
+    labels = _thought_block_labels(graph, db)
+    lowered = ref.casefold()
+    exact = [block for block in blocks if labels.get(block.get("id"), "").strip().casefold() == lowered]
+    if exact:
+        return exact
+    prefix = [block for block in blocks
+              if labels.get(block.get("id"), "").strip().casefold().startswith(lowered)]
+    if prefix:
+        return prefix
+    return [block for block in blocks if lowered in labels.get(block.get("id"), "").casefold()]
+
+
+def _thought_block_labels(graph: dict, db: dict) -> dict:
+    return {block.get("id"): _thought_block_label(db, block) for block in graph.get("blocks") or []}
+
+
+def _pick_thought_block(graph: dict, db: dict, ref: str) -> tuple:
+    if not str(ref or "").strip():
+        return None, t("assistant.thought_block_required")
+    found = _match_blocks(graph, db, ref)
+    if not found:
+        return None, t("assistant.thought_block_missing", ref=ref)
+    if len(found) > 1:
+        labels = _thought_block_labels(graph, db)
+        names = "、".join(labels.get(block.get("id"), str(block.get("id"))) for block in found[:6])
+        return None, t("assistant.thought_block_ambiguous", ref=ref, names=names)
+    return found[0], ""
+
+
+def _thought_chain_of(graph: dict, block_id: str) -> dict | None:
+    for chain in graph.get("chains") or []:
+        if block_id in (chain.get("blocks") or []):
+            return chain
+    return None
+
+
+def _thought_chain_index(graph: dict, chain_id: str) -> int:
+    for index, chain in enumerate(graph.get("chains") or [], start=1):
+        if chain.get("id") == chain_id:
+            return index
+    return 0
+
+
+def _thought_children(graph: dict, scene_id: str) -> list:
+    return [block for block in graph.get("blocks") or [] if block.get("parent") == scene_id]
+
+
+def _thought_block_height(graph: dict, block: dict) -> float:
+    """Rough on-canvas height used only to keep new groups from overlapping."""
+    if block.get("type") == "scene":
+        children = sum(1 for item in graph.get("blocks") or [] if item.get("parent") == block.get("id"))
+        return 108.0 + children * 50.0
+    if block.get("type") == "record":
+        return 104.0
+    if block.get("type") == "event":
+        return 98.0
+    return 92.0
+
+
+def _thought_new_chain(graph: dict, tool: str) -> dict:
+    chains = graph.setdefault("chains", [])
+    existing = {chain.get("id") for chain in chains}
+    chain_id = store.new_id("tc")
+    while chain_id in existing:
+        chain_id = store.new_id("tc")
+    y = 64.0
+    blocks = {block.get("id"): block for block in graph.get("blocks") or []}
+    if chains:
+        bottom = y
+        for chain in chains:
+            heights = [_thought_block_height(graph, blocks[block_id])
+                       for block_id in chain.get("blocks") or [] if block_id in blocks]
+            height = max(heights) if heights else 92.0
+            try:
+                bottom = max(bottom, float(chain.get("y") or 0) + height / 2)
+            except (TypeError, ValueError):
+                continue
+        y = bottom + 96.0
+    chain = {"id": chain_id, "blocks": [], "x": 64.0, "y": y}
+    chains.append(chain)
+    return chain
+
+
+def _thought_drop_chain(graph: dict, chain_id: str) -> None:
+    graph["chains"] = [chain for chain in graph.get("chains") or [] if chain.get("id") != chain_id]
+    graph["edges"] = [edge for edge in graph.get("edges") or []
+                      if not ((edge.get("fromType") == "chain" and edge.get("from") == chain_id)
+                              or (edge.get("toType") == "chain" and edge.get("to") == chain_id))]
+
+
+def _thought_where(graph: dict, db: dict, block: dict) -> str:
+    parent = block.get("parent") or ""
+    if parent:
+        scene = next((item for item in graph.get("blocks") or [] if item.get("id") == parent), None)
+        name = _thought_block_label(db, scene) if scene else parent
+        return t("assistant.thought_where_scene", name=name)
+    chain = _thought_chain_of(graph, block.get("id"))
+    if chain:
+        return t("thought.group_name", n=_thought_chain_index(graph, chain.get("id")))
+    return t("assistant.thought_where_new")
+
+
+def _thought_endpoint_text(graph: dict, db: dict, kind: str, endpoint_id: str) -> str:
+    if kind == "chain":
+        index = _thought_chain_index(graph, endpoint_id)
+        name = t("thought.group_name", n=index) if index else endpoint_id
+        return f"{name} [{endpoint_id}]"
+    block = next((item for item in graph.get("blocks") or [] if item.get("id") == endpoint_id), None)
+    label = _thought_block_label(db, block) if block else t("thought.missing_record")
+    return f"{label} [{endpoint_id}]"
+
+
+def _thought_describe(graph: dict, db: dict) -> str:
+    stats = thoughtmap.graph_stats(graph)
+    lines = [t("assistant.thought_graph_header", name=graph.get("name") or t("thought.untitled_graph"),
+               id=graph.get("id") or "", chains=stats["chains"], blocks=stats["blocks"],
+               links=stats["links"])]
+    labels = _thought_block_labels(graph, db)
+    blocks = {block.get("id"): block for block in graph.get("blocks") or []}
+    if not graph.get("blocks"):
+        lines.append(t("assistant.thought_empty"))
+    for index, chain in enumerate(graph.get("chains") or [], start=1):
+        lines.append(t("assistant.thought_chain_line", n=index, id=chain.get("id") or "",
+                       x=chain.get("x") or 0, y=chain.get("y") or 0))
+        for block_id in chain.get("blocks") or []:
+            block = blocks.get(block_id)
+            if not block:
+                continue
+            lines.append(t("assistant.thought_block_line", id=block_id,
+                           type=_thought_type_label(block.get("type")), title=labels.get(block_id, "")))
+            if str(block.get("text") or "").strip():
+                lines.append(t("assistant.thought_text_line", text=block.get("text")))
+            if block.get("type") == "scene":
+                for child in _thought_children(graph, block_id):
+                    lines.append(t("assistant.thought_nested_line", id=child.get("id"),
+                                   type=_thought_type_label(child.get("type")),
+                                   title=labels.get(child.get("id"), "")))
+                    if str(child.get("text") or "").strip():
+                        lines.append(t("assistant.thought_note_line", text=child.get("text")))
+    edges = graph.get("edges") or []
+    if edges:
+        lines.append(t("assistant.thought_links_title"))
+        for edge in edges:
+            source = _thought_endpoint_text(graph, db, edge.get("fromType", "block"), edge.get("from", ""))
+            target = _thought_endpoint_text(graph, db, edge.get("toType", "block"), edge.get("to", ""))
+            arrow = "↔" if edge.get("directed") is False else "→"
+            note = f"（{edge.get('note')}）" if edge.get("note") else ""
+            lines.append(t("assistant.thought_link_line", edge=edge.get("id") or "", source=source,
+                           target=target, arrow=arrow, type=edge.get("type") or "", note=note))
+    return "\n".join(lines)
+
+
+def _thought_commit(turn: _Turn, data: dict, tool: str, target: str, label: str, body: str) -> tuple:
+    if turn.thought_before is None:
+        turn.thought_before = copy.deepcopy(store.load("thoughtmap") or thoughtmap.default())
+    store.save("thoughtmap", thoughtmap.normalize(data))
+    if not turn.thought_committed:
+        turn.ops.append({"kind": "replace", "coll": "thoughtmap", "before": turn.thought_before})
+        turn.thought_committed = True
+    return _step(tool, target, True, label, body), body
+
+
+def _thought_fail(tool: str, label: str, body: str) -> tuple:
+    return _step(tool, "", False, label, body), body
+
+
+def _act_thought_list(action: dict) -> tuple:
+    data = _thought_data()
+    graphs = data.get("graphs") or []
+    if not graphs:
+        body = t("assistant.thought_no_maps")
+    else:
+        rows = []
+        for graph in graphs:
+            stats = thoughtmap.graph_stats(graph)
+            mark = t("assistant.thought_active") if graph.get("id") == data.get("active") else ""
+            rows.append(t("assistant.thought_map_row", name=graph.get("name") or t("thought.untitled_graph"),
+                          id=graph.get("id") or "", chains=stats["chains"], blocks=stats["blocks"],
+                          links=stats["links"], mark=mark))
+        body = "\n".join(rows)
+    return _step("thought_list", "", True, t("assistant.step_thought_list"), body), body
+
+
+def _act_thought_read(action: dict) -> tuple:
+    data = _thought_data()
+    graph, error = _pick_thought_graph(data, action.get("graph") or action.get("graph_id"))
+    if error:
+        return _thought_fail("thought_read", t("assistant.step_thought_read"), error)
+    body = _thought_describe(graph, _thought_db())
+    return _step("thought_read", graph.get("id") or "", True, t("assistant.step_thought_read"), body), body
+
+
+def _act_thought_add_graph(turn: _Turn, action: dict) -> tuple:
+    data = _thought_data()
+    name = str(action.get("name") or action.get("graph") or "").strip()
+    if not name:
+        return _thought_fail("thought_add_graph", t("assistant.step_thought_graph"),
+                             t("assistant.thought_graph_name_required"))
+    graph = {"id": store.new_id("tg"), "name": name, "blocks": [], "chains": [], "edges": []}
+    data.setdefault("graphs", []).append(graph)
+    data["active"] = graph["id"]
+    body = t("assistant.thought_graph_created", name=name, id=graph["id"])
+    return _thought_commit(turn, data, "thought_add_graph", graph["id"],
+                           t("assistant.step_thought_graph"), body)
+
+
+def _act_thought_rename_graph(turn: _Turn, action: dict) -> tuple:
+    data = _thought_data()
+    graph, error = _pick_thought_graph(data, action.get("graph") or action.get("graph_id"))
+    if error:
+        return _thought_fail("thought_rename_graph", t("assistant.step_thought_graph"), error)
+    name = str(action.get("name") or "").strip()
+    if not name:
+        return _thought_fail("thought_rename_graph", t("assistant.step_thought_graph"),
+                             t("assistant.thought_graph_name_required"))
+    graph["name"] = name
+    body = t("assistant.thought_graph_renamed", name=name, id=graph.get("id") or "")
+    return _thought_commit(turn, data, "thought_rename_graph", graph.get("id") or "",
+                           t("assistant.step_thought_graph"), body)
+
+
+def _act_thought_delete_graph(turn: _Turn, action: dict) -> tuple:
+    data = _thought_data()
+    graph, error = _pick_thought_graph(data, action.get("graph") or action.get("graph_id"))
+    if error:
+        return _thought_fail("thought_delete_graph", t("assistant.step_thought_graph"), error)
+    name = graph.get("name") or graph.get("id") or ""
+    data["graphs"] = [item for item in data.get("graphs") or [] if item.get("id") != graph.get("id")]
+    body = t("assistant.thought_graph_deleted", name=name)
+    return _thought_commit(turn, data, "thought_delete_graph", graph.get("id") or "",
+                           t("assistant.step_thought_graph"), body)
+
+
+def _thought_resolve_record(db: dict, target: str, ref: str) -> tuple:
+    target = str(target or "").strip()
+    ref = str(ref or "").strip()
+    if not target or not ref:
+        return None, t("assistant.thought_record_required")
+    if target == "worldmap":
+        regions = ((db.get("worldmap") or {}).get("regions") or {})
+        items = [dict(rec, id=rid) for rid, rec in regions.items() if isinstance(rec, dict)]
+        label = t("nav.worldmap")
+    elif _editable(target):
+        items = _items(target)
+        label = _label_of(target, db)
+    else:
+        return None, t("assistant.bad_target", target=target)
+    found = _match(items, ref)
+    if not found:
+        return None, t("assistant.thought_record_missing", ref=ref, target=label)
+    if len(found) > 1:
+        names = "、".join(str(rec.get("name") or rec.get("id") or "") for rec in found[:6])
+        return None, t("assistant.thought_record_ambiguous", ref=ref, names=names)
+    return found[0], ""
+
+
+def _act_thought_add_block(turn: _Turn, action: dict) -> tuple:
+    data = _thought_data()
+    db = _thought_db()
+    graph, error = _pick_thought_graph(data, action.get("graph") or action.get("graph_id"))
+    if error:
+        return _thought_fail("thought_add_block", t("assistant.step_thought_block"), error)
+    kind = str(action.get("type") or action.get("block_type") or "").strip().lower()
+    if kind not in thoughtmap.BLOCK_TYPES:
+        return _thought_fail("thought_add_block", t("assistant.step_thought_block"),
+                             t("assistant.thought_bad_type", value=kind or "?"))
+    parent_ref = str(action.get("parent") or action.get("scene") or "").strip()
+    chain_id = str(action.get("chain") or action.get("group") or "").strip()
+    after_ref = str(action.get("after") or "").strip()
+    if parent_ref and (chain_id or after_ref):
+        return _thought_fail("thought_add_block", t("assistant.step_thought_block"),
+                             t("assistant.thought_place_conflict"))
+    title, text = "", str(action.get("text") or "").strip()
+    collection, record_id = "", ""
+    if kind == "record":
+        rec, error = _thought_resolve_record(db, action.get("target") or action.get("collection") or "",
+                                             action.get("ref") or action.get("record") or "")
+        if error:
+            return _thought_fail("thought_add_block", t("assistant.step_thought_block"), error)
+        collection, record_id = action.get("target") or action.get("collection") or "", rec.get("id") or ""
+        label = _thought_block_label(db, {"type": "record", "collection": collection, "recordId": record_id})
+    else:
+        title = str(action.get("title") or "").strip()
+        if not title:
+            return _thought_fail("thought_add_block", t("assistant.step_thought_block"),
+                                 t("assistant.thought_title_required"))
+        label = title
+    if parent_ref and kind != "record":
+        return _thought_fail("thought_add_block", t("assistant.step_thought_block"),
+                             t("assistant.thought_scene_records_only"))
+    parent_id, parent = "", None
+    if parent_ref:
+        parent, error = _pick_thought_block(graph, db, parent_ref)
+        if error:
+            return _thought_fail("thought_add_block", t("assistant.step_thought_block"), error)
+        if parent.get("type") != "scene" or parent.get("parent"):
+            return _thought_fail("thought_add_block", t("assistant.step_thought_block"),
+                                 t("assistant.thought_scene_missing", ref=parent_ref))
+        parent_id = parent.get("id") or ""
+    chain = None
+    after_block = None
+    if after_ref:
+        after_block, error = _pick_thought_block(graph, db, after_ref)
+        if error:
+            return _thought_fail("thought_add_block", t("assistant.step_thought_block"), error)
+        chain = _thought_chain_of(graph, after_block.get("id") or "")
+        if after_block.get("parent") or chain is None:
+            return _thought_fail("thought_add_block", t("assistant.step_thought_block"),
+                                 t("assistant.thought_not_in_chain", ref=after_ref))
+    elif chain_id:
+        chain = next((item for item in graph.get("chains") or [] if item.get("id") == chain_id), None)
+        if chain is None:
+            return _thought_fail("thought_add_block", t("assistant.step_thought_block"),
+                                 t("assistant.thought_chain_missing", ref=chain_id))
+    block = {"id": store.new_id("tb"), "type": kind,
+             "title": title if kind != "record" else "", "text": text,
+             "collection": collection, "recordId": record_id, "parent": parent_id}
+    graph.setdefault("blocks", []).append(block)
+    if not parent_id:
+        if chain is None:
+            chain = _thought_new_chain(graph, "thought_add_block")
+        ids = chain.setdefault("blocks", [])
+        if after_block is not None and after_block.get("id") in ids:
+            ids.insert(ids.index(after_block["id"]) + 1, block["id"])
+        else:
+            ids.append(block["id"])
+    where = _thought_where(graph, db, block)
+    body = t("assistant.thought_block_added", type=_thought_type_label(kind), title=label,
+             id=block["id"], where=where)
+    return _thought_commit(turn, data, "thought_add_block", graph.get("id") or "",
+                           t("assistant.step_thought_block"), body)
+
+
+def _act_thought_update_block(turn: _Turn, action: dict) -> tuple:
+    data = _thought_data()
+    db = _thought_db()
+    graph, error = _pick_thought_graph(data, action.get("graph") or action.get("graph_id"))
+    if error:
+        return _thought_fail("thought_update_block", t("assistant.step_thought_block"), error)
+    block, error = _pick_thought_block(graph, db, action.get("block") or action.get("ref"))
+    if error:
+        return _thought_fail("thought_update_block", t("assistant.step_thought_block"), error)
+    patch = action.get("patch") if isinstance(action.get("patch"), dict) else {}
+    changed = []
+    if block.get("type") != "record":
+        title = patch.get("title")
+        if isinstance(title, str) and title.strip():
+            block["title"] = title.strip()[:thoughtmap.TITLE_LIMIT]
+            changed.append("title")
+    text = patch.get("text")
+    if isinstance(text, str) and text.strip() and text.strip() != str(block.get("text") or "").strip():
+        block["text"] = text.strip()[:thoughtmap.TEXT_LIMIT]
+        changed.append("text")
+    append = patch.get("append")
+    if isinstance(append, str) and append.strip():
+        old = str(block.get("text") or "").rstrip()
+        block["text"] = ((old + "\n\n" + append.strip()) if old else append.strip())[:thoughtmap.TEXT_LIMIT]
+        if "text" not in changed and "append" not in changed:
+            changed.append("text")
+        changed.append("append")
+    if not changed:
+        return _thought_fail("thought_update_block", t("assistant.step_thought_block"),
+                             t("assistant.thought_nothing_to_change"))
+    label = _thought_block_label(db, block)
+    body = t("assistant.thought_block_updated", title=label, id=block.get("id") or "",
+             fields=", ".join(dict.fromkeys(changed)))
+    return _thought_commit(turn, data, "thought_update_block", graph.get("id") or "",
+                           t("assistant.step_thought_block"), body)
+
+
+def _thought_remove_block(graph: dict, block: dict) -> tuple:
+    removed = {block.get("id")}
+    if block.get("type") == "scene":
+        removed.update(child.get("id") for child in _thought_children(graph, block.get("id")))
+    emptied = set()
+    for chain in graph.get("chains") or []:
+        if any(block_id in removed for block_id in chain.get("blocks") or []):
+            chain["blocks"] = [block_id for block_id in chain.get("blocks") or [] if block_id not in removed]
+            if not chain.get("blocks"):
+                emptied.add(chain.get("id"))
+    graph["chains"] = [chain for chain in graph.get("chains") or [] if chain.get("id") not in emptied]
+    graph["blocks"] = [item for item in graph.get("blocks") or [] if item.get("id") not in removed]
+    before = len(graph.get("edges") or [])
+    graph["edges"] = [edge for edge in graph.get("edges") or []
+                      if not ((edge.get("fromType") == "block" and edge.get("from") in removed)
+                              or (edge.get("toType") == "block" and edge.get("to") in removed)
+                              or (edge.get("fromType") == "chain" and edge.get("from") in emptied)
+                              or (edge.get("toType") == "chain" and edge.get("to") in emptied))]
+    return len(removed), before - len(graph.get("edges") or [])
+
+
+def _act_thought_delete_block(turn: _Turn, action: dict) -> tuple:
+    data = _thought_data()
+    db = _thought_db()
+    graph, error = _pick_thought_graph(data, action.get("graph") or action.get("graph_id"))
+    if error:
+        return _thought_fail("thought_delete_block", t("assistant.step_thought_block"), error)
+    block, error = _pick_thought_block(graph, db, action.get("block") or action.get("ref"))
+    if error:
+        return _thought_fail("thought_delete_block", t("assistant.step_thought_block"), error)
+    label = _thought_block_label(db, block)
+    removed, links = _thought_remove_block(graph, block)
+    body = t("assistant.thought_block_deleted", title=label, blocks=removed, links=links)
+    return _thought_commit(turn, data, "thought_delete_block", graph.get("id") or "",
+                           t("assistant.step_thought_block"), body)
+
+
+def _act_thought_move_block(turn: _Turn, action: dict) -> tuple:
+    data = _thought_data()
+    db = _thought_db()
+    graph, error = _pick_thought_graph(data, action.get("graph") or action.get("graph_id"))
+    if error:
+        return _thought_fail("thought_move_block", t("assistant.step_thought_block"), error)
+    block, error = _pick_thought_block(graph, db, action.get("block") or action.get("ref"))
+    if error:
+        return _thought_fail("thought_move_block", t("assistant.step_thought_block"), error)
+    after_ref = str(action.get("after") or "").strip()
+    chain_id = str(action.get("chain") or action.get("group") or "").strip()
+    if after_ref and chain_id:
+        return _thought_fail("thought_move_block", t("assistant.step_thought_block"),
+                             t("assistant.thought_place_conflict"))
+    # Take the block out of its current chain first (a scene keeps its children).
+    old_chain = _thought_chain_of(graph, block.get("id") or "")
+    if old_chain:
+        old_chain["blocks"] = [block_id for block_id in old_chain.get("blocks") or []
+                               if block_id != block.get("id")]
+        if not old_chain.get("blocks"):
+            _thought_drop_chain(graph, old_chain.get("id"))
+    block["parent"] = ""
+    target = None
+    after_block = None
+    if after_ref:
+        after_block, error = _pick_thought_block(graph, db, after_ref)
+        if error:
+            return _thought_fail("thought_move_block", t("assistant.step_thought_block"), error)
+        if after_block.get("id") == block.get("id"):
+            return _thought_fail("thought_move_block", t("assistant.step_thought_block"),
+                                 t("assistant.thought_move_self"))
+        target = _thought_chain_of(graph, after_block.get("id") or "")
+        if after_block.get("parent") or target is None:
+            return _thought_fail("thought_move_block", t("assistant.step_thought_block"),
+                                 t("assistant.thought_not_in_chain", ref=after_ref))
+    elif chain_id:
+        target = next((item for item in graph.get("chains") or [] if item.get("id") == chain_id), None)
+        if target is None:
+            return _thought_fail("thought_move_block", t("assistant.step_thought_block"),
+                                 t("assistant.thought_chain_missing", ref=chain_id))
+    if target is None:
+        target = _thought_new_chain(graph, "thought_move_block")
+    if after_block is not None and after_block.get("id") in (target.get("blocks") or []):
+        ids = target.setdefault("blocks", [])
+        ids.insert(ids.index(after_block["id"]) + 1, block.get("id"))
+    else:
+        target.setdefault("blocks", []).append(block.get("id"))
+    where = _thought_where(graph, db, block)
+    body = t("assistant.thought_block_moved", title=_thought_block_label(db, block),
+             id=block.get("id") or "", where=where)
+    return _thought_commit(turn, data, "thought_move_block", graph.get("id") or "",
+                           t("assistant.step_thought_block"), body)
+
+
+def _thought_endpoint(graph: dict, db: dict, kind: str, ref: str) -> tuple:
+    kind = str(kind or "block").strip().lower()
+    if kind not in thoughtmap.ENDPOINT_TYPES:
+        return None, None, t("assistant.thought_bad_endpoint", value=kind or "?")
+    if kind == "chain":
+        chain = next((item for item in graph.get("chains") or []
+                      if item.get("id") == str(ref or "").strip()), None)
+        if chain is None:
+            return None, None, t("assistant.thought_chain_missing", ref=ref)
+        return kind, chain.get("id"), ""
+    block, error = _pick_thought_block(graph, db, ref)
+    if error:
+        return None, None, error
+    return kind, block.get("id"), ""
+
+
+def _act_thought_link(turn: _Turn, action: dict) -> tuple:
+    data = _thought_data()
+    db = _thought_db()
+    graph, error = _pick_thought_graph(data, action.get("graph") or action.get("graph_id"))
+    if error:
+        return _thought_fail("thought_link", t("assistant.step_thought_link"), error)
+    from_type, from_id, error = _thought_endpoint(graph, db, action.get("fromType") or "block",
+                                                   action.get("from"))
+    if error:
+        return _thought_fail("thought_link", t("assistant.step_thought_link"), error)
+    to_type, to_id, error = _thought_endpoint(graph, db, action.get("toType") or "block", action.get("to"))
+    if error:
+        return _thought_fail("thought_link", t("assistant.step_thought_link"), error)
+    if from_type == to_type and from_id == to_id:
+        return _thought_fail("thought_link", t("assistant.step_thought_link"),
+                             t("assistant.thought_link_self"))
+    directed = action.get("directed", True) is not False
+    link_type = str(action.get("type") or "").strip() or t("thought.default_type")
+    note = str(action.get("note") or "").strip()
+    wanted = {(from_type, from_id), (to_type, to_id)}
+    for edge in graph.get("edges") or []:
+        existing = {(edge.get("fromType"), edge.get("from")), (edge.get("toType"), edge.get("to"))}
+        if directed:
+            if ((edge.get("fromType"), edge.get("from")) == (from_type, from_id)
+                    and (edge.get("toType"), edge.get("to")) == (to_type, to_id)) \
+                    and edge.get("directed") is not False \
+                    and (edge.get("type") or "") == link_type:
+                return _thought_fail("thought_link", t("assistant.step_thought_link"),
+                                     t("assistant.thought_link_exists"))
+        elif existing == wanted and edge.get("directed") is False \
+                and (edge.get("type") or "") == link_type:
+            return _thought_fail("thought_link", t("assistant.step_thought_link"),
+                                 t("assistant.thought_link_exists"))
+    edge = {"id": store.new_id("tx"), "from": from_id, "fromType": from_type,
+            "to": to_id, "toType": to_type, "type": link_type,
+            "directed": directed, "note": note[:thoughtmap.NOTE_LIMIT]}
+    graph.setdefault("edges", []).append(edge)
+    body = t("assistant.thought_link_added", id=edge["id"],
+             source=_thought_endpoint_text(graph, db, from_type, from_id),
+             target=_thought_endpoint_text(graph, db, to_type, to_id), type=link_type)
+    return _thought_commit(turn, data, "thought_link", graph.get("id") or "",
+                           t("assistant.step_thought_link"), body)
+
+
+def _act_thought_unlink(turn: _Turn, action: dict) -> tuple:
+    data = _thought_data()
+    db = _thought_db()
+    graph, error = _pick_thought_graph(data, action.get("graph") or action.get("graph_id"))
+    if error:
+        return _thought_fail("thought_unlink", t("assistant.step_thought_link"), error)
+    edge_id = str(action.get("edge") or "").strip()
+    graph_edges = graph.get("edges") or []
+    matches = [edge for edge in graph_edges if edge.get("id") == edge_id] if edge_id else []
+    if not matches:
+        if not action.get("from") or not action.get("to"):
+            return _thought_fail("thought_unlink", t("assistant.step_thought_link"),
+                                 t("assistant.thought_edge_required"))
+        from_type, from_id, error = _thought_endpoint(graph, db, action.get("fromType") or "block",
+                                                       action.get("from"))
+        if error:
+            return _thought_fail("thought_unlink", t("assistant.step_thought_link"), error)
+        to_type, to_id, error = _thought_endpoint(graph, db, action.get("toType") or "block",
+                                                   action.get("to"))
+        if error:
+            return _thought_fail("thought_unlink", t("assistant.step_thought_link"), error)
+        for edge in graph_edges:
+            ends = {(edge.get("fromType"), edge.get("from")), (edge.get("toType"), edge.get("to"))}
+            wanted = {(from_type, from_id), (to_type, to_id)}
+            if ends == wanted and (not action.get("type") or edge.get("type") == action.get("type")):
+                matches.append(edge)
+    if not matches:
+        return _thought_fail("thought_unlink", t("assistant.step_thought_link"),
+                             t("assistant.thought_edge_missing", ref=edge_id or "?"))
+    if len(matches) > 1:
+        return _thought_fail("thought_unlink", t("assistant.step_thought_link"),
+                             t("assistant.thought_edge_ambiguous"))
+    edge = matches[0]
+    graph["edges"] = [item for item in graph_edges if item is not edge]
+    body = t("assistant.thought_link_removed", id=edge.get("id") or "")
+    return _thought_commit(turn, data, "thought_unlink", graph.get("id") or "",
+                           t("assistant.step_thought_link"), body)
+
+
 def _execute(turn: _Turn, action: dict) -> tuple:
     """执行一个动作；任何异常都转成观察结果交给模型自行补救。"""
     tool = str((action or {}).get("tool") or "").strip().lower()
@@ -357,6 +1030,28 @@ def _execute(turn: _Turn, action: dict) -> tuple:
             return _act_delete(turn, action)
         if tool in ("chapters", "list_chapters"):
             return _act_chapters(action)
+        if tool in ("thought_list", "list_thoughtmaps", "list_thought_maps"):
+            return _act_thought_list(action)
+        if tool in ("thought_read", "read_thoughtmap", "read_thought_map"):
+            return _act_thought_read(action)
+        if tool in ("thought_add_graph", "thoughtmap_add_graph"):
+            return _act_thought_add_graph(turn, action)
+        if tool in ("thought_rename_graph", "thoughtmap_rename_graph"):
+            return _act_thought_rename_graph(turn, action)
+        if tool in ("thought_delete_graph", "thoughtmap_delete_graph"):
+            return _act_thought_delete_graph(turn, action)
+        if tool in ("thought_add_block", "thoughtmap_add_block"):
+            return _act_thought_add_block(turn, action)
+        if tool in ("thought_update_block", "thoughtmap_update_block"):
+            return _act_thought_update_block(turn, action)
+        if tool in ("thought_delete_block", "thoughtmap_delete_block"):
+            return _act_thought_delete_block(turn, action)
+        if tool in ("thought_move_block", "thoughtmap_move_block"):
+            return _act_thought_move_block(turn, action)
+        if tool in ("thought_link", "thoughtmap_link"):
+            return _act_thought_link(turn, action)
+        if tool in ("thought_unlink", "thoughtmap_unlink"):
+            return _act_thought_unlink(turn, action)
     except Exception as exc:  # noqa: BLE001
         logger.log_exception("AI", "assistant action failed", exc, tool=tool)
         body = f"{type(exc).__name__}: {exc}"
@@ -429,12 +1124,17 @@ def undo(turn_id: str) -> dict | None:
     restored = removed = 0
     for op in reversed(target.get("ops") or []):
         coll = str(op.get("coll") or "")
+        kind = op.get("kind")
+        before = op.get("before") if isinstance(op.get("before"), dict) else None
+        if kind == "replace" and coll == "thoughtmap":
+            if before is not None:
+                store.save("thoughtmap", thoughtmap.normalize(before))
+                restored += 1
+            continue
         if not _editable(coll):
             continue
         data = store.load(coll) or {"items": []}
         items = list(data.get("items") or [])
-        kind = op.get("kind")
-        before = op.get("before") if isinstance(op.get("before"), dict) else None
         if kind == "create":
             kept = [rec for rec in items if rec.get("id") != op.get("id")]
             if len(kept) != len(items):

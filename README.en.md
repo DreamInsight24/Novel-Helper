@@ -229,12 +229,13 @@ The "Relationship network" entry at the bottom of the **Settings** group replace
 
 ### Thought map
 
-"Thought map" under the **Writing** group is a separate feature, independent of the relationship networks: it plans the story from above and is where you write the constraints and hints for how the story unfolds. The two features share neither data nor page code.
+"Thought map" under the **Writing** group is a separate feature, independent of the relationship networks: it plans the story from above with horizontal, Scratch-like puzzle blocks that snap events, scenes, constraints and hints into story lines. The two features share neither data nor page code.
 
-- One novel can hold several named maps (for example "Main line", "Foreshadowing"), switched from the left list. Maps do not reference setting entries; their nodes are the rules you set for yourself while writing.
-- A node is a card with long-form detail and one of three kinds — Constraint, Hint or Note: a title plus a detailed text of any length. Cards show the title, kind and an excerpt; selecting a card shows the full text below, and double-clicking or right-clicking edits it.
-- Cards can be dragged, connected, disconnected and deleted (deleting removes their links); "Connect" then click the start node and the target node, and name the relationship, direction and note. Drag the background to pan, scroll to zoom.
+- One novel can hold several named maps (for example "Main line", "Foreshadowing"), switched from the left list. A map is made of block groups that snap left to right; use each group's + to append more blocks, and drag the group handle to move the whole group.
+- Block types are Event / Scene / Setting / Constraint / Hint / Note. Blocks can be edited, deleted or start a group of their own, and Link connects any two blocks or whole groups with a direction and note.
+- A Scene block can hold several setting entries (characters, factions, items, world settings and so on) — for example showing which characters are in that scene. A setting block's title and category always come from the setting entry itself; only its supplement is stored in the map. Setting blocks are isolated from the relationship networks: they reference settings and never change the setting library or `networks.json`.
 - The map list supports create, rename, duplicate and delete, and collapses to an edge handle. Data lives in `data/novels/<id>/thoughtmap.json`, completely independent from `networks.json`.
+- The AI novel-management assistant can list, read and operate thought maps (create maps, add blocks, insert settings, move, link and unlink), and its map changes can be undone together with setting changes for the whole turn.
 
 ### Global character cards
 
@@ -394,8 +395,8 @@ Locally you can run `python scripts/exe_smoke_test.py dist\NovelHelper.exe` for 
 Releasing a version:
 
 ```bash
-git tag -a v2612.1 -m "v2612.1"
-git push origin v2612.1
+git tag -a v2612.2 -m "v2612.2"
+git push origin v2612.2
 ```
 
 The workflow first verifies that the tag matches `novelhelper._version.APP_VERSION` (it fails otherwise), then runs the desktop/port tests, the self-test and the EXE `--check` / `--no-window` smoke tests before uploading artifacts and creating the release.

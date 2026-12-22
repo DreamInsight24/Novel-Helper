@@ -17,51 +17,162 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-/* NovelHelper —— 思维图谱：比关系网更宏观、更全局的故事级图谱。
- * 一个作品可以有多张命名图谱（例如「主线」「伏笔」）；节点是带详细正文的
- * 「约束 / 提示 / 补充」卡片，只写故事层面的想法，不引用设定条目。本模块与
- * 关系网（networks.js）是两套独立实现：数据在 thoughtmap 集合，节点与连线的
- * 读写、画布和样式都不共用关系网的代码。 */
+/* NovelHelper —— 思维图谱：横向、Scratch 式的积木拼图。
+ * 每张图谱里有多条横排「积木组」（链），积木沿链从左到右拼在一起；积木可以是
+ * 事件、场景、约束、提示、补充或「设定条目」。场景积木可以再插入数条设定条目
+ * （它们只是引用 + 本图的文字补充）；积木或整个积木组之间都可以创建关联。
+ *
+ * 与关系网（networks.js）完全独立：不同的数据集合、节点模型、读写函数、画布与
+ * 样式；这里插入设定条目只读取设定库的名字与类别，不会改动关系网。 */
 'use strict';
 
 const THOUGHT_WIDTH = 1000;
 const THOUGHT_HEIGHT = 620;
-const THOUGHT_CARD_W = 208;
-const THOUGHT_CARD_H = 104;
-const THOUGHT_KINDS = ['constraint', 'hint', 'note'];
+const THOUGHT_BLOCK_TYPES = ['event', 'scene', 'record', 'constraint', 'hint', 'note'];
+const THOUGHT_BLOCK_W = { event: 220, scene: 308, record: 216, constraint: 184, hint: 184, note: 184 };
+const THOUGHT_BLOCK_H = { event: 98, scene: 70, record: 104, constraint: 92, hint: 92, note: 92 };
+const THOUGHT_SCENE_HEAD = 70;
+const THOUGHT_CHILD_W = 272;
+const THOUGHT_CHILD_H = 44;
+const THOUGHT_CHILD_GAP = 6;
+const THOUGHT_ADD_ROW_H = 28;
+const THOUGHT_TAB = 10;
 
 let thoughtMarkerSeq = 0;
+
+function thoughtTypeLabel(type) {
+  return i18n.t('thought.type_' + (THOUGHT_BLOCK_TYPES.includes(type) ? type : 'note'));
+}
+
+function thoughtNum(value, fallback = 0) {
+  const number = Number(value);
+  return Number.isFinite(number) ? number : fallback;
+}
+
+function thoughtRecordKey(collection, recordId) { return String(collection || '') + ':' + String(recordId || ''); }
 
 // ═══════════════════════════════════════════
 // 数据（state.db.thoughtmap）
 // ═══════════════════════════════════════════
+function thoughtNormalizeBlock(raw) {
+  if (!raw || typeof raw !== 'object' || !raw.id) return null;
+  const type = THOUGHT_BLOCK_TYPES.includes(raw.type) ? raw.type : 'note';
+  return {
+    id: String(raw.id), type,
+    title: type === 'record' ? '' : String(raw.title == null ? '' : raw.title).trim(),
+    text: String(raw.text == null ? (raw.detail == null ? '' : raw.detail) : raw.text),
+    collection: type === 'record' ? String(raw.collection || '') : '',
+    recordId: type === 'record' ? String(raw.recordId || '') : '',
+    parent: type === 'record' ? String(raw.parent || '') : ''
+  };
+}
+
+/** 版本 1 的「节点 + 详细卡片」→ 版本 2 的积木与积木组。 */
+function thoughtUpgradeLegacy(graph) {
+  if (Array.isArray(graph.blocks) || !Array.isArray(graph.nodes)) return;
+  const blocks = [], chains = [], seen = new Set();
+  (graph.nodes || []).forEach(node => {
+    if (!node || typeof node !== 'object' || !node.id || seen.has(node.id)) return;
+    seen.add(node.id);
+    const kind = ['constraint', 'hint', 'note'].includes(node.kind) ? node.kind : 'note';
+    blocks.push({ id: String(node.id), type: kind, title: String(node.title || ''),
+      text: String(node.detail || ''), collection: '', recordId: '', parent: '' });
+    chains.push({ id: 'tc_' + String(node.id).slice(0, 70), blocks: [String(node.id)],
+      x: thoughtNum(node.x), y: thoughtNum(node.y) });
+  });
+  graph.blocks = blocks;
+  graph.chains = chains;
+  graph.edges = (graph.edges || []).map(edge => ({ ...edge, fromType: edge.fromType || 'block', toType: edge.toType || 'block' }));
+}
+
+function thoughtUpgradeGraph(graph) {
+  graph.id = graph.id || newId('tg');
+  graph.name = typeof graph.name === 'string' ? graph.name.trim() : '';
+  thoughtUpgradeLegacy(graph);
+  const seenBlocks = new Set();
+  graph.blocks = (Array.isArray(graph.blocks) ? graph.blocks : [])
+    .map(thoughtNormalizeBlock)
+    .filter(block => block && !seenBlocks.has(block.id) && seenBlocks.add(block.id));
+  const byId = new Map(graph.blocks.map(block => [block.id, block]));
+  graph.blocks.forEach(block => {
+    if (!block.parent) return;
+    const scene = byId.get(block.parent);
+    if (block.type !== 'record' || !scene || scene.type !== 'scene' || scene.parent || scene.id === block.id) block.parent = '';
+  });
+  const used = new Set(), chainIds = new Set();
+  graph.chains = (Array.isArray(graph.chains) ? graph.chains : [])
+    .filter(chain => chain && typeof chain === 'object')
+    .map(chain => {
+      const id = chain.id ? String(chain.id) : newId('tc');
+      if (chainIds.has(id)) return null;
+      chainIds.add(id);
+      const blocks = (Array.isArray(chain.blocks) ? chain.blocks : [])
+        .map(String)
+        .filter(blockId => {
+          const block = byId.get(blockId);
+          if (!block || block.parent || used.has(blockId)) return false;
+          used.add(blockId);
+          return true;
+        });
+      if (!blocks.length) return null;
+      return { id, blocks, x: thoughtNum(chain.x), y: thoughtNum(chain.y) };
+    })
+    .filter(Boolean);
+  graph.blocks.forEach(block => {
+    if (block.parent || used.has(block.id)) return;
+    let id = 'tc_auto_' + block.id.slice(0, 60), suffix = 2;
+    while (chainIds.has(id)) { id = 'tc_auto_' + block.id.slice(0, 60) + '_' + suffix; suffix += 1; }
+    chainIds.add(id);
+    graph.chains.push({ id, blocks: [block.id], x: 48, y: 64 + graph.chains.length * 150 });
+    used.add(block.id);
+  });
+  const edgeIds = new Set(), signatures = new Set();
+  graph.edges = (Array.isArray(graph.edges) ? graph.edges : [])
+    .filter(edge => edge && typeof edge === 'object' && edge.id)
+    .map(edge => ({
+      id: String(edge.id),
+      from: String(edge.from || ''), fromType: edge.fromType === 'chain' ? 'chain' : 'block',
+      to: String(edge.to || ''), toType: edge.toType === 'chain' ? 'chain' : 'block',
+      type: String(edge.type || ''), directed: edge.directed !== false, note: String(edge.note || '')
+    }))
+    .filter(edge => {
+      if (edgeIds.has(edge.id)) return false;
+      const valid = endpoint => endpoint.fromType === 'chain'
+        ? graph.chains.some(chain => chain.id === endpoint.from)
+        : byId.has(endpoint.from);
+      if (!valid(edge)) return false;
+      if (valid({ fromType: edge.toType, from: edge.to })) {
+        if (edge.fromType === edge.toType && edge.from === edge.to) return false;
+      } else return false;
+      if (!edge.directed) {
+        const a = edge.fromType + ':' + edge.from, b = edge.toType + ':' + edge.to;
+        if (b < a) {
+          [edge.fromType, edge.toType] = [edge.toType, edge.fromType];
+          [edge.from, edge.to] = [edge.to, edge.from];
+        }
+      }
+      const signature = [edge.fromType, edge.from, edge.toType, edge.to, edge.type,
+        edge.directed ? '1' : '0'].join('|');
+      if (signatures.has(signature)) return false;
+      signatures.add(signature);
+      edgeIds.add(edge.id);
+      return true;
+    });
+  if (!graph.blocks) graph.blocks = [];
+  if (!graph.chains) graph.chains = [];
+  if (!graph.edges) graph.edges = [];
+}
+
 function thoughtStore() {
   const db = state.db = state.db || {};
   let store = db.thoughtmap;
-  if (!store || typeof store !== 'object') store = db.thoughtmap = { version: 1, active: '', graphs: [] };
+  if (!store || typeof store !== 'object') store = db.thoughtmap = { version: 2, active: '', graphs: [] };
   if (!Array.isArray(store.graphs)) store.graphs = [];
+  store.version = 2;
   store.graphs = store.graphs.filter(graph => graph && typeof graph === 'object');
-  store.graphs.forEach(graph => {
-    graph.id = graph.id || newId('tg');
-    graph.name = typeof graph.name === 'string' ? graph.name.trim() : '';
-    const seenNodes = new Set();
-    graph.nodes = (Array.isArray(graph.nodes) ? graph.nodes : [])
-      .filter(node => node && typeof node === 'object' && node.id)
-      .filter(node => { if (seenNodes.has(node.id)) return false; seenNodes.add(node.id); return true; });
-    const seenEdges = new Set();
-    graph.edges = (Array.isArray(graph.edges) ? graph.edges : [])
-      .filter(edge => edge && typeof edge === 'object' && edge.id)
-      .filter(edge => { if (seenEdges.has(edge.id)) return false; seenEdges.add(edge.id); return true; });
-    graph.nodes.forEach(node => {
-      if (!THOUGHT_KINDS.includes(node.kind)) node.kind = 'note';
-      node.title = typeof node.title === 'string' ? node.title : '';
-      node.detail = typeof node.detail === 'string' ? node.detail : '';
-      node.x = Number.isFinite(Number(node.x)) ? Number(node.x) : 0;
-      node.y = Number.isFinite(Number(node.y)) ? Number(node.y) : 0;
-    });
-    const ids = new Set(graph.nodes.map(node => node.id));
-    graph.edges = graph.edges.filter(edge => ids.has(edge.from) && ids.has(edge.to) && edge.from !== edge.to);
-  });
+  store.graphs.forEach(thoughtUpgradeGraph);
+  store.graphs = store.graphs.filter((graph, index) =>
+    store.graphs.findIndex(item => item.id === graph.id) === index);
   if (!store.graphs.some(graph => graph.id === store.active)) {
     store.active = store.graphs.length ? store.graphs[0].id : '';
   }
@@ -70,35 +181,229 @@ function thoughtStore() {
 
 function thoughtGraph(id) { return thoughtStore().graphs.find(graph => graph.id === id) || null; }
 function thoughtActiveGraph() { return thoughtGraph(thoughtStore().active); }
-function thoughtFindNode(graph, nodeId) { return (graph.nodes || []).find(node => node.id === nodeId) || null; }
+function thoughtFindBlock(graph, blockId) { return (graph?.blocks || []).find(block => block.id === blockId) || null; }
+function thoughtChildren(graph, sceneId) { return (graph?.blocks || []).filter(block => block.parent === sceneId); }
+function thoughtChainOf(graph, blockId) { return (graph?.chains || []).find(chain => (chain.blocks || []).includes(blockId)) || null; }
+function thoughtChainIndex(graph, chainId) {
+  const index = (graph?.chains || []).findIndex(chain => chain.id === chainId);
+  return index >= 0 ? index + 1 : 0;
+}
+function thoughtGroupLabel(graph, chainId) {
+  const n = thoughtChainIndex(graph, chainId);
+  return n ? i18n.t('thought.group_name', { n }) : i18n.t('thought.group_badge');
+}
 function thoughtTouch() { touch('thoughtmap'); }
 
-function thoughtNodeTitle(node) {
-  return String(node?.title || '').trim() || i18n.t('thought.untitled_node');
+/** 设定条目目录：所有设定栏目 + 地图区域。只用于显示/挑选，不写回关系网。 */
+function thoughtCatalog() {
+  const catalog = new Map();
+  const entries = settingEntries(true).filter(entry => entry.coll && entry.coll !== 'worldmap');
+  entries.forEach(entry => {
+    collItems(entry.coll).forEach(rec => {
+      if (!rec || !rec.id) return;
+      catalog.set(thoughtRecordKey(entry.coll, rec.id), {
+        collection: entry.coll, id: rec.id, name: recordName(rec), label: entry.label,
+        category: String(rec.category || '').trim() || entry.label, rec
+      });
+    });
+  });
+  Object.entries(state.db?.worldmap?.regions || {}).forEach(([id, rec]) => {
+    if (!rec) return;
+    catalog.set(thoughtRecordKey('worldmap', id), {
+      collection: 'worldmap', id, name: recordName(rec), label: i18n.t('nav.worldmap'),
+      category: i18n.t('nav.worldmap'), rec
+    });
+  });
+  return catalog;
 }
 
-function thoughtKindLabel(kind) { return i18n.t('thought.kind_' + (THOUGHT_KINDS.includes(kind) ? kind : 'note')); }
-
-/** 新卡片放在已有卡片之外，别叠在一起。 */
-function thoughtFreeSpot(graph, near) {
-  const nodes = graph.nodes || [];
-  const baseX = near ? near.x + 240 : THOUGHT_WIDTH / 2;
-  const baseY = near ? near.y : THOUGHT_HEIGHT / 2;
-  for (let i = 0; i < 60; i += 1) {
-    const angle = i * 2.399963;
-    const radius = i === 0 ? 0 : 150 + 70 * Math.sqrt(i);
-    const x = Math.round(baseX + radius * Math.cos(angle));
-    const y = Math.round(baseY + radius * Math.sin(angle));
-    if (!nodes.some(node => Math.abs((node.x || 0) - x) < THOUGHT_CARD_W + 16
-      && Math.abs((node.y || 0) - y) < THOUGHT_CARD_H + 16)) return { x, y };
+function thoughtCollections() {
+  const options = settingEntries(true).filter(entry => entry.coll && entry.coll !== 'worldmap')
+    .map(entry => ({ id: entry.coll, label: entry.label }));
+  if (Object.keys(state.db?.worldmap?.regions || {}).length) {
+    options.push({ id: 'worldmap', label: i18n.t('nav.worldmap') });
   }
-  return { x: baseX + 240, y: baseY + 80 };
+  return options;
+}
+
+function thoughtRecordsOf(collection) {
+  if (collection === 'worldmap') {
+    return Object.entries(state.db?.worldmap?.regions || {}).filter(([, rec]) => rec)
+      .map(([id, rec]) => ({ id, name: recordName(rec) || i18n.t('thought.untitled_setting'), category: i18n.t('nav.worldmap') }));
+  }
+  const label = (settingEntries(true).find(entry => entry.coll === collection) || {}).label || '';
+  return collItems(collection).map(rec => ({
+    id: rec.id, name: recordName(rec) || i18n.t('thought.untitled_setting'),
+    category: String(rec.category || '').trim() || label
+  }));
+}
+
+/** 设定积木的标题与类别始终来自设定条目本身；找不到时显示占位。 */
+function thoughtRecordMeta(block) {
+  const entry = thoughtCatalog().get(thoughtRecordKey(block.collection, block.recordId));
+  if (entry) return { title: entry.name || i18n.t('thought.untitled_setting'),
+    category: entry.category || entry.label || '', label: entry.label || '', missing: false };
+  const label = (settingEntries(true).find(item => item.coll === block.collection) || {}).label
+    || i18n.t('thought.fallback_label');
+  return { title: i18n.t('thought.missing_record'), category: label, label, missing: true };
+}
+
+function thoughtBlockMeta(block) {
+  if (block.type === 'record') {
+    const record = thoughtRecordMeta(block);
+    return { title: record.title, category: record.category, typeLabel: thoughtTypeLabel('record'),
+      missing: record.missing };
+  }
+  return { title: String(block.title || '').trim() || i18n.t('thought.untitled_block'),
+    category: '', typeLabel: thoughtTypeLabel(block.type), missing: false };
+}
+
+function thoughtBlockBadge(block) {
+  const meta = thoughtBlockMeta(block);
+  return block.type === 'record' && meta.category ? meta.typeLabel + ' · ' + meta.category : meta.typeLabel;
+}
+
+function thoughtNewChain(graph, y) {
+  if (y == null) {
+    const layout = thoughtLayout(graph);
+    y = layout.chains.length
+      ? Math.max(...layout.chains.map(cl => cl.chain.y + cl.bottom)) + 96
+      : 64;
+  }
+  return { id: newId('tc'), blocks: [], x: 48, y };
+}
+
+function thoughtAddBlock(graph, value, options) {
+  options = options || {};
+  const type = THOUGHT_BLOCK_TYPES.includes(value?.type) ? value.type : 'event';
+  const block = {
+    id: newId('tb'), type,
+    title: type === 'record' ? '' : (String(value?.title || '').trim() || thoughtTypeLabel(type)),
+    text: String(value?.text || ''),
+    collection: type === 'record' ? String(value?.collection || '') : '',
+    recordId: type === 'record' ? String(value?.recordId || '') : '',
+    parent: ''
+  };
+  let parentId = options.parentId || '';
+  if (parentId) {
+    const scene = thoughtFindBlock(graph, parentId);
+    if (type !== 'record' || !scene || scene.type !== 'scene' || scene.parent) return null;
+    block.parent = scene.id;
+  }
+  graph.blocks.push(block);
+  if (block.parent) return block;
+  let chain = null, afterIndex = -1;
+  if (options.afterId) {
+    chain = thoughtChainOf(graph, options.afterId);
+    if (chain) afterIndex = chain.blocks.indexOf(options.afterId);
+  } else if (options.chainId) {
+    chain = graph.chains.find(item => item.id === options.chainId) || null;
+  }
+  if (!chain) chain = graph.chains[graph.chains.push(thoughtNewChain(graph)) - 1];
+  if (afterIndex >= 0) chain.blocks.splice(afterIndex + 1, 0, block.id);
+  else chain.blocks.push(block.id);
+  return block;
+}
+
+function thoughtRemoveBlock(graph, blockId) {
+  const block = thoughtFindBlock(graph, blockId);
+  if (!block) return { blocks: 0, links: 0 };
+  const removed = new Set([block.id]);
+  if (block.type === 'scene') thoughtChildren(graph, block.id).forEach(child => removed.add(child.id));
+  const emptied = new Set();
+  graph.chains.forEach(chain => {
+    if ((chain.blocks || []).some(id => removed.has(id))) {
+      chain.blocks = chain.blocks.filter(id => !removed.has(id));
+      if (!chain.blocks.length) emptied.add(chain.id);
+    }
+  });
+  graph.chains = graph.chains.filter(chain => !emptied.has(chain.id));
+  graph.blocks = graph.blocks.filter(item => !removed.has(item.id));
+  const before = graph.edges.length;
+  graph.edges = graph.edges.filter(edge => !(
+    (edge.fromType === 'block' && removed.has(edge.from))
+    || (edge.toType === 'block' && removed.has(edge.to))
+    || (edge.fromType === 'chain' && emptied.has(edge.from))
+    || (edge.toType === 'chain' && emptied.has(edge.to))));
+  return { blocks: removed.size, links: before - graph.edges.length };
+}
+
+function thoughtRemoveChain(graph, chainId) {
+  const chain = graph.chains.find(item => item.id === chainId);
+  if (!chain) return { blocks: 0, links: 0 };
+  const removed = new Set();
+  chain.blocks.forEach(id => {
+    const block = thoughtFindBlock(graph, id);
+    if (!block) return;
+    removed.add(block.id);
+    if (block.type === 'scene') thoughtChildren(graph, block.id).forEach(child => removed.add(child.id));
+  });
+  graph.chains = graph.chains.filter(item => item.id !== chainId);
+  graph.blocks = graph.blocks.filter(block => !removed.has(block.id));
+  const before = graph.edges.length;
+  graph.edges = graph.edges.filter(edge => !(
+    (edge.fromType === 'chain' && edge.from === chainId)
+    || (edge.toType === 'chain' && edge.to === chainId)
+    || (edge.fromType === 'block' && removed.has(edge.from))
+    || (edge.toType === 'block' && removed.has(edge.to))));
+  return { blocks: removed.size, links: before - graph.edges.length };
+}
+
+function thoughtDetachBlock(graph, blockId) {
+  const block = thoughtFindBlock(graph, blockId);
+  if (!block || !block.parent) return null;
+  block.parent = '';
+  const chain = thoughtNewChain(graph);
+  graph.chains.push(chain);
+  chain.blocks.push(block.id);
+  return chain;
+}
+
+function thoughtEndpointKey(type, id) { return String(type || 'block') + ':' + String(id || ''); }
+
+function thoughtEndpointValid(graph, type, id) {
+  if (type === 'chain') return graph.chains.some(chain => chain.id === id);
+  return !!thoughtFindBlock(graph, id);
+}
+
+function thoughtFindEdge(graph, fromType, fromId, toType, toId, type, directed, ignoreId) {
+  const wanted = new Set([thoughtEndpointKey(fromType, fromId), thoughtEndpointKey(toType, toId)]);
+  return (graph.edges || []).find(edge => {
+    if (ignoreId && edge.id === ignoreId) return false;
+    if ((edge.directed !== false) !== !!directed) return false;
+    if (String(edge.type || '') !== String(type || '')) return false;
+    if (directed) return edge.fromType === fromType && edge.from === fromId && edge.toType === toType && edge.to === toId;
+    return new Set([thoughtEndpointKey(edge.fromType, edge.from), thoughtEndpointKey(edge.toType, edge.to)]).size
+      === wanted.size && [thoughtEndpointKey(edge.fromType, edge.from), thoughtEndpointKey(edge.toType, edge.to)]
+      .every(key => wanted.has(key));
+  }) || null;
+}
+
+function thoughtSaveEdge(graph, value, existing) {
+  const edge = existing || { id: newId('tx') };
+  edge.fromType = value.fromType === 'chain' ? 'chain' : 'block';
+  edge.from = String(value.from || '');
+  edge.toType = value.toType === 'chain' ? 'chain' : 'block';
+  edge.to = String(value.to || '');
+  edge.type = String(value.type || '').trim();
+  edge.directed = value.directed !== false;
+  edge.note = String(value.note || '').trim();
+  if (!edge.directed) {
+    const a = thoughtEndpointKey(edge.fromType, edge.from), b = thoughtEndpointKey(edge.toType, edge.to);
+    if (b < a) {
+      [edge.fromType, edge.toType] = [edge.toType, edge.fromType];
+      [edge.from, edge.to] = [edge.to, edge.from];
+    }
+  }
+  if (!existing) graph.edges.push(edge);
+  return edge;
 }
 
 function thoughtCreateGraph(options) {
   options = options || {};
   const store = thoughtStore();
-  const graph = { id: newId('tg'), name: String(options.name || '').trim() || i18n.t('thought.untitled_graph'), nodes: [], edges: [] };
+  const graph = { id: newId('tg'), name: String(options.name || '').trim() || i18n.t('thought.untitled_graph'),
+    blocks: [], chains: [], edges: [] };
   store.graphs.push(graph);
   store.active = graph.id;
   return graph;
@@ -122,71 +427,89 @@ function thoughtRenameGraph(id, name) {
 function thoughtDuplicateGraph(id) {
   const source = thoughtGraph(id);
   if (!source) return null;
-  const copy = { id: newId('tg'), name: source.name + i18n.t('thought.copy_suffix'), nodes: [], edges: [] };
-  const nodeIds = new Map();
-  (source.nodes || []).forEach(node => {
-    const next = { ...node, id: newId('tn') };
-    nodeIds.set(node.id, next.id);
-    copy.nodes.push(next);
+  const copy = { id: newId('tg'), name: source.name + i18n.t('thought.copy_suffix'), blocks: [], chains: [], edges: [] };
+  const blockIds = new Map(), chainIds = new Map();
+  (source.blocks || []).forEach(block => {
+    const next = { ...block, id: newId('tb') };
+    blockIds.set(block.id, next.id);
+    copy.blocks.push(next);
   });
-  (source.edges || []).forEach(edge => copy.edges.push({ ...edge, id: newId('te'), from: nodeIds.get(edge.from), to: nodeIds.get(edge.to) }));
-  copy.edges = copy.edges.filter(edge => edge.from && edge.to);
+  copy.blocks.forEach(block => { if (block.parent) block.parent = blockIds.get(block.parent) || ''; });
+  (source.chains || []).forEach(chain => {
+    const next = { ...chain, id: newId('tc'), blocks: chain.blocks.map(blockId => blockIds.get(blockId)).filter(Boolean) };
+    chainIds.set(chain.id, next.id);
+    copy.chains.push(next);
+  });
+  (source.edges || []).forEach(edge => {
+    const next = { ...edge, id: newId('tx') };
+    if (next.fromType === 'chain') next.from = chainIds.get(next.from);
+    else next.from = blockIds.get(next.from);
+    if (next.toType === 'chain') next.to = chainIds.get(next.to);
+    else next.to = blockIds.get(next.to);
+    if (next.from && next.to) copy.edges.push(next);
+  });
   thoughtStore().graphs.push(copy);
   thoughtStore().active = copy.id;
   return copy;
 }
 
-function thoughtAddNode(graph, value, position) {
-  const spot = position || thoughtFreeSpot(graph);
-  const node = {
-    id: newId('tn'), kind: THOUGHT_KINDS.includes(value.kind) ? value.kind : 'note',
-    title: String(value.title || '').trim() || i18n.t('thought.untitled_node'),
-    detail: String(value.detail || ''),
-    x: spot.x, y: spot.y
-  };
-  graph.nodes.push(node);
-  return node;
-}
-
-function thoughtRemoveNode(graph, nodeId) {
-  const before = graph.edges.length;
-  graph.nodes = graph.nodes.filter(node => node.id !== nodeId);
-  graph.edges = graph.edges.filter(edge => edge.from !== nodeId && edge.to !== nodeId);
-  return before - graph.edges.length;
-}
-
-function thoughtFindEdge(graph, fromId, toId, type, directed) {
-  return (graph.edges || []).find(edge => {
-    if ((edge.directed !== false) !== directed) return false;
-    if ((edge.type || '') !== type) return false;
-    if (edge.from === fromId && edge.to === toId) return true;
-    return !directed && edge.from === toId && edge.to === fromId;
-  }) || null;
-}
-
-function thoughtSaveEdge(graph, value, existing) {
-  const edge = existing || { id: newId('te') };
-  edge.from = value.from;
-  edge.to = value.to;
-  edge.type = String(value.type || '').trim();
-  edge.directed = value.directed !== false;
-  edge.note = String(value.note || '').trim();
-  if (!existing) graph.edges.push(edge);
-  return edge;
-}
-
 // ═══════════════════════════════════════════
-// 画布：详细卡片节点 + 连线
+// 布局与几何
 // ═══════════════════════════════════════════
-function thoughtFitPan(nodes, zoom = 1) {
-  if (!nodes.length) return { x: 0, y: 0 };
-  const xs = nodes.map(node => node.x || 0), ys = nodes.map(node => node.y || 0);
-  const cx = (Math.min(...xs) + Math.max(...xs)) / 2;
-  const cy = (Math.min(...ys) + Math.max(...ys)) / 2;
-  return { x: THOUGHT_WIDTH / 2 - cx * zoom, y: THOUGHT_HEIGHT / 2 - cy * zoom };
+function thoughtSceneHeight(childCount) {
+  return THOUGHT_SCENE_HEAD + childCount * (THOUGHT_CHILD_H + THOUGHT_CHILD_GAP) + THOUGHT_ADD_ROW_H + 10;
 }
 
-/** 按显示宽度折行（中文按 1 个字宽、西文按 0.55 个字宽估算）。 */
+function thoughtBlockHeight(graph, block) {
+  if (block.type === 'scene') return thoughtSceneHeight(thoughtChildren(graph, block.id).length);
+  return THOUGHT_BLOCK_H[block.type] || THOUGHT_BLOCK_H.note;
+}
+
+/** 积木组内的相对布局：每个积木（含场景里的设定子积木）的位置与尺寸。 */
+function thoughtLayout(graph) {
+  const boxes = new Map();
+  const chains = [];
+  (graph.chains || []).forEach(chain => {
+    let offset = 0, maxHeight = 0;
+    const items = [];
+    (chain.blocks || []).forEach((blockId, index) => {
+      const block = thoughtFindBlock(graph, blockId);
+      if (!block) return;
+      const w = THOUGHT_BLOCK_W[block.type] || THOUGHT_BLOCK_W.note;
+      const h = thoughtBlockHeight(graph, block);
+      const box = { block, chain, relX: offset, relY: -h / 2, w, h, index, children: [], addRow: null };
+      if (block.type === 'scene') {
+        const children = thoughtChildren(graph, block.id);
+        children.forEach((child, childIndex) => {
+          box.children.push({ block: child, parent: box, chain,
+            relX: offset + 16, relY: box.relY + THOUGHT_SCENE_HEAD + childIndex * (THOUGHT_CHILD_H + THOUGHT_CHILD_GAP),
+            w: THOUGHT_CHILD_W, h: THOUGHT_CHILD_H });
+        });
+        box.addRow = { parent: box, chain, relX: offset + 16,
+          relY: box.relY + THOUGHT_SCENE_HEAD + children.length * (THOUGHT_CHILD_H + THOUGHT_CHILD_GAP),
+          w: THOUGHT_CHILD_W, h: THOUGHT_ADD_ROW_H };
+        box.children.forEach(child => boxes.set(child.block.id, child));
+      }
+      boxes.set(block.id, box);
+      items.push(box);
+      offset += w;
+      maxHeight = Math.max(maxHeight, h);
+    });
+    chains.push({ chain, items, width: offset, height: maxHeight, top: -maxHeight / 2, bottom: maxHeight / 2 });
+  });
+  return { boxes, chains };
+}
+
+function thoughtFitPan(layout, zoom = 1) {
+  if (!layout.chains.length) return { x: 0, y: 0 };
+  const rects = layout.chains.map(cl => ({ x: cl.chain.x, y: cl.chain.y + cl.top, w: cl.width, h: cl.height }));
+  const minX = Math.min(...rects.map(rect => rect.x)) - 24;
+  const maxX = Math.max(...rects.map(rect => rect.x + rect.w)) + 24;
+  const minY = Math.min(...rects.map(rect => rect.y)) - 44;
+  const maxY = Math.max(...rects.map(rect => rect.y + rect.h)) + 24;
+  return { x: THOUGHT_WIDTH / 2 - (minX + maxX) / 2 * zoom, y: THOUGHT_HEIGHT / 2 - (minY + maxY) / 2 * zoom };
+}
+
 function thoughtWrap(text, perLine, maxLines) {
   const clean = String(text || '').replace(/\s+/g, ' ').trim();
   if (!clean) return [''];
@@ -204,34 +527,190 @@ function thoughtWrap(text, perLine, maxLines) {
     width += charWidth;
   }
   if (lines.length < maxLines && line) lines.push(line);
-  // 还有没画完的内容：最后一行末尾加省略号。
   const shown = lines.join('').length;
-  if (shown < clean.length && lines.length) lines[lines.length - 1] = lines[lines.length - 1].slice(0, Math.max(1, perLine - 1)) + '…';
+  if (shown < clean.length && lines.length) {
+    lines[lines.length - 1] = lines[lines.length - 1].slice(0, Math.max(1, perLine - 1)) + '…';
+  }
   return lines.length ? lines : [''];
 }
 
+/** 横向拼图积木的外轮廓：左边凹口、右边凸榫，像 Scratch 积木那样左右相接。 */
+function thoughtBlockPath(w, h, first) {
+  const r = 14, mid = h / 2, tab = THOUGHT_TAB;
+  let d = 'M ' + r + ' 0 H ' + (w - r) + ' Q ' + w + ' 0 ' + w + ' ' + r;
+  d += ' V ' + (mid - 8)
+    + ' C ' + (w + 5) + ' ' + (mid - 8) + ' ' + (w + tab) + ' ' + (mid - 4) + ' ' + (w + tab) + ' ' + mid
+    + ' C ' + (w + tab) + ' ' + (mid + 4) + ' ' + (w + 5) + ' ' + (mid + 8) + ' ' + w + ' ' + (mid + 8);
+  d += ' V ' + (h - r) + ' Q ' + w + ' ' + h + ' ' + (w - r) + ' ' + h + ' H ' + r
+    + ' Q 0 ' + h + ' 0 ' + (h - r);
+  if (first) {
+    d += ' V ' + r + ' Q 0 0 ' + r + ' 0 Z';
+  } else {
+    d += ' V ' + (mid + 8)
+      + ' C 4 ' + (mid + 8) + ' ' + tab + ' ' + (mid + 4) + ' ' + tab + ' ' + mid
+      + ' C ' + tab + ' ' + (mid - 4) + ' 4 ' + (mid - 8) + ' 0 ' + (mid - 8)
+      + ' V ' + r + ' Q 0 0 ' + r + ' 0 Z';
+  }
+  return d;
+}
+
+// ═══════════════════════════════════════════
+// 对话框：添加 / 编辑积木，关联
+// ═══════════════════════════════════════════
+function thoughtBlockDialog(graph, options, done) {
+  options = options || {};
+  const parentId = options.parentId || '';
+  const lockedType = parentId ? 'record' : '';
+  let type = lockedType || (THOUGHT_BLOCK_TYPES.includes(options.type) ? options.type : 'event');
+  const typeSelect = lockedType ? null : h('select', { name: 'thought-type', value: type,
+    'aria-label': i18n.t('thought.block_type') },
+    THOUGHT_BLOCK_TYPES.map(value => h('option', { value, text: thoughtTypeLabel(value), selected: value === type })));
+  const titleInput = h('input', { type: 'text', name: 'thought-title', maxlength: 160, value: options.title || '',
+    placeholder: i18n.t('thought.title_placeholder'), 'aria-label': i18n.t('thought.block_title') });
+  const titleRow = h('div', { class: 'field' }, h('label', { text: i18n.t('thought.block_title') }), titleInput);
+  const textArea = h('textarea', { name: 'thought-text', rows: parentId ? 6 : 5, maxlength: 8000,
+    placeholder: i18n.t('thought.text_placeholder'), 'aria-label': i18n.t('thought.block_text') });
+  const textLabel = h('label', { text: i18n.t(parentId ? 'thought.record_supplement' : 'thought.block_text') });
+  const textRow = h('div', { class: 'field' }, textLabel, textArea);
+  const collections = thoughtCollections();
+  const collectionSelect = h('select', { name: 'thought-collection', value: collections[0]?.id || '',
+    'aria-label': i18n.t('thought.record_collection') },
+    collections.map(item => h('option', { value: item.id, text: item.label })));
+  const recordSelect = h('select', { name: 'thought-record', 'aria-label': i18n.t('thought.pick_record') });
+  const recordHint = h('div', { class: 'small muted thought-record-hint' });
+  const recordRow = h('div', { class: 'field thought-record-fields' },
+    h('label', { text: i18n.t('thought.pick_record') }),
+    h('div', { class: 'thought-record-pair' }, collectionSelect, recordSelect),
+    recordHint);
+  const chainSelect = lockedType ? null : h('select', { name: 'thought-chain', value: options.chainId || '',
+    'aria-label': i18n.t('thought.block_group') },
+    [h('option', { value: '', text: i18n.t('thought.new_group') })]
+      .concat(graph.chains.map(chain => h('option', {
+        value: chain.id, text: thoughtGroupLabel(graph, chain.id), selected: chain.id === options.chainId
+      }))));
+  const chainRow = chainSelect ? h('div', { class: 'field' }, h('label', { text: i18n.t('thought.block_group') }), chainSelect) : null;
+
+  const fillRecords = () => {
+    clear(recordSelect);
+    const items = thoughtRecordsOf(collectionSelect.value);
+    items.forEach(item => recordSelect.appendChild(h('option', {
+      value: item.id, text: item.name + (item.category ? ' · ' + item.category : '')
+    })));
+    recordSelect.disabled = !items.length;
+    recordHint.textContent = items.length ? i18n.t('thought.record_fixed_hint') : i18n.t('thought.no_records');
+  };
+  collectionSelect.addEventListener('change', fillRecords);
+  fillRecords();
+
+  const syncType = () => {
+    if (typeSelect) type = typeSelect.value;
+    const record = type === 'record';
+    titleRow.hidden = record;
+    recordRow.hidden = !record;
+    textLabel.textContent = i18n.t(record ? 'thought.record_supplement' : 'thought.block_text');
+    textArea.placeholder = i18n.t(record ? 'thought.record_placeholder' : 'thought.text_placeholder');
+  };
+  if (typeSelect) typeSelect.addEventListener('change', syncType);
+  syncType();
+
+  let dialog = null;
+  const save = h('button', { class: 'primary', text: i18n.t('common.save'), dataset: { noclose: '1' }, onclick: () => {
+    if (type === 'record') {
+      if (!collectionSelect.value || !recordSelect.value) { toast(i18n.t('thought.record_required'), 'err'); recordSelect.focus?.(); return; }
+    } else if (!titleInput.value.trim()) {
+      toast(i18n.t('thought.title_required'), 'err'); titleInput.focus(); return;
+    }
+    const value = {
+      type, title: titleInput.value.trim(), text: textArea.value,
+      collection: collectionSelect.value, recordId: recordSelect.value
+    };
+    const chainId = chainSelect ? chainSelect.value : '';
+    const block = thoughtAddBlock(graph, value, { chainId, parentId });
+    if (!block) { toast(i18n.t('thought.record_required'), 'err'); return; }
+    dialog.close();
+    if (done) done(block);
+  } });
+  dialog = modal(i18n.t(parentId ? 'thought.insert_record' : 'thought.new_block'), h('div', { class: 'thought-block-form' },
+    typeSelect ? h('div', { class: 'field' }, h('label', { text: i18n.t('thought.block_type') }), typeSelect) : null,
+    titleRow, textRow, recordRow, chainRow),
+    [h('button', { text: i18n.t('common.cancel'), onclick: () => dialog.close() }), save]);
+  (typeSelect ? titleInput : recordSelect).focus?.();
+  return dialog;
+}
+
+function thoughtEditBlockDialog(graph, block, done) {
+  const record = block.type === 'record';
+  const meta = thoughtBlockMeta(block);
+  let dialog = null;
+  if (record) {
+    const textArea = h('textarea', { name: 'thought-text', rows: 8, maxlength: 8000,
+      placeholder: i18n.t('thought.record_placeholder'), 'aria-label': i18n.t('thought.record_supplement') });
+    textArea.value = block.text || '';
+    const save = h('button', { class: 'primary', text: i18n.t('common.save'), dataset: { noclose: '1' }, onclick: () => {
+      block.text = textArea.value;
+      dialog.close();
+      if (done) done(block);
+    } });
+    dialog = modal(i18n.t('thought.edit_record'), h('div', { class: 'thought-block-form' },
+      h('div', { class: 'thought-fixed-record' },
+        h('span', { class: 'thought-kind-badge kind-record', text: thoughtBlockBadge(block) }),
+        h('strong', { text: meta.title }),
+        h('p', { class: 'small muted', text: i18n.t('thought.record_edit_hint') })),
+      h('div', { class: 'field' }, h('label', { text: i18n.t('thought.record_supplement') }), textArea)),
+      [h('button', { text: i18n.t('common.cancel'), onclick: () => dialog.close() }), save]);
+    textArea.focus?.();
+    return dialog;
+  }
+  const titleInput = h('input', { type: 'text', name: 'thought-title', maxlength: 160, value: block.title || '',
+    placeholder: i18n.t('thought.title_placeholder') });
+  const textArea = h('textarea', { name: 'thought-text', rows: 9, maxlength: 8000,
+    placeholder: i18n.t('thought.text_placeholder') });
+  textArea.value = block.text || '';
+  const save = h('button', { class: 'primary', text: i18n.t('common.save'), dataset: { noclose: '1' }, onclick: () => {
+    const title = titleInput.value.trim();
+    if (!title) { toast(i18n.t('thought.title_required'), 'err'); titleInput.focus(); return; }
+    block.title = title;
+    block.text = textArea.value;
+    dialog.close();
+    if (done) done(block);
+  } });
+  dialog = modal(i18n.t('thought.edit_block'), h('div', { class: 'thought-block-form' },
+    h('div', { class: 'field' }, h('label', { text: i18n.t('thought.block_title') }), titleInput),
+    h('div', { class: 'field' }, h('label', { text: i18n.t('thought.block_text') }), textArea)),
+    [h('button', { text: i18n.t('common.cancel'), onclick: () => dialog.close() }), save]);
+  titleInput.focus();
+  return dialog;
+}
+
+// ═══════════════════════════════════════════
+// 画布
+// ═══════════════════════════════════════════
 function thoughtCanvas(graph, options) {
   options = options || {};
   const onChange = typeof options.onChange === 'function' ? options.onChange : () => {};
-  graph.nodes = Array.isArray(graph.nodes) ? graph.nodes : [];
+  graph.blocks = Array.isArray(graph.blocks) ? graph.blocks : [];
+  graph.chains = Array.isArray(graph.chains) ? graph.chains : [];
   graph.edges = Array.isArray(graph.edges) ? graph.edges : [];
 
   const viewStore = state.ui.thoughtViews = state.ui.thoughtViews || {};
   const viewKey = [state.activeNovelId || '', graph.id].join('|');
-  const ui = viewStore[viewKey] = viewStore[viewKey] || { zoom: 1, pan: null, selected: null, linking: null };
+  const ui = viewStore[viewKey] = viewStore[viewKey] || {
+    zoom: 1, pan: null, selected: null, selectedChain: null, linking: null
+  };
 
   const wrap = h('section', { class: 'thought-graph', 'aria-label': i18n.t('thought.canvas_label') });
   const canvas = h('div', { class: 'thought-canvas' });
   const info = h('div', { class: 'thought-info' });
   const countEl = h('span', { class: 'small muted thought-count' });
   const markerId = 'thought-arrow-' + (++thoughtMarkerSeq);
-  let svg = null, layer = null, linkPreview = null;
+  let svg = null, layer = null, linkPreview = null, layout = null, refreshEdges = () => {};
 
   const svgNode = (tag, props = {}, ...children) => {
     const el = document.createElementNS('http://www.w3.org/2000/svg', tag);
     Object.entries(props).forEach(([key, value]) => {
       if (value === null || value === undefined || value === false) return;
       if (key.startsWith('on') && typeof value === 'function') el.addEventListener(key.slice(2), value);
+      else if (key === 'class') el.setAttribute('class', value);
       else el.setAttribute(key, String(value));
     });
     children.forEach(child => {
@@ -240,6 +719,9 @@ function thoughtCanvas(graph, options) {
     });
     return el;
   };
+  const textNode = (x, y, cls, value, anchor) => svgNode('text', {
+    x, y, class: cls, ...(anchor ? { 'text-anchor': anchor } : {})
+  }, String(value == null ? '' : value));
 
   const applyTransform = () => {
     if (!layer || !ui.pan) return;
@@ -279,69 +761,57 @@ function thoughtCanvas(graph, options) {
     return { x: (point.x - (ui.pan?.x || 0)) / (ui.zoom || 1), y: (point.y - (ui.pan?.y || 0)) / (ui.zoom || 1) };
   };
 
-  // 卡片边界上的连线起点：按卡片矩形裁出交点。
-  const edgeAnchor = (node, dx, dy) => {
+  const endpointRect = (type, id) => {
+    if (!layout) return null;
+    if (type === 'chain') {
+      const cl = layout.chains.find(item => item.chain.id === id);
+      if (!cl) return null;
+      return { x: cl.chain.x, y: cl.chain.y + cl.top, w: cl.width, h: cl.height };
+    }
+    const box = layout.boxes.get(id);
+    if (!box) return null;
+    return { x: box.chain.x + box.relX, y: box.chain.y + box.relY, w: box.w, h: box.h };
+  };
+  const centerOf = rect => ({ x: rect.x + rect.w / 2, y: rect.y + rect.h / 2 });
+  const rectAnchor = (rect, toward) => {
+    const cx = rect.x + rect.w / 2, cy = rect.y + rect.h / 2;
+    const dx = toward.x - cx, dy = toward.y - cy;
     const length = Math.max(1e-6, Math.hypot(dx, dy));
     const ux = dx / length, uy = dy / length;
-    const scale = 1 / Math.max(1e-6, Math.hypot(ux / (THOUGHT_CARD_W / 2), uy / (THOUGHT_CARD_H / 2)));
-    return { x: (node.x || 0) + ux * scale, y: (node.y || 0) + uy * scale };
+    const scale = 1 / Math.max(1e-6, Math.hypot(ux / (rect.w / 2), uy / (rect.h / 2)));
+    return { x: cx + ux * scale, y: cy + uy * scale };
   };
 
-  const cancelLink = () => {
-    ui.linking = null;
-    wrap.classList.remove('thought-linking');
-    if (linkPreview) linkPreview.setAttribute('opacity', '0');
-  };
-  const beginLink = fromId => {
-    cancelLink();
-    ui.linking = { from: fromId || null };
-    wrap.classList.toggle('thought-linking', true);
-    if (fromId) ui.selected = fromId;
-    draw();
-  };
-  const previewLink = event => {
-    if (!ui.linking || linkPreview === null) return;
-    const node = thoughtFindNode(graph, ui.linking.from);
-    if (!node) return;
-    const point = virtualPoint(event);
-    const start = edgeAnchor(node, point.x - node.x, point.y - node.y);
-    linkPreview.setAttribute('d', 'M' + start.x + ',' + start.y + ' L' + point.x + ',' + point.y);
-    linkPreview.setAttribute('opacity', '0.9');
+  const queryAll = selector => {
+    try { return Array.from(svg?.querySelectorAll(selector) || []); } catch (error) { return []; }
   };
 
-  const openNodeDialog = (node, done) => {
-    const title = h('input', { type: 'text', maxlength: 160, value: node ? node.title || '' : '',
-      placeholder: i18n.t('thought.title_placeholder'), 'aria-label': i18n.t('thought.node_title') });
-    const kind = h('select', { 'aria-label': i18n.t('thought.node_kind') },
-      THOUGHT_KINDS.map(value => h('option', {
-        value, text: thoughtKindLabel(value), selected: (node ? node.kind : 'note') === value
-      })));
-    const detail = h('textarea', { rows: 9, maxlength: 8000, placeholder: i18n.t('thought.detail_placeholder'),
-      'aria-label': i18n.t('thought.node_detail') });
-    detail.value = node ? node.detail || '' : '';
-    const save = h('button', { class: 'primary', text: i18n.t('common.save'), dataset: { noclose: '1' }, onclick: () => {
-      const value = title.value.trim();
-      if (!value) { toast(i18n.t('thought.title_required'), 'err'); title.focus(); return; }
-      dialog.close();
-      done({ title: value, kind: kind.value, detail: detail.value.trim() });
-    } });
-    const dialog = modal(i18n.t(node ? 'thought.node_edit' : 'thought.node_new'), h('div', { class: 'thought-node-form' },
-      h('div', { class: 'field' }, h('label', { text: i18n.t('thought.node_title') }), title),
-      h('div', { class: 'field' }, h('label', { text: i18n.t('thought.node_kind') }), kind),
-      h('div', { class: 'field' }, h('label', { text: i18n.t('thought.node_detail') }), detail)),
-      [h('button', { text: i18n.t('common.cancel'), onclick: () => dialog.close() }), save]);
-    title.focus();
-  };
-
-  const openEdgeDialog = (value, existing) => {
-    const a = thoughtFindNode(graph, value.from), b = thoughtFindNode(graph, value.to);
-    if (!a || !b) { toast(i18n.t('thought.edge_missing'), 'err'); return; }
-    const kind = h('input', { type: 'text', maxlength: 80, value: existing ? existing.type || '' : i18n.t('thought.default_type'),
-      list: 'thought-edge-types', 'aria-label': i18n.t('thought.edge_type') });
-    const direction = h('select', { 'aria-label': i18n.t('thought.edge_direction') },
+  const openEdgeDialog = (from, to, existing) => {
+    const source = existing ? { type: existing.fromType || 'block', id: existing.from } : from;
+    const target = existing ? { type: existing.toType || 'block', id: existing.to } : to;
+    const sourceBlock = source.type === 'block' ? thoughtFindBlock(graph, source.id) : null;
+    const targetBlock = target.type === 'block' ? thoughtFindBlock(graph, target.id) : null;
+    if (!thoughtEndpointValid(graph, source.type, source.id) || !thoughtEndpointValid(graph, target.type, target.id)) {
+      toast(i18n.t('thought.edge_missing'), 'err'); return;
+    }
+    const endpointInfo = endpoint => endpoint.type === 'chain'
+      ? { title: thoughtGroupLabel(graph, endpoint.id), meta: i18n.t('thought.group_badge') }
+      : (() => {
+        const block = thoughtFindBlock(graph, endpoint.id);
+        if (!block) return { title: i18n.t('thought.missing_record'), meta: '' };
+        const meta = thoughtBlockMeta(block);
+        return { title: meta.title, meta: meta.typeLabel + (meta.category ? ' · ' + meta.category : '') };
+      })();
+    const a = endpointInfo(source), b = endpointInfo(target);
+    const kind = h('input', { type: 'text', name: 'thought-edge-type', maxlength: 80,
+      value: existing ? existing.type || '' : i18n.t('thought.default_type'), list: 'thought-edge-types',
+      'aria-label': i18n.t('thought.edge_type') });
+    const direction = h('select', { name: 'thought-edge-direction',
+      value: existing && existing.directed === false ? 'both' : 'out',
+      'aria-label': i18n.t('thought.edge_direction') },
       [['out', i18n.t('thought.edge_out')], ['in', i18n.t('thought.edge_in')], ['both', i18n.t('thought.edge_both')]]
-        .map(([optionValue, text]) => h('option', { value: optionValue, text, selected: optionValue === 'out' })));
-    const note = h('textarea', { rows: 3, maxlength: 2000, 'aria-label': i18n.t('thought.edge_note') });
+        .map(([value, text]) => h('option', { value, text, selected: value === (existing && existing.directed === false ? 'both' : 'out') })));
+    const note = h('textarea', { name: 'thought-edge-note', rows: 3, maxlength: 2000, 'aria-label': i18n.t('thought.edge_note') });
     note.value = existing ? existing.note || '' : '';
     const arrow = h('span', { class: 'thought-arrow-glyph', 'aria-hidden': 'true' });
     const syncArrow = () => { arrow.textContent = direction.value === 'in' ? '←' : direction.value === 'both' ? '↔' : '→'; };
@@ -351,96 +821,247 @@ function thoughtCanvas(graph, options) {
       h('div', { class: 'thought-pair' },
         h('section', { class: 'thought-endpoint current' },
           h('span', { class: 'thought-endpoint-role', text: i18n.t('thought.edge_from') }),
-          h('strong', { class: 'thought-endpoint-name', text: thoughtNodeTitle(a) }),
-          h('span', { class: 'thought-endpoint-meta', text: thoughtKindLabel(a.kind) })),
+          h('strong', { class: 'thought-endpoint-name', text: a.title }),
+          h('span', { class: 'thought-endpoint-meta', text: a.meta })),
         h('div', { class: 'thought-pair-arrow' }, arrow),
         h('section', { class: 'thought-endpoint target' },
           h('span', { class: 'thought-endpoint-role', text: i18n.t('thought.edge_to') }),
-          h('strong', { class: 'thought-endpoint-name', text: thoughtNodeTitle(b) }),
-          h('span', { class: 'thought-endpoint-meta', text: thoughtKindLabel(b.kind) }))),
+          h('strong', { class: 'thought-endpoint-name', text: b.title }),
+          h('span', { class: 'thought-endpoint-meta', text: b.meta }))),
       h('div', { class: 'thought-fields' },
         h('div', { class: 'field' }, h('label', { text: i18n.t('thought.edge_type') }), kind),
         h('div', { class: 'field' }, h('label', { text: i18n.t('thought.edge_direction') }), direction),
         h('div', { class: 'field thought-note-field' }, h('label', { text: i18n.t('thought.edge_note') }), note)),
       h('datalist', { id: 'thought-edge-types' },
         i18n.t('thought.suggestions').split('|').map(item => h('option', { value: item }))));
+    let dialog = null;
     const save = h('button', { class: 'primary', text: i18n.t('common.save'), dataset: { noclose: '1' }, onclick: () => {
       const type = kind.value.trim();
       if (!type) { toast(i18n.t('thought.edge_required'), 'err'); kind.focus(); return; }
       const directed = direction.value !== 'both';
-      const from = direction.value === 'in' ? value.to : value.from;
-      const to = direction.value === 'in' ? value.from : value.to;
-      const duplicate = thoughtFindEdge(graph, from, to, type, directed);
-      if (duplicate && duplicate.id !== existing?.id) { toast(i18n.t('thought.edge_duplicate'), 'err'); return; }
+      let fromType = source.type, fromId = source.id, toType = target.type, toId = target.id;
+      if (direction.value === 'in') {
+        [fromType, toType] = [toType, fromType];
+        [fromId, toId] = [toId, fromId];
+      }
+      const duplicate = thoughtFindEdge(graph, fromType, fromId, toType, toId, type, directed, existing?.id);
+      if (duplicate) { toast(i18n.t('thought.edge_duplicate'), 'err'); return; }
       dialog.close();
-      thoughtSaveEdge(graph, { from, to, type, directed, note: note.value }, existing);
-      ui.selected = null;
+      thoughtSaveEdge(graph, { fromType, from: fromId, toType, to: toId, type, directed, note: note.value }, existing);
       thoughtTouch(); onChange(); draw();
       toast(i18n.t(existing ? 'thought.edge_updated' : 'thought.edge_added'), 'ok');
     } });
-    const dialog = modal(i18n.t(existing ? 'thought.edge_edit' : 'thought.edge_create'), body,
+    dialog = modal(i18n.t(existing ? 'thought.edge_edit' : 'thought.edge_create'), body,
       [h('button', { text: i18n.t('common.cancel'), onclick: () => dialog.close() }), save]);
     kind.focus(); kind.select?.();
   };
 
-  const deleteNode = node => {
-    const count = (graph.edges || []).filter(edge => edge.from === node.id || edge.to === node.id).length;
-    confirmDialog(i18n.t('thought.delete_node'), i18n.t('thought.delete_node_confirm', { name: thoughtNodeTitle(node), count }), () => {
-      cancelLink();
-      thoughtRemoveNode(graph, node.id);
-      if (ui.selected === node.id) ui.selected = null;
+  const deleteBlockDialog = block => {
+    const meta = thoughtBlockMeta(block);
+    const count = (graph.edges || []).filter(edge =>
+      (edge.fromType === 'block' && edge.from === block.id) || (edge.toType === 'block' && edge.to === block.id)
+      || (block.type === 'scene' && ((edge.fromType === 'block' && thoughtFindBlock(graph, edge.from)?.parent === block.id)
+        || (edge.toType === 'block' && thoughtFindBlock(graph, edge.to)?.parent === block.id)))).length;
+    const children = block.type === 'scene' ? thoughtChildren(graph, block.id).length : 0;
+    const text = block.type === 'scene'
+      ? i18n.t('thought.delete_scene_confirm', { name: meta.title, items: children, count })
+      : i18n.t(block.type === 'record' ? 'thought.delete_record_confirm' : 'thought.delete_block_confirm', { name: meta.title, count });
+    confirmDialog(i18n.t(block.type === 'scene' ? 'thought.delete_scene' : 'thought.delete_block'), text, () => {
+      thoughtRemoveBlock(graph, block.id);
+      if (ui.selected === block.id) ui.selected = null;
       thoughtTouch(); onChange(); draw();
-      toast(i18n.t('thought.node_deleted'), 'ok');
-    }, { confirmLabel: i18n.t('common.delete_named', { name: thoughtNodeTitle(node) }), danger: true });
+      toast(i18n.t('thought.block_deleted'), 'ok');
+    }, { confirmLabel: i18n.t('common.delete_named', { name: meta.title }), danger: true });
+  };
+
+  const deleteChainDialog = chain => {
+    const label = thoughtGroupLabel(graph, chain.id);
+    const removed = thoughtChainRemovalPreview(graph, chain.id);
+    confirmDialog(i18n.t('thought.delete_group'), i18n.t('thought.delete_group_confirm', {
+      name: label, blocks: removed.blocks, count: removed.links
+    }), () => {
+      thoughtRemoveChain(graph, chain.id);
+      if (ui.selectedChain === chain.id) ui.selectedChain = null;
+      thoughtTouch(); onChange(); draw();
+      toast(i18n.t('thought.group_deleted'), 'ok');
+    }, { confirmLabel: i18n.t('common.delete_named', { name: label }), danger: true });
+  };
+
+  const cancelLink = () => {
+    ui.linking = null;
+    wrap.classList.remove('thought-linking');
+    if (linkPreview) linkPreview.setAttribute('opacity', '0');
+  };
+  const beginLink = endpoint => {
+    cancelLink();
+    ui.linking = { from: endpoint || null };
+    wrap.classList.toggle('thought-linking', true);
+    if (endpoint?.type === 'block') { ui.selected = endpoint.id; ui.selectedChain = null; }
+    else if (endpoint?.type === 'chain') { ui.selectedChain = endpoint.id; ui.selected = null; }
+    draw();
   };
 
   const detail = () => {
     clear(info);
-    svg?.querySelectorAll('.thought-node').forEach(item => {
-      item.classList.toggle('selected', item.dataset.node === ui.selected);
+    queryAll('.thought-block').forEach(el => el.classList.toggle('selected', el.dataset.block === ui.selected));
+    queryAll('.thought-chain-handle').forEach(el => el.classList.toggle('selected', el.dataset.chain === ui.selectedChain));
+    queryAll('.thought-edge').forEach(el => {
+      const block = ui.selected;
+      const chain = ui.selectedChain;
+      const related = (block && ((el.dataset.fromType === 'block' && el.dataset.from === block)
+        || (el.dataset.toType === 'block' && el.dataset.to === block)))
+        || (chain && ((el.dataset.fromType === 'chain' && el.dataset.from === chain)
+          || (el.dataset.toType === 'chain' && el.dataset.to === chain)));
+      el.classList.toggle('highlighted', !!related);
     });
-    svg?.querySelectorAll('.thought-edge').forEach(edge => {
-      edge.classList.toggle('highlighted', !!ui.selected && (edge.dataset.from === ui.selected || edge.dataset.to === ui.selected));
-    });
-    const node = ui.selected ? thoughtFindNode(graph, ui.selected) : null;
-    if (!node) {
-      info.appendChild(h('span', { class: 'small muted', text: i18n.t('thought.pick_node_hint') }));
+    const source = ui.linking?.from;
+    queryAll('.thought-block').forEach(el => el.classList.toggle('linking-source',
+      !!source && source.type === 'block' && el.dataset.block === source.id));
+    queryAll('.thought-chain-handle').forEach(el => el.classList.toggle('linking-source',
+      !!source && source.type === 'chain' && el.dataset.chain === source.id));
+
+    const chain = ui.selectedChain ? graph.chains.find(item => item.id === ui.selectedChain) : null;
+    if (chain) {
+      const label = thoughtGroupLabel(graph, chain.id);
+      const removed = thoughtChainRemovalPreview(graph, chain.id);
+      info.appendChild(h('div', { class: 'thought-info-head' },
+        h('span', { class: 'thought-kind-badge kind-group', text: i18n.t('thought.group_badge') }),
+        h('strong', { class: 'thought-info-title', text: label }),
+        h('div', { class: 'inline thought-info-actions' },
+          h('button', { class: 'mini', text: i18n.t('thought.add_block'), onclick: () => addBlockToChain(chain.id) }),
+          h('button', { class: 'mini', text: i18n.t('thought.from_here_link'), onclick: () => beginLink({ type: 'chain', id: chain.id }) }),
+          h('button', { class: 'mini danger', text: i18n.t('thought.delete_group'), onclick: () => deleteChainDialog(chain) }))));
+      info.appendChild(h('div', { class: 'small muted',
+        text: i18n.t('thought.group_info', { blocks: chain.blocks.length, nested: removed.nested, links: removed.links }) }));
       return;
     }
-    const text = h('div', { class: 'thought-info-detail', text: node.detail || i18n.t('thought.no_detail') });
+    const block = ui.selected ? thoughtFindBlock(graph, ui.selected) : null;
+    if (!block) {
+      info.appendChild(h('span', { class: 'small muted', text: i18n.t('thought.pick_hint') }));
+      return;
+    }
+    const meta = thoughtBlockMeta(block);
+    const actions = [
+      h('button', { class: 'mini', text: i18n.t(block.type === 'record' ? 'thought.edit_record' : 'thought.edit_block'),
+        onclick: () => openEdit(block) }),
+      h('button', { class: 'mini', text: i18n.t('thought.from_here_link'), onclick: () => beginLink({ type: 'block', id: block.id }) })
+    ];
+    if (block.type === 'scene') {
+      actions.push(h('button', { class: 'mini', text: i18n.t('thought.insert_record'), onclick: () => insertRecord(block) }));
+    }
+    if (block.type === 'record' && block.parent) {
+      actions.push(h('button', { class: 'mini', text: i18n.t('thought.remove_from_scene'), onclick: () => {
+        thoughtDetachBlock(graph, block.id);
+        thoughtTouch(); onChange(); draw();
+        toast(i18n.t('thought.record_moved_out'), 'ok');
+      } }));
+    }
+    actions.push(h('button', { class: 'mini danger', text: i18n.t('thought.delete_block'), onclick: () => deleteBlockDialog(block) }));
     info.appendChild(h('div', { class: 'thought-info-head' },
-      h('span', { class: 'thought-kind-badge kind-' + node.kind, text: thoughtKindLabel(node.kind) }),
-      h('strong', { class: 'thought-info-title', text: thoughtNodeTitle(node) }),
-      h('div', { class: 'inline thought-info-actions' },
-        h('button', { class: 'mini', text: i18n.t('thought.node_edit'), onclick: () => openNodeDialog(node, value => {
-          node.title = value.title; node.kind = value.kind; node.detail = value.detail;
-          thoughtTouch(); onChange(); draw();
-        }) }),
-        h('button', { class: 'mini', text: i18n.t('thought.from_here_link'), onclick: () => beginLink(node.id) }),
-        h('button', { class: 'mini danger', text: i18n.t('thought.delete_node'), onclick: () => deleteNode(node) }))));
-    info.appendChild(text);
+      h('span', { class: 'thought-kind-badge kind-' + block.type, text: thoughtBlockBadge(block) }),
+      h('strong', { class: 'thought-info-title', text: meta.title }),
+      h('div', { class: 'inline thought-info-actions' }, actions)));
+    if (block.type === 'record') {
+      info.appendChild(h('div', { class: 'small muted', text: i18n.t(block.parent ? 'thought.record_scene_hint' : 'thought.record_fixed_hint') }));
+    }
+    info.appendChild(h('div', { class: 'thought-info-detail',
+      text: String(block.text || '').trim() || i18n.t(block.type === 'record' ? 'thought.no_supplement' : 'thought.no_text') }));
+  };
+
+  function openEdit(block) {
+    thoughtEditBlockDialog(graph, block, () => {
+      thoughtTouch(); onChange(); draw();
+    });
+  }
+  function insertRecord(scene) {
+    thoughtBlockDialog(graph, { parentId: scene.id }, () => {
+      thoughtTouch(); onChange(); draw();
+    });
+  }
+  function addBlockToChain(chainId) {
+    thoughtBlockDialog(graph, { chainId }, block => {
+      ui.selected = block?.id || null; ui.selectedChain = null;
+      thoughtTouch(); onChange(); draw();
+    });
+  }
+  function newBlock() {
+    thoughtBlockDialog(graph, { chainId: '' }, block => {
+      ui.selected = block?.id || null; ui.selectedChain = null;
+      thoughtTouch(); onChange(); draw();
+    });
+  }
+
+  const attachChainDrag = (target, cl) => {
+    const chain = cl.chain;
+    let dragged = false, start = null;
+    const move = event => {
+      if (!start || event.pointerId !== start.pointerId) return;
+      if (!dragged && Math.hypot(event.clientX - start.clientX, event.clientY - start.clientY) < 3) return;
+      const point = virtualPoint(event);
+      dragged = true;
+      chain.x = Math.round((start.x + point.x - start.point.x) * 100) / 100;
+      chain.y = Math.round((start.y + point.y - start.point.y) * 100) / 100;
+      cl.group.setAttribute('transform', 'translate(' + chain.x + ' ' + chain.y + ')');
+      refreshEdges();
+    };
+    target.addEventListener('pointerdown', event => {
+      if (ui.linking) return;
+      if (event.button !== 0) return;
+      event.stopPropagation();
+      dragged = false;
+      start = { pointerId: event.pointerId, clientX: event.clientX, clientY: event.clientY,
+        point: virtualPoint(event), x: chain.x, y: chain.y };
+      target.setPointerCapture?.(event.pointerId);
+    });
+    target.addEventListener('pointermove', move);
+    target.addEventListener('pointerup', event => {
+      if (!start || event.pointerId !== start.pointerId) return;
+      move(event); start = null;
+      if (dragged) { thoughtTouch(); onChange(); }
+      if (typeof target.releasePointerCapture === 'function' && target.hasPointerCapture?.(event.pointerId)) {
+        target.releasePointerCapture(event.pointerId);
+      }
+      setTimeout(() => { dragged = false; }, 0);
+    });
+    target.addEventListener('pointercancel', () => { start = null; dragged = false; });
+    target.addEventListener('lostpointercapture', () => { start = null; dragged = false; });
+    return () => dragged;
+  };
+
+  const linkTo = endpoint => {
+    if (!ui.linking) return false;
+    const from = ui.linking.from;
+    if (!from) {
+      ui.linking.from = endpoint;
+      if (endpoint.type === 'block') { ui.selected = endpoint.id; ui.selectedChain = null; }
+      else { ui.selectedChain = endpoint.id; ui.selected = null; }
+      draw();
+      return true;
+    }
+    if (from.type === endpoint.type && from.id === endpoint.id) return true;
+    ui.linking = null;
+    wrap.classList.remove('thought-linking');
+    openEdgeDialog(from, endpoint, null);
+    draw();
+    return true;
   };
 
   const draw = () => {
     clear(canvas);
     svg = null; layer = null; linkPreview = null;
-    countEl.textContent = i18n.t('thought.nodes_edges', {
-      nodes: (graph.nodes || []).length, edges: (graph.edges || []).length
+    layout = thoughtLayout(graph);
+    countEl.textContent = i18n.t('thought.map_counts', {
+      blocks: graph.blocks.length, groups: graph.chains.length, links: graph.edges.length
     });
-    const nodes = graph.nodes, edges = graph.edges;
-    if (!nodes.length) {
+    if (!graph.blocks.length) {
       clear(info);
       canvas.appendChild(h('div', { class: 'thought-empty-stage' },
         h('strong', { text: i18n.t('thought.stage_empty_title') }),
         h('p', { class: 'small muted', text: i18n.t('thought.stage_empty_desc') }),
-        h('button', { class: 'primary', text: i18n.t('thought.add_node'), onclick: () => openNodeDialog(null, value => {
-          const node = thoughtAddNode(graph, value);
-          ui.selected = node.id;
-          thoughtTouch(); onChange(); draw();
-        }) })));
+        h('button', { class: 'primary', text: i18n.t('thought.add_block'), onclick: () => newBlock() })));
       return;
     }
-    if (!ui.pan) ui.pan = thoughtFitPan(nodes, ui.zoom || 1);
+    if (!ui.pan) ui.pan = thoughtFitPan(layout, ui.zoom || 1);
     svg = svgNode('svg', {
       viewBox: '0 0 ' + THOUGHT_WIDTH + ' ' + THOUGHT_HEIGHT,
       class: 'thought-svg', role: 'group', 'aria-label': i18n.t('thought.canvas_label')
@@ -451,177 +1072,263 @@ function thoughtCanvas(graph, options) {
     }, svgNode('path', { d: 'M 0 0 L 10 5 L 0 10 z', class: 'thought-arrow' }))));
     svg.appendChild(layer);
     applyTransform();
+    const edgeLayer = svgNode('g', { class: 'thought-edges' });
+    const chainLayer = svgNode('g', { class: 'thought-chains' });
+    layer.append(chainLayer, edgeLayer);
 
-    const nodeById = new Map(nodes.map(node => [node.id, node]));
-    const pairCounts = new Map(), edgeIndex = new Map(), edgeUpdates = new Map();
-    edges.forEach(edge => {
-      const pair = [edge.from, edge.to].sort().join('|');
-      const index = pairCounts.get(pair) || 0;
-      pairCounts.set(pair, index + 1);
-      edgeIndex.set(edge.id, index);
+    // ── 关联线（积木 ↔ 积木 / 积木 ↔ 积木组 / 积木组 ↔ 积木组）──
+    const pairCounts = new Map(), edgeIndex = new Map();
+    graph.edges.forEach(edge => {
+      const pair = [thoughtEndpointKey(edge.fromType, edge.from), thoughtEndpointKey(edge.toType, edge.to)].sort().join('|');
+      edgeIndex.set(edge.id, pairCounts.get(pair) || 0);
+      pairCounts.set(pair, (pairCounts.get(pair) || 0) + 1);
     });
     const edgeGeometry = edge => {
-      const a = nodeById.get(edge.from), b = nodeById.get(edge.to);
-      if (!a || !b) return null;
-      const dx = b.x - a.x, dy = b.y - a.y, length = Math.max(1, Math.hypot(dx, dy));
+      const aRect = endpointRect(edge.fromType || 'block', edge.from);
+      const bRect = endpointRect(edge.toType || 'block', edge.to);
+      if (!aRect || !bRect) return null;
+      const a = centerOf(aRect), b = centerOf(bRect);
+      const start = rectAnchor(aRect, b), end = rectAnchor(bRect, a);
+      const dx = b.x - a.x, dy = b.y - a.y, length = Math.max(1e-6, Math.hypot(dx, dy));
       const ux = dx / length, uy = dy / length;
-      const start = edgeAnchor(a, dx, dy), end = edgeAnchor(b, -dx, -dy);
       const back = edge.directed === false ? 0 : 8;
       const ex = end.x - ux * back, ey = end.y - uy * back;
       const index = edgeIndex.get(edge.id) || 0;
-      const bend = index ? 40 * Math.ceil(index / 2) * (index % 2 ? 1 : -1) : 0;
+      const bend = index ? 44 * Math.ceil(index / 2) * (index % 2 ? 1 : -1) : 0;
       const cx = (start.x + ex) / 2 - uy * bend, cy = (start.y + ey) / 2 + ux * bend;
       return {
-        path: 'M' + start.x + ',' + start.y + ' Q' + cx + ',' + cy + ' ' + ex + ',' + ey,
+        d: 'M' + start.x + ',' + start.y + ' Q' + cx + ',' + cy + ' ' + ex + ',' + ey,
         lx: (start.x + 2 * cx + ex) / 4, ly: (start.y + 2 * cy + ey) / 4 - 6
       };
     };
-
-    const lines = svgNode('g', { class: 'thought-edges' });
-    layer.appendChild(lines);
-    edges.forEach(edge => {
-      const a = nodeById.get(edge.from), b = nodeById.get(edge.to);
-      if (!a || !b) return;
-      const geometry = edgeGeometry(edge);
-      if (!geometry) return;
+    const updates = [];
+    graph.edges.forEach(edge => {
       const group = svgNode('g', {
-        class: 'thought-edge' + (ui.selected && (edge.from === ui.selected || edge.to === ui.selected) ? ' highlighted' : ''),
-        'data-edge': edge.id, 'data-from': edge.from, 'data-to': edge.to, role: 'button', tabindex: '0',
-        onclick: event => { if (event) event.stopPropagation(); cancelLink(); openEdgeDialog({ from: edge.from, to: edge.to }, edge); },
+        class: 'thought-edge', 'data-edge': edge.id,
+        'data-from-type': edge.fromType || 'block', 'data-to-type': edge.toType || 'block',
+        'data-from': edge.from, 'data-to': edge.to, role: 'button', tabindex: '0',
+        onclick: event => { if (event) event.stopPropagation(); cancelLink();
+          openEdgeDialog(null, null, edge); },
         oncontextmenu: event => {
           event.preventDefault(); event.stopPropagation(); cancelLink();
           contextMenu([
-            { label: i18n.t('thought.edge_edit'), run: () => openEdgeDialog({ from: edge.from, to: edge.to }, edge) },
+            { label: i18n.t('thought.edge_edit'), run: () => openEdgeDialog(null, null, edge) },
             { label: i18n.t('thought.unlink'), danger: true, run: () => confirmDialog(i18n.t('thought.unlink'), i18n.t('thought.unlink_confirm'), () => {
               graph.edges = graph.edges.filter(item => item.id !== edge.id);
               thoughtTouch(); onChange(); draw();
             }) }
           ], event);
         },
-        onkeydown: event => { if (event.key === 'Enter') { event.preventDefault(); cancelLink(); openEdgeDialog({ from: edge.from, to: edge.to }, edge); } }
+        onkeydown: event => { if (event.key === 'Enter') { event.preventDefault(); cancelLink(); openEdgeDialog(null, null, edge); } }
       });
+      const geometry = edgeGeometry(edge);
+      if (!geometry) return;
       const line = svgNode('path', {
-        d: geometry.path, fill: 'none', class: 'thought-edge-line',
+        d: geometry.d, fill: 'none', class: 'thought-edge-line',
         ...(edge.directed === false ? {} : { 'marker-end': 'url(#' + markerId + ')' })
       });
       const hit = svgNode('path', {
-        d: geometry.path, fill: 'none', stroke: '#000', 'stroke-opacity': 0, class: 'thought-edge-hit',
+        d: geometry.d, fill: 'none', stroke: '#000', 'stroke-opacity': 0, class: 'thought-edge-hit',
         'stroke-width': 16, 'pointer-events': 'stroke'
       });
-      const label = svgNode('text', {
-        x: geometry.lx, y: geometry.ly, 'text-anchor': 'middle', class: 'thought-edge-label'
-      }, edge.type || '');
+      const label = svgNode('text', { x: geometry.lx, y: geometry.ly, 'text-anchor': 'middle', class: 'thought-edge-label' }, edge.type || '');
       const update = () => {
         const next = edgeGeometry(edge);
         if (!next) return;
-        line.setAttribute('d', next.path);
-        hit.setAttribute('d', next.path);
-        label.setAttribute('x', next.lx);
-        label.setAttribute('y', next.ly);
+        line.setAttribute('d', next.d); hit.setAttribute('d', next.d);
+        label.setAttribute('x', next.lx); label.setAttribute('y', next.ly);
       };
-      group.appendChild(svgNode('title', {}, thoughtNodeTitle(a) + ' ' + (edge.directed === false ? '↔' : '→') + ' '
-        + thoughtNodeTitle(b) + ' · ' + (edge.type || '')));
       group.appendChild(hit); group.appendChild(line); group.appendChild(label);
-      [edge.from, edge.to].forEach(key => {
-        if (!edgeUpdates.has(key)) edgeUpdates.set(key, []);
-        edgeUpdates.get(key).push(update);
-      });
-      lines.appendChild(group);
+      edgeLayer.appendChild(group);
+      updates.push(update);
     });
+    refreshEdges = () => updates.forEach(update => update());
 
-    const drawNode = node => {
-      const isSelected = ui.selected === node.id;
-      const group = svgNode('g', {
-        class: 'thought-node kind-' + node.kind + (isSelected ? ' selected' : ''),
-        'data-node': node.id, transform: 'translate(' + (node.x || 0) + ' ' + (node.y || 0) + ')',
-        role: 'button', tabindex: '0', 'aria-label': thoughtNodeTitle(node) + ' · ' + thoughtKindLabel(node.kind),
-        onclick: event => {
-          if (dragged) return;
-          if (ui.linking) {
-            event?.stopPropagation();
-            linkTo(node);
-            return;
-          }
-          ui.selected = node.id;
+    // ── 积木与积木组 ──
+    layout.chains.forEach((cl, chainOrder) => {
+      const chain = cl.chain;
+      const group = svgNode('g', { class: 'thought-chain', 'data-chain': chain.id,
+        transform: 'translate(' + chain.x + ' ' + chain.y + ')' });
+      cl.group = group;
+      chainLayer.appendChild(group);
+
+      const handle = svgNode('g', {
+        class: 'thought-chain-handle' + (ui.selectedChain === chain.id ? ' selected' : ''),
+        'data-chain': chain.id, role: 'button', tabindex: '0',
+        'aria-label': thoughtGroupLabel(graph, chain.id)
+      });
+      const handleLabel = thoughtGroupLabel(graph, chain.id);
+      const handleWidth = Math.max(72, handleLabel.length * 13 + 26);
+      handle.appendChild(svgNode('rect', { class: 'thought-chain-handle-shape', x: 0, y: cl.top - 30,
+        width: handleWidth, height: 22, rx: 8 }));
+      for (let i = 0; i < 3; i += 1) {
+        handle.appendChild(svgNode('circle', { class: 'thought-chain-grip', cx: 10, cy: cl.top - 24 + i * 5, r: 1.4 }));
+      }
+      handle.appendChild(svgNode('text', { x: 20, y: cl.top - 15, class: 'thought-chain-handle-label' }, handleLabel));
+      handle.appendChild(svgNode('title', {}, i18n.t('thought.group_handle_hint')));
+      const handleDragged = attachChainDrag(handle, cl);
+      handle.addEventListener('click', event => {
+        if (handleDragged()) return;
+        event.stopPropagation();
+        if (ui.linking) { linkTo({ type: 'chain', id: chain.id }); return; }
+        ui.selectedChain = chain.id; ui.selected = null; detail();
+      });
+      handle.addEventListener('contextmenu', event => {
+        event.preventDefault(); event.stopPropagation(); cancelLink();
+        contextMenu([
+          { label: i18n.t('thought.add_block'), run: () => addBlockToChain(chain.id) },
+          { label: i18n.t('thought.from_here_link'), run: () => beginLink({ type: 'chain', id: chain.id }) },
+          { label: i18n.t('thought.delete_group'), danger: true, run: () => deleteChainDialog(chain) }
+        ], event);
+      });
+      handle.addEventListener('keydown', event => {
+        if (event.key === 'Enter') { event.preventDefault(); ui.selectedChain = chain.id; ui.selected = null; detail(); }
+      });
+      group.appendChild(handle);
+
+      cl.items.forEach((box, index) => {
+        const block = box.block;
+        const meta = thoughtBlockMeta(block);
+        const first = index === 0;
+        const blockGroup = svgNode('g', {
+          class: 'thought-block kind-' + block.type + (ui.selected === block.id ? ' selected' : ''),
+          'data-block': block.id, transform: 'translate(' + box.relX + ' ' + box.relY + ')',
+          role: 'button', tabindex: '0', 'aria-label': thoughtBlockBadge(block) + '｜' + meta.title
+        });
+        blockGroup.appendChild(svgNode('path', {
+          d: thoughtBlockPath(box.w, box.h, first), class: 'thought-block-shape'
+        }));
+        const padLeft = first ? 14 : 26, padRight = 14;
+        const inner = box.w - padLeft - padRight;
+        blockGroup.appendChild(textNode(padLeft, 19, 'thought-block-kind', thoughtBlockBadge(block)));
+        if (block.type === 'scene') {
+          const titleLines = thoughtWrap(meta.title, Math.max(8, Math.floor(inner / 13)), 1);
+          blockGroup.appendChild(textNode(padLeft, 42, 'thought-block-title', titleLines[0]));
+          const textLines = thoughtWrap(block.text || '', Math.max(10, Math.floor(inner / 10)), 1);
+          blockGroup.appendChild(textNode(padLeft, 62, 'thought-block-text', textLines[0]));
+        } else {
+          const titleLines = thoughtWrap(meta.title, Math.max(8, Math.floor(inner / 13)), 2);
+          titleLines.forEach((line, lineIndex) => blockGroup.appendChild(textNode(padLeft,
+            titleLines.length > 1 ? (lineIndex ? 56 : 40) : 42, 'thought-block-title', line)));
+          const textLines = thoughtWrap(block.text || '', Math.max(10, Math.floor(inner / 10)), 1);
+          blockGroup.appendChild(textNode(padLeft, 81, 'thought-block-text', textLines[0]));
+        }
+        const full = thoughtBlockBadge(block) + '｜' + meta.title + (block.text ? '\n' + block.text : '');
+        blockGroup.appendChild(svgNode('title', {}, full));
+        const isDragged = attachChainDrag(blockGroup, cl);
+        blockGroup.addEventListener('click', event => {
+          if (isDragged()) return;
+          if (ui.linking) { event.stopPropagation(); linkTo({ type: 'block', id: block.id }); return; }
+          ui.selected = block.id; ui.selectedChain = null;
           if (event) event.stopPropagation();
           detail();
-        },
-        ondblclick: event => {
+        });
+        blockGroup.addEventListener('dblclick', event => {
           event?.stopPropagation();
-          if (dragged) return;
-          openNodeDialog(node, value => { node.title = value.title; node.kind = value.kind; node.detail = value.detail; thoughtTouch(); onChange(); draw(); });
-        },
-        oncontextmenu: event => {
+          if (isDragged()) return;
+          openEdit(block);
+        });
+        blockGroup.addEventListener('contextmenu', event => {
           event.preventDefault(); event.stopPropagation(); cancelLink();
-          contextMenu([
-            { label: i18n.t('thought.node_edit'), run: () => openNodeDialog(node, value => {
-              node.title = value.title; node.kind = value.kind; node.detail = value.detail; thoughtTouch(); onChange(); draw();
-            }) },
-            { label: i18n.t('thought.from_here_link'), run: () => beginLink(node.id) },
-            { label: i18n.t('thought.delete_node'), danger: true, run: () => deleteNode(node) }
-          ], event);
-        },
-        onkeydown: event => {
-          if (event.key === 'Enter') { event.preventDefault(); ui.selected = node.id; detail(); }
-          if (event.key === ' ') {
-            event.preventDefault();
-            openNodeDialog(node, value => { node.title = value.title; node.kind = value.kind; node.detail = value.detail; thoughtTouch(); onChange(); draw(); });
-          }
-        }
-      });
-      group.appendChild(svgNode('rect', {
-        class: 'thought-node-shape', x: -THOUGHT_CARD_W / 2, y: -THOUGHT_CARD_H / 2,
-        width: THOUGHT_CARD_W, height: THOUGHT_CARD_H, rx: 14, ry: 14
-      }));
-      group.appendChild(svgNode('text', { x: 0, y: -36, 'text-anchor': 'middle', class: 'thought-node-kind' },
-        thoughtKindLabel(node.kind)));
-      const titleLines = thoughtWrap(thoughtNodeTitle(node), 12, 2);
-      titleLines.forEach((line, index) => group.appendChild(svgNode('text', {
-        x: 0, y: titleLines.length > 1 ? (index === 0 ? -17 : 0) : -6,
-        'text-anchor': 'middle', class: 'thought-node-name'
-      }, line)));
-      const excerpt = String(node.detail || '').replace(/\s+/g, ' ').trim();
-      const detailLines = thoughtWrap(excerpt || i18n.t('thought.no_detail'), 17, 2);
-      detailLines.forEach((line, index) => group.appendChild(svgNode('text', {
-        x: 0, y: index === 0 ? 24 : 39, 'text-anchor': 'middle', class: 'thought-node-detail'
-      }, line)));
-      group.appendChild(svgNode('title', {}, thoughtNodeTitle(node) + ' · ' + thoughtKindLabel(node.kind)
-        + (node.detail ? '\n' + node.detail : '')));
+          const items = [
+            { label: i18n.t(block.type === 'record' ? 'thought.edit_record' : 'thought.edit_block'), run: () => openEdit(block) },
+            { label: i18n.t('thought.from_here_link'), run: () => beginLink({ type: 'block', id: block.id }) }
+          ];
+          if (block.type === 'scene') items.push({ label: i18n.t('thought.insert_record'), run: () => insertRecord(block) });
+          if (block.type === 'record' && block.parent) items.push({ label: i18n.t('thought.remove_from_scene'), run: () => {
+            thoughtDetachBlock(graph, block.id); thoughtTouch(); onChange(); draw();
+            toast(i18n.t('thought.record_moved_out'), 'ok');
+          } });
+          items.push({ label: i18n.t('thought.delete_block'), danger: true, run: () => deleteBlockDialog(block) });
+          contextMenu(items, event);
+        });
+        blockGroup.addEventListener('keydown', event => {
+          if (event.key === 'Enter') { event.preventDefault(); ui.selected = block.id; ui.selectedChain = null; detail(); }
+          if (event.key === ' ') { event.preventDefault(); openEdit(block); }
+        });
+        group.appendChild(blockGroup);
 
-      let dragged = false, start = null;
-      const move = event => {
-        if (!start || event.pointerId !== start.pointerId) return;
-        if (!dragged && Math.hypot(event.clientX - start.clientX, event.clientY - start.clientY) < 3) return;
-        const point = virtualPoint(event);
-        dragged = true;
-        node.x = Math.round((start.x + point.x - start.point.x) * 100) / 100;
-        node.y = Math.round((start.y + point.y - start.point.y) * 100) / 100;
-        group.setAttribute('transform', 'translate(' + node.x + ' ' + node.y + ')');
-        (edgeUpdates.get(node.id) || []).forEach(update => update());
-      };
-      group.addEventListener('pointerdown', event => {
-        if (ui.linking) { event.stopPropagation(); return; }
-        if (event.button !== 0) return;
-        event.stopPropagation(); dragged = false;
-        start = { pointerId: event.pointerId, clientX: event.clientX, clientY: event.clientY,
-          point: virtualPoint(event), x: node.x || 0, y: node.y || 0 };
-        group.setPointerCapture(event.pointerId);
-      });
-      group.addEventListener('pointermove', move);
-      group.addEventListener('pointerup', event => {
-        if (!start || event.pointerId !== start.pointerId) return;
-        move(event); start = null;
-        if (dragged) { thoughtTouch(); onChange(); }
-        if (typeof group.releasePointerCapture === 'function' && group.hasPointerCapture?.(event.pointerId)) {
-          group.releasePointerCapture(event.pointerId);
+        // 场景内插入的设定积木（独立的一块小积木，标题固定为设定名与类别）。
+        box.children.forEach(child => {
+          const childMeta = thoughtBlockMeta(child.block);
+          const childGroup = svgNode('g', {
+            class: 'thought-block thought-child kind-record' + (ui.selected === child.block.id ? ' selected' : ''),
+            'data-block': child.block.id, transform: 'translate(' + child.relX + ' ' + child.relY + ')',
+            role: 'button', tabindex: '0', 'aria-label': thoughtBlockBadge(child.block) + '｜' + childMeta.title
+          });
+          childGroup.appendChild(svgNode('rect', { class: 'thought-block-shape thought-child-shape',
+            x: 0, y: 0, width: child.w, height: child.h, rx: 10 }));
+          childGroup.appendChild(textNode(10, 16, 'thought-child-kind', i18n.t('thought.type_record')));
+          const titleLines = thoughtWrap(childMeta.title, Math.max(8, Math.floor((child.w - 150) / 12)), 1);
+          childGroup.appendChild(textNode(52, 16, 'thought-child-title', titleLines[0]));
+          if (childMeta.category) {
+            const category = thoughtWrap(childMeta.category, Math.max(6, Math.floor(70 / 11)), 1);
+            childGroup.appendChild(textNode(child.w - 12, 16, 'thought-child-category', category[0], 'end'));
+          }
+          const textLines = thoughtWrap(child.block.text || '', Math.max(12, Math.floor((child.w - 22) / 10)), 1);
+          childGroup.appendChild(textNode(12, 34, 'thought-child-text', textLines[0]));
+          childGroup.appendChild(svgNode('title', {}, i18n.t('thought.child_title', {
+            title: childMeta.title, category: childMeta.category
+          }) + (child.block.text ? '\n' + child.block.text : '')));
+          childGroup.addEventListener('pointerdown', event => event.stopPropagation());
+          childGroup.addEventListener('click', event => {
+            if (ui.linking) { event.stopPropagation(); linkTo({ type: 'block', id: child.block.id }); return; }
+            event.stopPropagation(); ui.selected = child.block.id; ui.selectedChain = null; detail();
+          });
+          childGroup.addEventListener('dblclick', event => { event?.stopPropagation(); openEdit(child.block); });
+          childGroup.addEventListener('contextmenu', event => {
+            event.preventDefault(); event.stopPropagation(); cancelLink();
+            contextMenu([
+              { label: i18n.t('thought.edit_record'), run: () => openEdit(child.block) },
+              { label: i18n.t('thought.from_here_link'), run: () => beginLink({ type: 'block', id: child.block.id }) },
+              { label: i18n.t('thought.remove_from_scene'), run: () => {
+                thoughtDetachBlock(graph, child.block.id); thoughtTouch(); onChange(); draw();
+                toast(i18n.t('thought.record_moved_out'), 'ok');
+              } },
+              { label: i18n.t('thought.delete_block'), danger: true, run: () => deleteBlockDialog(child.block) }
+            ], event);
+          });
+          childGroup.addEventListener('keydown', event => {
+            if (event.key === 'Enter') { event.preventDefault(); ui.selected = child.block.id; detail(); }
+            if (event.key === ' ') { event.preventDefault(); openEdit(child.block); }
+          });
+          group.appendChild(childGroup);
+        });
+        if (box.addRow) {
+          const addRow = svgNode('g', {
+            class: 'thought-child-add', 'data-scene': block.id, role: 'button', tabindex: '0',
+            transform: 'translate(' + box.addRow.relX + ' ' + box.addRow.relY + ')',
+            'aria-label': i18n.t('thought.insert_record')
+          });
+          addRow.appendChild(svgNode('rect', { class: 'thought-child-add-shape', x: 0, y: 0,
+            width: box.addRow.w, height: box.addRow.h, rx: 9 }));
+          addRow.appendChild(svgNode('text', { x: box.addRow.w / 2, y: 19, 'text-anchor': 'middle', class: 'thought-child-add-label' },
+            i18n.t('thought.insert_record')));
+          addRow.addEventListener('click', event => { event.stopPropagation(); insertRecord(block); });
+          addRow.addEventListener('keydown', event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); insertRecord(block); } });
+          addRow.addEventListener('pointerdown', event => event.stopPropagation());
+          group.appendChild(addRow);
         }
-        setTimeout(() => { dragged = false; }, 0);
       });
-      group.addEventListener('pointercancel', () => { start = null; dragged = false; });
-      group.addEventListener('lostpointercapture', () => { start = null; dragged = false; });
-      layer.appendChild(group);
-    };
-    nodes.forEach(drawNode);
+
+      const addButton = svgNode('g', {
+        class: 'thought-chain-add', 'data-chain': chain.id, role: 'button', tabindex: '0',
+        transform: 'translate(' + (cl.width + 20) + ' 0)', 'aria-label': i18n.t('thought.add_block')
+      });
+      addButton.appendChild(svgNode('circle', { class: 'thought-chain-add-shape', cx: 0, cy: 0, r: 13 }));
+      addButton.appendChild(svgNode('path', { class: 'thought-chain-add-icon', d: 'M -5 0 H 5 M 0 -5 V 5' }));
+      addButton.appendChild(svgNode('title', {}, i18n.t('thought.add_block')));
+      addButton.addEventListener('click', event => {
+        event.stopPropagation();
+        if (ui.linking) { cancelLink(); draw(); }
+        addBlockToChain(chain.id);
+      });
+      addButton.addEventListener('keydown', event => {
+        if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); addBlockToChain(chain.id); }
+      });
+      addButton.addEventListener('pointerdown', event => event.stopPropagation());
+      group.appendChild(addButton);
+    });
 
     linkPreview = svgNode('path', {
       class: 'thought-link-preview', fill: 'none', 'stroke-width': 2,
@@ -631,14 +1338,27 @@ function thoughtCanvas(graph, options) {
 
     let panStart = null;
     svg.addEventListener('pointerdown', event => {
-      if (event.target?.closest?.('.thought-node') || event.target?.closest?.('.thought-edge')) return;
+      if (event.target?.closest && (event.target.closest('.thought-block') || event.target.closest('.thought-edge')
+        || event.target.closest('.thought-chain-handle') || event.target.closest('.thought-chain-add')
+        || event.target.closest('.thought-child-add'))) return;
       if (ui.linking) { cancelLink(); draw(); return; }
       const point = svgPoint(event);
       panStart = { x: point.x, y: point.y, panX: ui.pan.x, panY: ui.pan.y, moved: false, pointerId: event.pointerId };
       svg.setPointerCapture?.(event.pointerId);
     });
     svg.addEventListener('pointermove', event => {
-      if (ui.linking) previewLink(event);
+      if (ui.linking) {
+        const from = ui.linking.from;
+        if (from) {
+          const rect = endpointRect(from.type, from.id);
+          if (rect && linkPreview) {
+            const point = virtualPoint(event);
+            const start = rectAnchor(rect, point);
+            linkPreview.setAttribute('d', 'M' + start.x + ',' + start.y + ' L' + point.x + ',' + point.y);
+            linkPreview.setAttribute('opacity', '0.9');
+          }
+        }
+      }
       if (!panStart) return;
       const point = svgPoint(event);
       if (Math.hypot(point.x - panStart.x, point.y - panStart.y) > 3) panStart.moved = true;
@@ -648,7 +1368,7 @@ function thoughtCanvas(graph, options) {
     svg.addEventListener('pointerup', event => {
       const wasPan = panStart; panStart = null;
       if (svg.hasPointerCapture?.(event.pointerId)) svg.releasePointerCapture(event.pointerId);
-      if (wasPan && !wasPan.moved) { ui.selected = null; detail(); }
+      if (wasPan && !wasPan.moved) { ui.selected = null; ui.selectedChain = null; detail(); }
     });
     svg.addEventListener('pointercancel', () => { panStart = null; });
     svg.addEventListener('wheel', event => {
@@ -661,45 +1381,22 @@ function thoughtCanvas(graph, options) {
     detail();
   };
 
-  const linkTo = node => {
-    if (!ui.linking) return false;
-    const from = ui.linking.from;
-    if (!from) {
-      ui.linking.from = node.id;
-      ui.selected = node.id;
-      draw();
-      return true;
-    }
-    if (from === node.id) return true;
-    ui.linking = null;
-    wrap.classList.remove('thought-linking');
-    openEdgeDialog({ from, to: node.id }, null);
-    draw();
-    return true;
-  };
-
   const head = h('div', { class: 'thought-graph-head' },
     h('div', { class: 'thought-graph-title' },
       h('strong', { text: graph.name || i18n.t('thought.untitled_graph') }),
       countEl),
     h('div', { class: 'inline thought-tools' },
-      h('button', { class: 'mini', text: i18n.t('thought.add_node'), onclick: () => openNodeDialog(null, value => {
-        const node = thoughtAddNode(graph, value);
-        ui.selected = node.id;
-        thoughtTouch(); onChange(); draw();
-      }) }),
+      h('button', { class: 'mini', text: i18n.t('thought.add_block'), onclick: () => newBlock() }),
       h('button', {
         class: 'mini thought-link-btn' + (ui.linking ? ' active' : ''), text: i18n.t('thought.link'),
         title: i18n.t('thought.link_hint'), 'aria-pressed': String(!!ui.linking),
         onclick: () => { if (ui.linking) { cancelLink(); draw(); } else beginLink(null); }
       }),
       h('div', { class: 'inline thought-zoom' },
-        h('button', { class: 'mini', text: '−', title: i18n.t('thought.zoom_out'), 'aria-label': i18n.t('thought.zoom_out'), onclick: () => {
-          zoomTo((ui.zoom || 1) - 0.2);
-        } }),
-        h('button', { class: 'mini', text: '+', title: i18n.t('thought.zoom_in'), 'aria-label': i18n.t('thought.zoom_in'), onclick: () => {
-          zoomTo((ui.zoom || 1) + 0.2);
-        } }),
+        h('button', { class: 'mini', text: '−', title: i18n.t('thought.zoom_out'), 'aria-label': i18n.t('thought.zoom_out'),
+          onclick: () => zoomTo((ui.zoom || 1) - 0.2) }),
+        h('button', { class: 'mini', text: '+', title: i18n.t('thought.zoom_in'), 'aria-label': i18n.t('thought.zoom_in'),
+          onclick: () => zoomTo((ui.zoom || 1) + 0.2) }),
         h('button', { class: 'mini', text: i18n.t('thought.reset_view'), onclick: () => {
           ui.zoom = 1; ui.pan = null; draw();
         } }))));
@@ -707,6 +1404,26 @@ function thoughtCanvas(graph, options) {
   wrap.append(head, canvas, info, h('div', { class: 'small muted thought-hint', text: i18n.t('thought.hint') }));
   draw();
   return wrap;
+}
+
+/** 删除积木组之前算清会带走多少积木与关联（确认框里复述后果）。 */
+function thoughtChainRemovalPreview(graph, chainId) {
+  const chain = graph.chains.find(item => item.id === chainId);
+  if (!chain) return { blocks: 0, nested: 0, links: 0 };
+  const removed = new Set();
+  let nested = 0;
+  chain.blocks.forEach(id => {
+    const block = thoughtFindBlock(graph, id);
+    if (!block) return;
+    removed.add(block.id);
+    if (block.type === 'scene') {
+      thoughtChildren(graph, block.id).forEach(child => { removed.add(child.id); nested += 1; });
+    }
+  });
+  const links = graph.edges.filter(edge =>
+    (edge.fromType === 'chain' && edge.from === chainId) || (edge.toType === 'chain' && edge.to === chainId)
+    || (edge.fromType === 'block' && removed.has(edge.from)) || (edge.toType === 'block' && removed.has(edge.to))).length;
+  return { blocks: removed.size, nested, links };
 }
 
 // ═══════════════════════════════════════════
@@ -759,7 +1476,7 @@ function viewThoughtmap(main) {
     store.graphs.forEach(graph => {
       list.appendChild(thoughtRailItem({
         id: graph.id, active: store.active === graph.id, name: graph.name || i18n.t('thought.untitled_graph'),
-        meta: i18n.t('thought.nodes_edges', { nodes: (graph.nodes || []).length, edges: (graph.edges || []).length }),
+        meta: i18n.t('thought.rail_meta', { groups: (graph.chains || []).length, blocks: (graph.blocks || []).length }),
         onClick: () => { store.active = graph.id; thoughtTouch(); drawRail(); drawStage(); },
         onContextMenu: event => {
           event.preventDefault();
