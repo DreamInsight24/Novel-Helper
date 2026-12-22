@@ -295,7 +295,8 @@ function relationEditor(center, changed) {
 function viewRelations(main) {
   const ui=state.ui.relationNetwork=state.ui.relationNetwork || {q:'',collection:''};
   const host=h('div',{class:'relation-network'});
-  main.appendChild(pageHead(i18n.t('relations.network'),i18n.t('relations.network_desc')));
+  main.appendChild(pageHead(i18n.t('relations.network'),i18n.t('relations.network_desc'),
+    h('button',{class:'mini',text:i18n.t('mind.title'),onclick:()=>go('mindmap')})));
   const query=h('input',{type:'search',value:ui.q,placeholder:i18n.t('relations.search'),'aria-label':i18n.t('relations.search'),oninput:event=>{ui.q=event.target.value;draw();}});
   const presentCollections=new Set(Array.from(relationCatalog().values()).map(node=>node.collection));
   const filterChoices=relationCollectionChoices().filter(entry=>presentCollections.has(entry.coll));

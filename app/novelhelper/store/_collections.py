@@ -48,6 +48,11 @@ def load_all() -> dict:
             save("relations", graph)
         result["relations"] = graph
         result["factions"] = relations.sync_memberships(result, graph)
+        from .. import mindmap
+        maps = mindmap.normalize(result.get("mindmap") or {})
+        if maps != result.get("mindmap"):
+            save("mindmap", maps)
+        result["mindmap"] = maps
     return result
 
 def load_all_names() -> list:

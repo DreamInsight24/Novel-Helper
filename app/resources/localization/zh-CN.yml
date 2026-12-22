@@ -1860,3 +1860,93 @@ errors.revision_session_missing: "修订会话不存在或已删除。"
 errors.revision_no_changes: "当前版本没有改动。"
 errors.revision_version_missing: "指定的版本不存在。"
 errors.revision_step_unknown: "未知的修订步骤：{step}"
+
+# 思维图谱（多张关系网 / 思维导图）
+nav.mindmap: 思维图谱
+mind.invalid_data: 关系网数据无效。
+mind.title: 思维图谱
+mind.desc: 一张关系网就是一张思维导图：节点可以是设定条目，也可以是文字补充。
+mind.networks: 关系网
+mind.rail_expand: 展开关系网列表
+mind.rail_collapse: 收起关系网列表
+mind.rail_empty: 还没有新建的关系网。
+mind.builtin: 内置
+mind.legacy: 全部关联
+mind.legacy_desc: 由「添加关联」汇总
+mind.legacy_note: 这里的连线来自各条设定的「添加关联」。
+mind.legacy_open: 打开完整关系网
+mind.empty_title: 还没有关系网
+mind.empty_desc: 新建一张关系网，把相关的设定或文字补充放进来。
+mind.new_graph: 新建关系网
+mind.graph_name: 关系网名称
+mind.graph_name_default: 新关系网
+mind.graph_name_required: 请填写关系网名称
+mind.rename_graph: 重命名关系网
+mind.duplicate_graph: 复制关系网
+mind.delete_graph: 删除关系网
+mind.delete_graph_confirm: 删除关系网「{name}」？图里的节点与连线会一并移除，设定条目本身不受影响。
+mind.graph_created: 已创建关系网「{name}」
+mind.graph_duplicated: 已复制关系网
+mind.graph_deleted: 已删除关系网
+mind.untitled_graph: 未命名关系网
+mind.copy_suffix: （副本）
+mind.nodes_edges: '{nodes} 个节点 · {edges} 条连线'
+mind.stage_empty_title: 这张关系网还是空的
+mind.stage_empty_desc: 添加设定条目或文字补充作为节点，再把它们连起来。
+mind.add_node: 添加节点
+mind.add_record: 添加设定条目
+mind.add_note: 新建文字补充
+mind.pick_record: 选择设定条目
+mind.pick_search: 搜索设定条目
+mind.pick_empty: 没有可添加的条目
+mind.already_in_graph: 「{name}」已经在这张关系网里了
+mind.note_new: 新建文字补充
+mind.note_edit: 编辑文字补充
+mind.note_title: 标题
+mind.note_text: 补充内容
+mind.note_title_required: 请填写标题
+mind.note_placeholder: 写下这个节点补充的设定……
+mind.note_label: 文字补充
+mind.link: 连线
+mind.link_hint: 点起点节点，再点终点节点
+mind.unlink: 取消连接
+mind.unlink_confirm: 取消这条连接？两端节点会保留。
+mind.edge_create: 连接两个节点
+mind.edge_edit: 编辑连接
+mind.edge_type: 关系名称
+mind.edge_direction: 方向
+mind.edge_out: 起点 → 终点
+mind.edge_in: 终点 → 起点
+mind.edge_both: 双向 ↔
+mind.edge_note: 备注（可选）
+mind.edge_from: 起点
+mind.edge_to: 终点
+mind.edge_required: 请填写关系名称
+mind.edge_duplicate: 这两个节点之间已经有同样的连接了
+mind.edge_added: 已连接
+mind.edge_updated: 已更新连接
+mind.edge_missing: 连线两端必须都存在
+mind.delete_node: 删除节点
+mind.delete_node_confirm: 删除节点「{name}」？它连出的 {count} 条连线也会一起移除。
+mind.node_deleted: 已删除节点
+mind.open_setting: 打开设定
+mind.edit_note: 编辑补充
+mind.from_here_link: 从此节点连线
+mind.from_here_graph: 以此为中心新建关系网
+mind.canvas_label: 思维导图画布
+mind.zoom_in: 放大
+mind.zoom_out: 缩小
+mind.reset_view: 重置视图
+mind.hint: 拖动节点移动，拖空白处平移，滚轮缩放；点连线可编辑，右键连线或节点可删除。
+mind.pick_node_hint: 点一个节点查看详情。
+mind.direct_count: '{count} 条直接连线'
+mind.missing_record: 已删除的条目
+mind.fallback_label: 设定
+mind.record_heading: 关系网 · {count}
+mind.record_create: 以此条目为中心新建关系网
+mind.record_empty: 这个条目还没有出现在任何关系网里。
+mind.record_switch: 切换关系网
+mind.record_open: 打开思维图谱
+mind.record_direct: 在「{graph}」里，这个条目有 {count} 条直接连线。
+mind.record_focus_hint: 这里只显示与当前条目直接相连的节点；完整关系网在思维图谱里。
+mind.centered_default: '{name}的关系网'

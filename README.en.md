@@ -227,6 +227,16 @@ The workstation is not a writing desk but an **operator console for the setting 
 - Invalid relations are dropped with a warning while the rest are saved. A snapshot is written to `relation_backups/` in the novel's data folder before saving; failures restore relations and the faction-membership projection.
 - When building the AI context, every selected entry lists all of its relations (name, direction, type and note of the other side) at the end of its own block; the other side's body is not expanded, and there is no separate global relations block any more.
 
+### Mind map
+
+"Mind map" under the **Writing** group turns relationship networks into mind maps: one novel can hold any number of named networks (for example "Liu Ruyan's friends" and "Liu Ruyan's colleagues"), each with its own nodes, links and layout.
+
+- Nodes are either setting entries picked from characters, factions, items, world settings and so on, or "text notes" that belong to that map only. One entry can appear in several maps; characters such as a friend A or a colleague B who have no independent setting can be represented by text notes.
+- Drag nodes to move them, drag the background to pan, scroll to zoom. "Add node" adds a setting entry or a new text note. "Connect" then click the start node and the target node; name the relationship, pick a direction and add a note. Click a link to edit it, right-click a link or a node to edit or delete it. Deleting a node also removes its links; the setting entry itself stays. A deleted setting is shown as "Deleted entry" so you can clean the map up.
+- The left list holds every network: create, rename, duplicate and delete, and it collapses to an edge handle. The built-in "All links" is the old whole-novel network collected from "Add relation", with a shortcut to the full Relations page.
+- The Relations tab of an entry starts by listing the networks that contain it: switch between them to see that entry's direct links in each map, or create a new network "around this entry". That is only a creation default — the node is placed in the centre and named after the entry; the network is not bound to it afterwards.
+- Data lives per novel in `data/novels/<id>/mindmap.json`: every map owns its node positions, text notes and links. Deleting or hiding a setting section never deletes a map, and structurally invalid links are dropped when saving.
+
 ### Global character cards
 
 - Character cards live below the library on the home page and work without any novel. They support name, gender, role, age, tags, summary and notes, with search and sorting.

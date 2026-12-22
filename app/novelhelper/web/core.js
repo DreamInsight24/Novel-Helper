@@ -965,6 +965,7 @@ const NOVEL_NAV = [
   { group: i18n.t('nav.group_writing'), groupKey: 'writing' },
   { id: 'writer', label: i18n.t('nav.writer') },
   { id: 'text', label: i18n.t('nav.text') },
+  { id: 'mindmap', label: i18n.t('nav.mindmap') },
   { settings: true }
 ];
 
@@ -1816,6 +1817,7 @@ function renderMain(opts) {
     home: viewHome,
     cards: viewCharacterCards,
     writer: viewWorkstation, text: viewManuscript,
+    mindmap: viewMindmap,
     relations: viewRelations,
     inventory: viewInventory, world: viewWorld,
     elements: viewElements, sections: viewSections

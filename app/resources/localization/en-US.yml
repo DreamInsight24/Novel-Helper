@@ -1918,3 +1918,93 @@ errors.revision_session_missing: "This revision session does not exist or was de
 errors.revision_no_changes: "The current version has no changes."
 errors.revision_version_missing: "The requested version does not exist."
 errors.revision_step_unknown: "Unknown revision step: {step}"
+
+# 思维图谱（多张关系网 / 思维导图）
+nav.mindmap: Mind map
+mind.invalid_data: Invalid mind-map data.
+mind.title: Mind map
+mind.desc: 'One network is one mind map: nodes can be setting entries or text notes.'
+mind.networks: Networks
+mind.rail_expand: Show networks
+mind.rail_collapse: Hide networks
+mind.rail_empty: No custom networks yet.
+mind.builtin: Built-in
+mind.legacy: All links
+mind.legacy_desc: Collected from Add relation
+mind.legacy_note: These links come from Add relation in settings.
+mind.legacy_open: Open full network
+mind.empty_title: No networks yet
+mind.empty_desc: Create a network and bring in the related settings or text notes.
+mind.new_graph: New network
+mind.graph_name: Network name
+mind.graph_name_default: New network
+mind.graph_name_required: Enter a network name
+mind.rename_graph: Rename network
+mind.duplicate_graph: Duplicate network
+mind.delete_graph: Delete network
+mind.delete_graph_confirm: Delete "{name}"? Its nodes and links are removed; the settings stay.
+mind.graph_created: Created "{name}"
+mind.graph_duplicated: Network duplicated
+mind.graph_deleted: Network deleted
+mind.untitled_graph: Untitled network
+mind.copy_suffix:  (copy)
+mind.nodes_edges: '{nodes} nodes · {edges} links'
+mind.stage_empty_title: This network is empty
+mind.stage_empty_desc: Add setting entries or text notes as nodes, then connect them.
+mind.add_node: Add node
+mind.add_record: Add setting entry
+mind.add_note: New text note
+mind.pick_record: Choose a setting entry
+mind.pick_search: Search settings
+mind.pick_empty: Nothing left to add
+mind.already_in_graph: '"{name}" is already in this network'
+mind.note_new: New text note
+mind.note_edit: Edit text note
+mind.note_title: Title
+mind.note_text: Note
+mind.note_title_required: Enter a title
+mind.note_placeholder: Describe what this node adds…
+mind.note_label: Text note
+mind.link: Connect
+mind.link_hint: Click the start node, then the target node
+mind.unlink: Disconnect
+mind.unlink_confirm: Remove this link? Both nodes stay.
+mind.edge_create: Connect two nodes
+mind.edge_edit: Edit link
+mind.edge_type: Relationship
+mind.edge_direction: Direction
+mind.edge_out: From → To
+mind.edge_in: To → From
+mind.edge_both: Both ways ↔
+mind.edge_note: Note (optional)
+mind.edge_from: From
+mind.edge_to: To
+mind.edge_required: Enter a relationship name
+mind.edge_duplicate: This link already exists
+mind.edge_added: Connected
+mind.edge_updated: Link updated
+mind.edge_missing: Both endpoints must exist
+mind.delete_node: Delete node
+mind.delete_node_confirm: Delete "{name}"? Its {count} links are removed too.
+mind.node_deleted: Node removed
+mind.open_setting: Open setting
+mind.edit_note: Edit note
+mind.from_here_link: Connect from here
+mind.from_here_graph: New network around this
+mind.canvas_label: Mind-map canvas
+mind.zoom_in: Zoom in
+mind.zoom_out: Zoom out
+mind.reset_view: Reset view
+mind.hint: Drag nodes to move, drag the background to pan, scroll to zoom; click a link to edit it, right-click a link or node to delete.
+mind.pick_node_hint: Click a node for details.
+mind.direct_count: '{count} direct links'
+mind.missing_record: Deleted entry
+mind.fallback_label: Setting
+mind.record_heading: Networks · {count}
+mind.record_create: New network around this entry
+mind.record_empty: This entry is not in any network yet.
+mind.record_switch: Switch network
+mind.record_open: Open Mind map
+mind.record_direct: In "{graph}", this entry has {count} direct links.
+mind.record_focus_hint: Only nodes directly linked to this entry are shown; the full network is in Mind map.
+mind.centered_default: '{name} network'

@@ -416,6 +416,8 @@ def default_for(name: str) -> Any:
         return default_meta()
     if name == "relations":
         return {"items": [], "initialized": False}
+    if name == "mindmap":
+        return {"version": 1, "active": "", "graphs": []}
     if name == "history":
         return default_history()
     raise KeyError(t("errors.unknown_collection", name=name))

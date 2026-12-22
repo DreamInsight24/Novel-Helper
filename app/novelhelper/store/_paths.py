@@ -72,6 +72,7 @@ COLLECTIONS = (
     "meta",
     "history",
     "relations",
+    "mindmap",
 )
 
 RECORD_COLLECTIONS = ("characters", "factions", "items", "other", "memories")

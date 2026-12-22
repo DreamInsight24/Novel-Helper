@@ -1177,7 +1177,11 @@ function updateFactionMembership(faction, characterId, note = '', remove = false
 }
 
 function recordRelations(def, rec, onEditorChange) {
-  return relationEditor({collection:def.coll,id:rec.id}, onEditorChange);
+  const wrap = h('div', { class: 'record-relations-wrap' });
+  // 先看这个条目所在的关系网（可切换、可新建），再看旧的全局关联。
+  if (typeof mindRecordSection === 'function') wrap.appendChild(mindRecordSection({collection:def.coll,id:rec.id}, onEditorChange));
+  wrap.appendChild(relationEditor({collection:def.coll,id:rec.id}, onEditorChange));
+  return wrap;
 }
 
 // ═══════════════════════════════════════════

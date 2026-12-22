@@ -74,6 +74,7 @@ app/novelhelper/
   ai.py                # 模型 API 适配，保持独立模块
   context.py           # 模型上下文组装，保持独立模块
   elements.py          # 设定元素树，保持独立模块
+  mindmap.py           # 思维图谱（多变关系网 / 思维导图）集合规范化，保持独立模块
   history.py           # 会话与历史，保持独立模块
   logger.py            # 日志，保持独立模块
   prompts.py           # 默认模式与提示词，保持独立模块
@@ -192,6 +193,16 @@ app/novelhelper/
 - 列表的展开状态记在 `localStorage`（`novelhelper.ws-conversations-collapsed`），与侧栏偏好一样不进入小说数据；收起/展开由列表右缘的 `.ws-rail-handle` 边缘把手负责，只重绘工作站。窄屏（≤820px）改为顶部横向卡片条，不遮挡输入栏。
 - 切换按钮曾在 `wsSwitching` 为真时调用 `go('writer')`，列表因此被画成 `disabled` 且之后没有重绘，表现为「选中一条后再也点不动」。现在先清标记再重绘，并在入口处用 `wsSwitching` 防止并发切换；成功后焦点回到当前条目。
 - `loadCurrentSession` 在客户端没有 `current_session` 时沿用 `/api/history` 返回的服务端 `current`，保证列表始终有一条高亮，不再出现「有列表但没有当前对话」的状态。
+
+### v2612.2 思维图谱（多变关系网 / 思维导图）
+
+- 新增集合 `mindmap`（`store/_paths.py: COLLECTIONS`，默认 `{"version":1,"active":"","graphs":[]}`）：一个作品有多张命名关系网，每张图是 `{id, name, nodes[], edges[]}`。节点 `{id, kind: "record"|"text", x, y}`：`record` 节点引用一条设定（`collection` + `recordId`），`text` 节点只有 `title` + `text`，属于这张图。连线 `{id, from, to, type, directed, note}` 只引用同图节点 id；节点位置就是画布坐标，随图保存。
+- `novelhelper/mindmap.py::normalize()` 只做结构规范化：重复节点 / 连线 id 去重，丢掉端点不存在与自环的连线、重复的（同向同名的）连线，`from`/`to` 的顺序对手动无向边按 id 排序，坐标非有限值归零，`active` 指向不存在的关系网时回退到第一张。**不校验设定是否存在**——删掉设定不应该让画好的图静默塌掉；前端把找不到的条目显示成「已删除的条目」占位，由用户决定删不删节点。`store/_collections.load_all()` 打开作品时规范化并回写；`/api/collections/mindmap` 的 GET/POST 同样规范化；结构非法（`graphs` 不是列表）返回 `mind.invalid_data` 400。
+- 前端 `web/mindmap.js`：`mindStore()`/`mindGraph()` 兜住内存结构，`mindCreateGraph` / `mindRenameGraph` / `mindDuplicateGraph`（复制关系网，节点与连线换新 id）/ `mindDeleteGraph`、`mindAddRecordNode`（同一张图里同一条设定只加一次）/ `mindAddNoteNode` / `mindRemoveNode`（连带删连线）、`mindSaveEdge` / `mindFindEdge`（有向按方向、无向按无序端点判重）、`mindGraphsOfRecord()`（**只按节点引用找所在关系网**）。`mindCanvas(graph, {focus?, compact?, onChange?, onGraphCreated?})` 负责画布：1000×620 viewBox，`pan + pos * zoom` 变换；节点拖动时连线实时重算路径，松手才 `touch('mindmap')`；连线模式点起点再点终点，弹窗填关系名称、方向、备注；连线 / 节点右键菜单复用 `contextMenu()`，删除节点和取消连接都先 `confirmDialog()`。
+- 视图 `mindmap`（`web/core.js: NOVEL_NAV` 的写作分组，`renderMain` 映射 `viewMindmap`）：左侧关系网列表（新建 / 重命名 / 复制 / 删除，收起后只留边缘把手），右侧画布。内置条目「全部关联」直接复用 `relationGraph({collection:"network", id:"all"}, relationCatalog(), false, {network:true, changed})` 显示旧的全局关系网，并提供「打开完整关系网」跳转；原「关系网」页（设定分组）保留，页头加入口。`viewMindmap` 注册 `state.ui.leave`，离开页面立即 `flushPendingSaves()`。
+- 条目「关联」页：`records.js::recordRelations` 把 `mindRecordSection(ref)` 放在旧的 `relationEditor` **之前**：列出 `mindGraphsOfRecord(ref)`，`<select>` 切换，小画布 `mindCanvas(graph, {focus: ref, compact: true})` 只画这个条目与一跳邻居；「以此条目为中心新建关系网」= `mindCreateCentered(ref)`：默认名 `<条目名>的关系网`，把节点放在画布中心并把这张图设为当前图，**仅此默认**，数据里不写 `center` / `basedOn` 之类的绑定字段，之后可以随便改删。
+- 样式（`style.css` 的 `.mind-*`）：设定节点圆面用浅色底 + 深色字（颜色由 JS 写进节点属性，与关系网节点一致，不随主题变）；文字补充节点用虚线矩形并取主题变量 `--panel` / `--accent`，深色主题下同样可读。节点选中 / 聚焦描边、连线高亮与连线标签全部走既有 `--canvas-*` 变量；CSS 不新增字面色（`test_settings_dialog_ui.cjs` 的字面色扫描会拦住）。
+- 国际化：`nav.mindmap` 与 `mind.*` 共 88 个 key，中英两份同步（`test_localization.py` 静态引用检查 + `test_i18n.cjs` 键对齐）。测试：`scripts/test_mindmap.py`（规范化、HTTP 存取、按作品隔离、删设定不拆图）、`scripts/test_mindmap_ui.cjs`（数据操作、画布节点 / 连线 / 拖动、连线模式、节点菜单删除、条目关联页、页面列表与内置全部关联）。
 
 ### v2610.3 桌面启动与端口
 
