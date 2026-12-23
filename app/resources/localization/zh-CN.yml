@@ -90,14 +90,14 @@ records.profile_unnamed: 未命名人物
 records.profile_upload_failed: '图片上传失败：{reason}'
 records.profile_uploading: 正在上传…
 collections.alias: 别称
-collections.characters.desc: 多维设定按「元素树」组织：外貌、性格、能力……都能继续往下分子集。背包与穿戴在「人物背包」页编辑。
+collections.characters.desc: 人物设定与档案。
 collections.characters.tag_label: 身份备注（括号内容）
-collections.equipment.desc: 基于道具的穿戴物；不单独发送，只在人物背包里被引用时作为那条的解释发送。
-collections.factions.desc: 组织 / 家族 / 阵营；成员直接指针到人物档案。
+collections.equipment.desc: 已并入物品。
+collections.factions.desc: 组织、家族与阵营。
 collections.factions.tag_label: 类型备注
-collections.items.desc: 道具、服饰、装备统一在这里管理；用类别区分，用标签筛选。人物背包引用时作为那条的解释发送。
+collections.items.desc: 道具、服饰与装备。
 collections.notes: 补充说明
-collections.other.desc: 世界观、物种、规则都放这里；没有专门栏目的设定也放这里，随时可以搬到别的类别。
+collections.other.desc: 其他设定。
 collections.singular_character: 人物
 collections.singular_entry: 条目
 collections.singular_equipment: 服饰/装备
@@ -305,7 +305,6 @@ defaults.element.casual_wear: 常服
 defaults.element.category: 类别
 defaults.element.character_anchor: 角色锚点
 defaults.element.clothing: 服装
-defaults.element.color_preference: 配色偏好
 defaults.element.color_scheme: 配色
 defaults.element.combat_style: 战斗风格
 defaults.element.core_personality: 核心性格
@@ -314,23 +313,16 @@ defaults.element.cost: 消耗
 defaults.element.durability: 耐久
 defaults.element.effect: 效果
 defaults.element.external_relations: 对外关系
-defaults.element.eye_color: 瞳色
-defaults.element.foot_structure: 足部结构
 defaults.element.founded: 成立时间
 defaults.element.gender: 性别
 defaults.element.goal: 目标
 defaults.element.grade: 品级
-defaults.element.hair_color: 毛色
-defaults.element.hair_eyes: 毛发与瞳色
-defaults.element.hand_structure: 手部结构
-defaults.element.hands_feet: 手与足
 defaults.element.heart_knot: 心结
 defaults.element.height: 身高
 defaults.element.hidden_setting: 隐藏设定
 defaults.element.history: 历史
 defaults.element.history_status: 历史与现状
 defaults.element.holder: 持有者
-defaults.element.horns_ears: 角与耳
 defaults.element.identity: 身份
 defaults.element.identity_tag: 身份标签
 defaults.element.leader: 首领
@@ -340,22 +332,16 @@ defaults.element.main_effect: 主要效果
 defaults.element.marks_scars: 标记与伤痕
 defaults.element.material: 材质
 defaults.element.occupation: 职业
-defaults.element.orientation: 取向
 defaults.element.origin: 来历
 defaults.element.overall: 整体
 defaults.element.own_story: 自身故事
-defaults.element.pattern: 特殊纹样
-defaults.element.paw_pads: 肉垫
 defaults.element.personality: 性格
-defaults.element.pet_peeve: 雷点
 defaults.element.power_rating: 实力评级
 defaults.element.price: 价格
-defaults.element.quirk: 特殊癖好
 defaults.element.real_name: 本名
 defaults.element.relationship_list: 关系列表
 defaults.element.relationships: 关系
 defaults.element.shape: 外形
-defaults.element.shoe_habit: 穿鞋习惯
 defaults.element.signature_skill: 本命技能
 defaults.element.size: 人数规模
 defaults.element.size_value: 大小
@@ -366,12 +352,10 @@ defaults.element.stance: 立场
 defaults.element.stance_goals: 立场与目标
 defaults.element.status: 现状
 defaults.element.strength: 实力
-defaults.element.tail: 尾巴
 defaults.element.territory: 领地
 defaults.element.type: 类型
 defaults.element.weakness: 弱点
 defaults.element.weapon: 善用武器
-defaults.element.weight: 体重
 defaults.element.worn_effect: 穿戴效果
 defaults.map.name: 世界地图
 defaults.memory.compress_title: 压缩记忆
@@ -520,19 +504,19 @@ defaults.section.world: 世界观
 defaults.sections.about_world: 关于世界
 defaults.sections.currency_from: 货币
 defaults.sections.disease_from: 特殊疾病
-defaults.sections.economy_desc: 货币、物价参考、贸易
-defaults.sections.history_desc: 重大事件、战争、条约、预言
+defaults.sections.economy_desc: 经济与物价概览
+defaults.sections.history_desc: 历史与时间线概览
 defaults.sections.history_from: 历史事件
-defaults.sections.magic_desc: 属性、来源、技能类型、学习方式
+defaults.sections.magic_desc: 魔法、技能与能力
 defaults.sections.magic_from: 魔法
-defaults.sections.religion_desc: 教会、神系、信仰
+defaults.sections.religion_desc: 宗教与信仰概览
 defaults.sections.religion_from: 宗教
-defaults.sections.rules_desc: 世界规则、特殊疾病、习俗
+defaults.sections.rules_desc: 特殊规则与疾病
 defaults.sections.setting: 设定
-defaults.sections.species_desc: 种族、生理特征、社会地位与亚种
+defaults.sections.species_desc: 种族与物种
 defaults.sections.species_from: 物种
 defaults.sections.timeline_from: 时间线以及重大事件
-defaults.sections.world_desc: 世界背景、大陆概况、总体设定
+defaults.sections.world_desc: 世界的总体设定
 defaults.sections.world_from: 世界背景
 defaults.slot.accessory: 饰品
 defaults.slot.armor: 护甲
@@ -835,7 +819,7 @@ inventory.no_characters: 人物背包只编辑已有人物的随身物品与穿�
 inventory.note_label: 备注（就是这一条发给模型的解释）
 inventory.owned_status: 存在、但没带在身上
 inventory.owned_title: 已拥有（未携带）
-inventory.page_desc: 背包只在这里编辑（人物档案页不再重复）。选人物 → 入包 / 穿戴，所有指针都指向统一的「物品」栏目；钱袋可以填数量或富裕 / 一般 / 紧张，留空＝不体现。
+inventory.page_desc: 管理人物背包、穿戴与钱袋。
 inventory.purse_label: 钱袋
 inventory.purse_line: 钱袋：
 inventory.purse_placeholder: 留空＝不体现；也可以填 富裕 / 一般 / 紧张
@@ -1159,7 +1143,7 @@ sections.list_title: 栏目列表
 sections.name_placeholder: 栏目名称
 sections.name_prompt: "栏目名称"
 sections.open: 打开这一栏
-sections.page_desc: 把设定拆成若干栏目（世界观、物种、魔法与技能……）。新增栏目会在侧栏多一个页面，并在 data/ 下生成独立 JSON。
+sections.page_desc: 管理设定栏目，调整显示与顺序。
 sections.sort_failed_reason: 归类失败：{reason}
 settings.about: 关于 NovelHelper
 settings.about_author: ；作者 GitHub：
@@ -1450,7 +1434,7 @@ worldmap.name_label: 地图名称
 worldmap.name_placeholder: 区域名称，例如：史莱姆森林
 worldmap.no_subgrid: 还没有子表格。需要在下一层细分时再建，空表格不会写进提示词。
 worldmap.nothing_to_add: 没有可补的元素
-worldmap.page_desc: 一棵确定的树：根表格每格挂一个区域，区域自己的子表格再挂子区域，最多 {max} 层。行、列都能加；完全没内容的表格不会写进提示词。
+worldmap.page_desc: 按行列与区域组织世界地图；最多 {max} 层。
 worldmap.pick_cell: 点左边的格子来查看 / 编辑区域。
 worldmap.pick_region: 选择要挂上的区域
 worldmap.region_name_label: 区域名称
@@ -1666,7 +1650,7 @@ relations.large_view: "放大查看"
 # ── v2610.3 统一物品与设置导航 ──
 defaults.category.equipment: 装备
 defaults.element.wear: 穿戴
-defaults.sections.places_desc: 地理、城市、地点与交通
+defaults.sections.places_desc: 地点与地理
 defaults.schema.equipment_merged: 服饰与装备（已并入物品）
 records.all_tags: 全部标签
 records.filter_tag: 按标签筛选

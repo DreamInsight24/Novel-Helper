@@ -42,6 +42,41 @@ from ._repository import load, save
 
 LAYOUT_VERSION = 2
 
+# 旧版设定栏目说明较长；只替换仍是内置默认值的说明，用户改过的内容不动。
+# 中英文都包含，因为首次启动的语言可能是其中之一。
+_LEGACY_SECTION_DESCRIPTIONS = {
+    "世界背景、大陆概况、总体设定": "世界的总体设定",
+    "种族、生理特征、社会地位与亚种": "种族与物种",
+    "属性、来源、技能类型、学习方式": "魔法、技能与能力",
+    "地理、城市、地点与交通": "地点与地理",
+    "重大事件、战争、条约、预言": "历史与时间线概览",
+    "货币、物价参考、贸易": "经济与物价概览",
+    "世界规则、特殊疾病、习俗": "特殊规则与疾病",
+    "教会、神系、信仰": "宗教与信仰概览",
+    "World background, continents, overall setting": "World overview",
+    "Races, physiology, social status, subspecies": "Races and species",
+    "Attributes, sources, skill types, learning": "Magic, skills and abilities",
+    "Geography, cities, places and travel": "Places and geography",
+    "Major events, wars, treaties, prophecies": "History and timeline overview",
+    "Currency, prices, trade": "Economy and prices overview",
+    "World rules, diseases, customs": "Special rules and diseases",
+    "Churches, pantheons, beliefs": "Religion and faith overview",
+}
+
+
+def _refresh_section_descriptions(sections: dict) -> bool:
+    """Shorten untouched default section descriptions in existing novels."""
+    changed = False
+    for section in _as_list(sections.get("items")):
+        if not isinstance(section, dict):
+            continue
+        desc = str(section.get("desc") or "").strip()
+        modern = _LEGACY_SECTION_DESCRIPTIONS.get(desc)
+        if modern and section.get("desc") != modern:
+            section["desc"] = modern
+            changed = True
+    return changed
+
 # Canonical id order used by the sidebar/management page.  Inventory is a child
 # of characters, map/factions are children of the world section, and Other is
 # always last (new sections are inserted before it by the frontend).
@@ -219,12 +254,18 @@ def migrate_active_layout() -> dict:
     except Exception:
         return {"migrated": False, "reason": "unreadable-layout"}
 
+    # 只改内存中的说明；当前布局的作品在下面直接保存，旧布局的作品随迁移一起保存。
+    # 不能在 equipment 关系重连前单独保存 sections，否则旧 equipment 关系会被引用清洗丢掉。
+    descriptions_changed = _refresh_section_descriptions(sections)
+
     try:
         version = int(sections.get("layout_version") or 1)
     except (TypeError, ValueError):
         version = 1
     has_equipment = bool(_as_list(equipment.get("items")))
     if version >= LAYOUT_VERSION and not has_equipment:
+        if descriptions_changed:
+            save("sections", sections)
         return {"migrated": False, "reason": "already-current"}
 
     novel_dir = novel_data_dir(novel_id)

@@ -90,17 +90,14 @@ records.profile_unnamed: Unnamed character
 records.profile_upload_failed: 'Image upload failed: {reason}'
 records.profile_uploading: Uploading…
 collections.alias: Alias
-collections.characters.desc: 'Multidimensional settings are organized as an "element tree": appearance, personality,
-  abilities… can each be broken down further. Inventory and worn items are edited on the Inventory page.'
+collections.characters.desc: 'Characters and profiles.'
 collections.characters.tag_label: Identity note (text in parentheses)
-collections.equipment.desc: Wearables based on items; not sent on their own — only included as explanation when
-  referenced in a character's inventory.
-collections.factions.desc: Organizations / families / camps; members point directly to Characters.
+collections.equipment.desc: Merged into Items.
+collections.factions.desc: Organizations, families and camps.
 collections.factions.tag_label: Type note
-collections.items.desc: Props, apparel and equipment live here together; use categories and tags to organize them, and they are included as explanation when an inventory entry points to one.
+collections.items.desc: Items, clothing and equipment.
 collections.notes: Additional notes
-collections.other.desc: Worldbuilding, species, and rules go here; anything without a dedicated section can live
-  here and be moved elsewhere anytime.
+collections.other.desc: Other setting entries.
 collections.singular_character: Character
 collections.singular_entry: Entry
 collections.singular_equipment: Outfit / Equipment
@@ -308,7 +305,6 @@ defaults.element.casual_wear: Casual wear
 defaults.element.category: Category
 defaults.element.character_anchor: Character anchor
 defaults.element.clothing: Clothing
-defaults.element.color_preference: Color preference
 defaults.element.color_scheme: Color scheme
 defaults.element.combat_style: Combat style
 defaults.element.core_personality: Core personality
@@ -317,23 +313,16 @@ defaults.element.cost: Cost
 defaults.element.durability: Durability
 defaults.element.effect: Effect
 defaults.element.external_relations: External relations
-defaults.element.eye_color: Eye color
-defaults.element.foot_structure: Foot structure
 defaults.element.founded: Founded
 defaults.element.gender: Gender
 defaults.element.goal: Goal
 defaults.element.grade: Grade
-defaults.element.hair_color: Hair color
-defaults.element.hair_eyes: Hair & eye color
-defaults.element.hand_structure: Hand structure
-defaults.element.hands_feet: Hands & feet
 defaults.element.heart_knot: Emotional knot
 defaults.element.height: Height
 defaults.element.hidden_setting: Hidden setting
 defaults.element.history: History
 defaults.element.history_status: History & status
 defaults.element.holder: Holder
-defaults.element.horns_ears: Horns & ears
 defaults.element.identity: Identity
 defaults.element.identity_tag: Identity tags
 defaults.element.leader: Leader
@@ -343,22 +332,16 @@ defaults.element.main_effect: Main effect
 defaults.element.marks_scars: Marks & scars
 defaults.element.material: Material
 defaults.element.occupation: Occupation
-defaults.element.orientation: Orientation
 defaults.element.origin: Origin
 defaults.element.overall: Overall
 defaults.element.own_story: Own story
-defaults.element.pattern: Pattern
-defaults.element.paw_pads: Paw pads
 defaults.element.personality: Personality
-defaults.element.pet_peeve: Pet peeves
 defaults.element.power_rating: Power rating
 defaults.element.price: Price
-defaults.element.quirk: Quirks
 defaults.element.real_name: Real name
 defaults.element.relationship_list: Relationship list
 defaults.element.relationships: Relationships
 defaults.element.shape: Shape
-defaults.element.shoe_habit: Shoe habits
 defaults.element.signature_skill: Signature skill
 defaults.element.size: Size
 defaults.element.size_value: Size
@@ -369,12 +352,10 @@ defaults.element.stance: Stance
 defaults.element.stance_goals: Stance & goals
 defaults.element.status: Status
 defaults.element.strength: Strength
-defaults.element.tail: Tail
 defaults.element.territory: Territory
 defaults.element.type: Type
 defaults.element.weakness: Weaknesses
 defaults.element.weapon: Preferred weapon
-defaults.element.weight: Weight
 defaults.element.worn_effect: Worn effect
 defaults.map.name: World map
 defaults.memory.compress_title: Compressed memory
@@ -523,19 +504,19 @@ defaults.section.world: Worldview
 defaults.sections.about_world: About the world
 defaults.sections.currency_from: Currency
 defaults.sections.disease_from: Special diseases
-defaults.sections.economy_desc: Currency, prices, trade
-defaults.sections.history_desc: Major events, wars, treaties, prophecies
+defaults.sections.economy_desc: Economy and prices overview
+defaults.sections.history_desc: History and timeline overview
 defaults.sections.history_from: Historical events
-defaults.sections.magic_desc: Attributes, sources, skill types, learning
+defaults.sections.magic_desc: Magic, skills and abilities
 defaults.sections.magic_from: Magic
-defaults.sections.religion_desc: Churches, pantheons, beliefs
+defaults.sections.religion_desc: Religion and faith overview
 defaults.sections.religion_from: Religion
-defaults.sections.rules_desc: World rules, diseases, customs
+defaults.sections.rules_desc: Special rules and diseases
 defaults.sections.setting: Setting
-defaults.sections.species_desc: Races, physiology, social status, subspecies
+defaults.sections.species_desc: Races and species
 defaults.sections.species_from: Species
 defaults.sections.timeline_from: Timeline and major events
-defaults.sections.world_desc: World background, continents, overall setting
+defaults.sections.world_desc: World overview
 defaults.sections.world_from: World background
 defaults.slot.accessory: Accessory
 defaults.slot.armor: Armor
@@ -852,9 +833,7 @@ inventory.no_characters: The inventory only edits existing characters' carried i
 inventory.note_label: Note (the explanation sent to the model for this entry)
 inventory.owned_status: owned but not carried
 inventory.owned_title: Owned (not carried)
-inventory.page_desc: The inventory is edited only here (no longer on the Characters page). Select a character →
-  add to inventory / wear; every pointer goes to the unified Items collection; the purse is a special inventory
-  field — enter an amount or wealthy / average / tight, empty = not shown.
+inventory.page_desc: Manage each character's inventory, equipment and purse.
 inventory.purse_label: Purse
 inventory.purse_line: 'Purse:'
 inventory.purse_placeholder: Empty = not shown; or enter wealthy / average / tight
@@ -1195,8 +1174,7 @@ sections.list_title: Section list
 sections.name_placeholder: Section name
 sections.name_prompt: "Section name"
 sections.open: Open this section
-sections.page_desc: Split settings into sections (worldbuilding, species, magic & skills…). New sections add a page
-  in the sidebar and their own JSON under data/.
+sections.page_desc: Manage setting sections, their visibility and order.
 sections.sort_failed_reason: 'Sorting failed: {reason}'
 settings.about: About NovelHelper
 settings.about_author: '; author''s GitHub:'
@@ -1505,9 +1483,7 @@ worldmap.name_placeholder: Region name, e.g. Slime Forest
 worldmap.no_subgrid: No subgrid yet. Create one when you need to subdivide the next level; empty grids are not written
   into the prompt.
 worldmap.nothing_to_add: No elements to add
-worldmap.page_desc: 'A deterministic tree: each cell of the root grid holds a region, and a region''s own subgrid
-  holds subregions, up to {max} levels deep. Rows and columns can both be added; grids with no content at all are
-  not written into the prompt.'
+worldmap.page_desc: Organize the world map by rows, columns and regions; up to {max} levels.
 worldmap.pick_cell: Click a cell on the left to view / edit its region.
 worldmap.pick_region: Choose a region to attach
 worldmap.region_name_label: Region name
@@ -1724,7 +1700,7 @@ relations.large_view: "Open larger view"
 # ── v2610.3 unified items and settings navigation ──
 defaults.category.equipment: Equipment
 defaults.element.wear: Wear
-defaults.sections.places_desc: Geography, cities, places and travel
+defaults.sections.places_desc: Places and geography
 defaults.schema.equipment_merged: Apparel & equipment (merged into items)
 records.all_tags: All tags
 records.filter_tag: Filter by tag

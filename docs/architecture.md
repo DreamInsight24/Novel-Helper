@@ -224,7 +224,7 @@ app/novelhelper/
 - AI 助手：`assistant.py` 新增 `thought_list` / `thought_read` / `thought_add_graph` / `thought_rename_graph` / `thought_delete_graph` / `thought_add_block` / `thought_update_block` / `thought_delete_block` / `thought_move_block` / `thought_link` / `thought_unlink`。类型先按内置 key / 当前语言标签归一，否则保留自定义文本；`thought_add_block` 支持 `chain` / `after` / `parent` / `x` / `y`，`parent` 可指向任意顶层积木；`thought_move_block` 会把积木放到目标附近。`workspace_map()` 在设定库地图后附上当前图谱摘要；读取动作输出积木组包围盒、积木、插入设定与关联；改动写入 `assistant_journal.json` 的 `{kind:"replace", coll:"thoughtmap", before}` 快照，`undo()` 按轮把整份 `thoughtmap` 写回。`defaults.agent.base_prompt` 中英同步列出这些动作与参数。
 - 测试：`scripts/test_thoughtmap.py`（v1 / v2→v3 升级、结构化清洗、自定义类型、任意顶层积木容纳设定、块/组关联、HTTP 存取、按作品隔离、与关系网互不影响）、`scripts/test_thoughtmap_ui.cjs`（二维数据与四边吸附、长按取下、拖动、类型编辑、任意积木插入设定、右键删除、页面列表）、`scripts/test_assistant.py`（查看 / 操作思维图谱、自定义类型与坐标、整轮撤销，含设定与图谱同一轮撤销）。
 
-**国际化**：`nav.networks`、`nav.thoughtmap` 与 `net.*`（85 个）、`thought.*`（113 个）、`assistant.thought_*` / `assistant.step_thought_*`（56 个）key 中英同步；`records.tab_relations` 文案改为「关系网 / Networks」。`test_localization.py` 的静态引用检查与 `test_i18n.cjs` 键对齐通过。
+**国际化**：`nav.networks`、`nav.thoughtmap` 与 `net.*`（85 个）、`thought.*`（113 个）、`assistant.thought_*` / `assistant.step_thought_*`（56 个）key 中英同步；`records.tab_relations` 文案改为「关系网 / Networks」。`test_localization.py` 的静态引用检查与 `test_i18n.cjs` 键对齐通过。另清理 16 个遗留人物元素标签（`hair_color` / `hair_eyes` / `hand_structure` / `hands_feet` / `orientation` 等）及 `_localized._KEYS` 对应映射，并精简设定栏目 / 集合及人物背包、世界地图、设定管理页说明；`_layout._refresh_section_descriptions()` 在打开已有作品时替换仍为旧默认值的说明，不覆盖自定义说明。
 
 ### v2610.3 桌面启动与端口
 

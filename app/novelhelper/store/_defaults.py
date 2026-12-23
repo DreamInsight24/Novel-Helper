@@ -348,20 +348,20 @@ def default_sections(mode: str = "expert") -> dict:
 def sections_for_mode(mode: str) -> dict:
     level = normalize_novel_mode(mode)
     items = [
-        {"key": "world", "label": "世界设定", "desc": "世界背景、大陆概况、总体设定",
+        {"key": "world", "label": "世界设定", "desc": "世界的总体设定",
          "on": level in ("normal", "expert"), "auto_from": ["世界背景", "设定", "关于世界"]},
-        {"key": "species", "label": "物种", "desc": "种族、生理特征、社会地位与亚种",
+        {"key": "species", "label": "物种", "desc": "种族与物种",
          "on": False, "auto_from": ["物种"]},
-        {"key": "magic", "label": "魔法与技能", "desc": "属性、来源、技能类型、学习方式",
+        {"key": "magic", "label": "魔法与技能", "desc": "魔法、技能与能力",
          "on": False, "auto_from": ["魔法"]},
-        {"key": "places", "label": "地点与城市", "desc": "地理、城市、地点与交通", "on": False},
-        {"key": "history", "label": "历史与时间线", "desc": "重大事件、战争、条约、预言",
+        {"key": "places", "label": "地点与城市", "desc": "地点与地理", "on": False},
+        {"key": "history", "label": "历史与时间线", "desc": "历史与时间线概览",
          "on": False, "auto_from": ["时间线以及重大事件", "历史事件"]},
-        {"key": "economy", "label": "经济与物价", "desc": "货币、物价参考、贸易",
+        {"key": "economy", "label": "经济与物价", "desc": "经济与物价概览",
          "on": False, "auto_from": ["货币"]},
-        {"key": "rules", "label": "规则与疾病", "desc": "世界规则、特殊疾病、习俗",
+        {"key": "rules", "label": "规则与疾病", "desc": "特殊规则与疾病",
          "on": False, "auto_from": ["特殊疾病"]},
-        {"key": "religion", "label": "宗教与信仰", "desc": "教会、神系、信仰",
+        {"key": "religion", "label": "宗教与信仰", "desc": "宗教与信仰概览",
          "on": False, "auto_from": ["宗教"]},
     ]
     builtins = {

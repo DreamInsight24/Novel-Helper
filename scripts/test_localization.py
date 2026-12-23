@@ -173,6 +173,35 @@ class LocalizationTests(unittest.TestCase):
                         names = set(re.findall(r"\{([a-z][a-z0-9_]*)\}", catalog[key]))
                         self.assertTrue(names <= {kw.arg for kw in node.keywords}, f"{path}:{node.lineno}: {key}")
 
+    def test_removed_legacy_element_labels(self):
+        # 这些标签来自早期逆向作品的细碎身体模板；不再作为全局元素提供。
+        retired = {
+            "defaults.element.color_preference", "defaults.element.eye_color",
+            "defaults.element.foot_structure", "defaults.element.hair_color",
+            "defaults.element.hair_eyes", "defaults.element.hand_structure",
+            "defaults.element.hands_feet", "defaults.element.horns_ears",
+            "defaults.element.orientation", "defaults.element.pattern",
+            "defaults.element.paw_pads", "defaults.element.pet_peeve",
+            "defaults.element.quirk", "defaults.element.shoe_habit",
+            "defaults.element.tail", "defaults.element.weight",
+        }
+        for lang in ("zh-CN", "en-US"):
+            catalog = loc.get_translations(lang)
+            self.assertFalse(retired & set(catalog), f"{lang}: {sorted(retired & set(catalog))}")
+
+    def test_section_and_collection_descriptions_stay_concise(self):
+        zh = loc.get_translations("zh-CN")
+        en = loc.get_translations("en-US")
+        self.assertEqual(zh["collections.characters.desc"], "人物设定与档案。")
+        self.assertEqual(zh["collections.items.desc"], "道具、服饰与装备。")
+        self.assertEqual(zh["defaults.sections.world_desc"], "世界的总体设定")
+        self.assertEqual(zh["defaults.sections.history_desc"], "历史与时间线概览")
+        self.assertEqual(zh["inventory.page_desc"], "管理人物背包、穿戴与钱袋。")
+        self.assertEqual(zh["sections.page_desc"], "管理设定栏目，调整显示与顺序。")
+        self.assertEqual(zh["worldmap.page_desc"], "按行列与区域组织世界地图；最多 {max} 层。")
+        self.assertEqual(en["defaults.sections.world_desc"], "World overview")
+        self.assertEqual(en["defaults.sections.history_desc"], "History and timeline overview")
+
     def test_provider_ui_does_not_mutate_prompts(self):
         from novelhelper import providers
         loc.set_language("en-US")

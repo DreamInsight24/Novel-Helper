@@ -46,8 +46,8 @@ with tempfile.TemporaryDirectory(prefix="novelhelper_layout_") as temp:
 
     write("sections", {
         "items": [
-            {"key": "world", "label": "世界设定", "on": True},
-            {"key": "species", "label": "物种", "on": False},
+            {"key": "world", "label": "世界设定", "desc": "世界背景、大陆概况、总体设定", "on": True},
+            {"key": "species", "label": "物种", "desc": "自定义说明，不应被改写", "on": False},
         ],
         "builtins": {"equipment": {"on": True}, "items": {"on": False}},
         "order": ["characters", "world", "equipment", "other"],
@@ -86,6 +86,9 @@ with tempfile.TemporaryDirectory(prefix="novelhelper_layout_") as temp:
     relations = json.loads((data_dir / "relations.json").read_text(encoding="utf-8"))
 
     assert all(sec.get("on") is True for sec in sections["items"]), sections
+    by_section = {sec["key"]: sec for sec in sections["items"]}
+    assert by_section["world"]["desc"] == "世界的总体设定", by_section["world"]
+    assert by_section["species"]["desc"] == "自定义说明，不应被改写", by_section["species"]
     assert sections["layout_version"] == 2
     assert sections["order"][-1] == "other"
     assert "equipment" not in sections["order"]
@@ -111,4 +114,28 @@ with tempfile.TemporaryDirectory(prefix="novelhelper_layout_") as temp:
     assert relations["items"][0]["target"]["collection"] == "items"
     assert Path(result["backup"]).is_dir()
     assert store.migrate_active_layout()["migrated"] is False
+
+    # 已经是当前布局的作品也要刷新旧版默认说明，用户自定义说明保持不变。
+    for sec in sections["items"]:
+        if sec["key"] == "world":
+            sec["desc"] = "世界背景、大陆概况、总体设定"
+        elif sec["key"] == "species":
+            sec["desc"] = "仍是我的自定义说明"
+    write("sections", sections)
+    assert store.migrate_active_layout()["migrated"] is False
+    refreshed = json.loads((data_dir / "sections.json").read_text(encoding="utf-8"))
+    refreshed_by_key = {sec["key"]: sec for sec in refreshed["items"]}
+    assert refreshed_by_key["world"]["desc"] == "世界的总体设定"
+    assert refreshed_by_key["species"]["desc"] == "仍是我的自定义说明"
+    assert json.loads((data_dir / "relations.json").read_text(encoding="utf-8"))["items"][0]["target"]["collection"] == "items"
+
+    # 首次启动为英文的作品存的是英文旧说明，同样替换成英文短说明。
+    for sec in refreshed["items"]:
+        if sec["key"] == "world":
+            sec["desc"] = "World background, continents, overall setting"
+    write("sections", refreshed)
+    assert store.migrate_active_layout()["migrated"] is False
+    refreshed = json.loads((data_dir / "sections.json").read_text(encoding="utf-8"))
+    refreshed_by_key = {sec["key"]: sec for sec in refreshed["items"]}
+    assert refreshed_by_key["world"]["desc"] == "World overview"
     print("PASS: layout v2 migration, equipment merge, section defaults, and pointer rewiring")
