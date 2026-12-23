@@ -1,5 +1,5 @@
-// Record media without a browser: character avatar at the top right, setting
-// images in a gallery tab between Content and Networks, legacy scene migration.
+// Record media without a browser: setting images in a gallery tab between
+// Content and Networks, names, avatar/scene migration and image removal.
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -78,40 +78,58 @@ run(`
 const tabs = run(`all(card, n => n.tag === 'button' && n.props.role === 'tab').map(n => n.props.text).join('|')`);
 assert.equal(tabs, 'records.tab_content|records.tab_gallery|records.tab_relations|records.tab_more');
 
-// Avatar at the top right of the setting.
-assert.equal(run("byClass(card, 'record-detail-head')[0].children.some(n => n.tag === 'img' && String(n.props.class).includes('record-avatar'))"), true);
-assert.equal(run("byClass(card, 'record-avatar')[0].props.src"), '/api/media/portrait.jpg');
+// Avatar and legacy scene images are both in the gallery, not the header.
+assert.equal(run("byClass(card, 'record-detail-head')[0].children.some(n => n.tag === 'img')"), false);
+assert.equal(run("byClass(card, 'record-avatar').length"), 0);
 assert.equal(run("byClass(card, 'record-gallery-head').length"), 1);
 assert.equal(run("byClass(card, 'record-gallery')[0] !== undefined"), true);
 
-// Legacy single scene becomes the first gallery image; it is now displayed.
+// Legacy avatar / scene become named gallery entries; the files are displayed.
 assert.equal(run('rec.scene'), undefined);
-assert.equal(run("rec.images.join(',')"), 'scene.jpg');
-assert.equal(run("byClass(card, 'record-gallery-item').length"), 1);
+assert.equal(run('rec.avatar'), undefined);
+assert.equal(run("rec.images.map(i => i.name + ':' + i.file).join('|')"),
+  'records.profile_avatar:portrait.jpg|records.profile_scene:scene.jpg');
+assert.equal(run("byClass(card, 'record-gallery-item').length"), 2);
+assert.equal(run("all(card, n => n.tag === 'img').some(n => n.props.src === '/api/media/portrait.jpg')"), true);
 assert.equal(run("all(card, n => n.tag === 'img').some(n => n.props.src === '/api/media/scene.jpg')"), true);
-assert.equal(run("all(card, n => n.tag === 'img' && n.props.src === '/api/media/scene.jpg')[0].props.alt.includes('records.gallery_alt')"), true);
+assert.equal(run("byClass(card, 'record-gallery-name').map(n => n.props.value).join('|')"),
+  'records.profile_avatar|records.profile_scene');
 
-// Removing an image updates the record and redraws the gallery as empty.
+// Names are editable and survive the next redraw.
+run("byClass(card, 'record-gallery-name')[0].props.oninput({ target: { value: '头像' } })");
+assert.equal(run('rec.images[0].name'), '头像');
+assert.equal(run("rec.images[0].file"), 'portrait.jpg');
+run("byClass(card, 'record-gallery-name')[1].props.oninput({ target: { value: '场景参考' } })");
+assert.equal(run('rec.images[1].name'), '场景参考');
+
+// Removing the avatar image updates the record and redraws the gallery.
 run("byClass(card, 'record-gallery-remove')[0].props.onclick()");
-assert.equal(run("rec.images.length"), 0);
-assert.equal(run("byClass(card, 'record-gallery-item').length"), 0);
-assert.equal(run("byClass(card, 'record-gallery-empty').length"), 1);
+assert.equal(run("rec.images.length"), 1);
+assert.equal(run("rec.images[0].file"), 'scene.jpg');
+assert.equal(run("byClass(card, 'record-gallery-item').length"), 1);
+assert.equal(run("rec.images[0].name"), '场景参考');
 assert.equal(run("touched.includes('characters')"), true);
 assert.equal(run("toasts[toasts.length - 1].text"), 'records.gallery_removed');
+
+// Removing the last image redraws the empty state.
+run("byClass(card, 'record-gallery-remove')[0].props.onclick()");
+assert.equal(run("rec.images.length"), 0);
+assert.equal(run("byClass(card, 'record-gallery-empty').length"), 1);
 
 // Non-character settings get the same gallery but no character avatar.
 run(`
   globalThis.itemDef = { coll: 'items', idPrefix: 'it', singular: 'item', hasCategory: true };
-  globalThis.itemRec = { id: 'it_1', name: '短剑', avatar: 'not-shown.jpg', content: '', images: ['blade.jpg'] };
+  globalThis.itemRec = { id: 'it_1', name: '短剑', content: '', images: [{ name: '剑身', file: 'blade.jpg' }] };
   state.ui.recordTabs = { 'items:it_1': 'gallery' };
   globalThis.itemCard = recordEditor(itemDef, itemRec, () => {}, () => {});
 `);
 assert.equal(run("byClass(itemCard, 'record-avatar').length"), 0);
 assert.equal(run("byClass(itemCard, 'record-gallery-item').length"), 1);
 assert.equal(run("all(itemCard, n => n.tag === 'img' && n.props.src === '/api/media/blade.jpg').length"), 1);
+assert.equal(run("byClass(itemCard, 'record-gallery-name')[0].props.value"), '剑身');
 
-// The gallery helper de-duplicates names and accepts files only through the tab.
-run(`globalThis.dup = { images: ['a.jpg', 'a.jpg', '', 3] };`);
-assert.equal(run("recordImageList(dup).join(',')"), 'a.jpg');
+// The gallery helper normalises old strings, drops empty items and de-duplicates files.
+run(`globalThis.dup = { images: ['a.jpg', {name: 'A', file: 'a.jpg'}, {name: '', file: 'b.jpg'}, {name: 'bad'}, '', 3] };`);
+assert.equal(run("recordImageList(dup).map(i => i.name + ':' + i.file).join('|')"), ':a.jpg|:b.jpg');
 
-console.log('PASS: 人物头像与设定图图库渲染在设定中，旧 scene 自动迁入，移除可保存');
+console.log('PASS: 头像进入设定图图库并可命名，旧 avatar / scene 自动迁移，移除可保存');

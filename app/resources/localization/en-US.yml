@@ -86,7 +86,6 @@ records.profile_role: Role
 records.profile_save_card: Save as card
 records.profile_scene: Reference art
 records.profile_summary: Summary
-records.avatar_alt: '{name} avatar'
 records.profile_unnamed: Unnamed character
 records.profile_upload_failed: 'Image upload failed: {reason}'
 records.profile_uploading: Uploading…
@@ -1590,13 +1589,15 @@ records.tab_content: "Content"
 records.tab_gallery: "Images"
 records.tab_relations: Networks
 records.tab_more: "More"
-records.gallery_hint: Supplementary images for this setting stay with this novel.
+records.gallery_hint: Add, name and remove setting images freely — for example, call a character image Portrait. Images stay with this novel.
 records.gallery_empty: No setting images yet
 records.gallery_empty_hint: Add scene, item or world reference images.
 records.gallery_add: Add images
 records.gallery_remove: Remove
 records.gallery_count: '{count} image(s)'
 records.gallery_alt: Setting image {n}
+records.gallery_name_placeholder: Name (e.g. Portrait)
+records.gallery_name_label: Image name
 records.gallery_uploading: Uploading {current}/{total}…
 records.gallery_upload_failed: 'Image upload failed: {reason}'
 records.gallery_invalid: Choose PNG, JPEG or WebP images

@@ -153,12 +153,20 @@ class _ApiMixin:
 
         if path.startswith("/api/media/") and method == "GET":
             name = urllib.parse.unquote(path[len("/api/media/"):])
+            novel_id = store.active_novel_id() or ""
             try:
-                target, content_type = media_store.media_file(
-                    store.active_novel_id() or "", name)
+                target, content_type = media_store.media_file(novel_id, name)
             except (FileNotFoundError, OSError):
-                self._error(t('errors.file_missing', detail=name), status=404)
-                return
+                # 从角色卡导入的人物可能还引用全局角色卡图片；第一次读取时把它
+                # 复制到当前作品的 media 目录，之后作品独立保存这张图。
+                try:
+                    source, content_type = cards.image_file(name)
+                    if not novel_id:
+                        raise FileNotFoundError(name)
+                    target = media_store.adopt_file(novel_id, source)
+                except (FileNotFoundError, OSError, ValueError):
+                    self._error(t('errors.file_missing', detail=name), status=404)
+                    return
             self._send(200, target.read_bytes(), content_type)
             return
 

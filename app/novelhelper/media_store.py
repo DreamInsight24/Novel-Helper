@@ -32,7 +32,7 @@ from pathlib import Path
 
 from . import media, store
 
-__all__ = ["media_dir", "save_upload", "media_file"]
+__all__ = ["media_dir", "save_upload", "adopt_file", "media_file"]
 
 
 def media_dir(novel_id: str) -> Path:
@@ -50,6 +50,28 @@ def save_upload(novel_id: str, data_url: str, stem: str = "img") -> str:
     target.mkdir(parents=True, exist_ok=True)
     (target / name).write_bytes(content)
     return name
+
+
+def adopt_file(novel_id: str, source: Path) -> Path:
+    """Adopt an already validated local image (for example a global card image).
+
+    The original file name is kept so records imported from character cards can
+    keep referring to it.  Only the metadata-free image file is copied into the
+    novel's media directory.
+    """
+    value = source.name
+    if not value or not media.NAME_PATTERN.fullmatch(value.replace(".", "", 1)):
+        raise ValueError("invalid image data")
+    if value.rsplit(".", 1)[-1].lower() not in media.EXTENSIONS:
+        raise ValueError("invalid image data")
+    content = source.read_bytes()
+    if len(content) > media.IMAGE_LIMIT:
+        raise ValueError("invalid image data")
+    target = media_dir(novel_id) / value
+    target.parent.mkdir(parents=True, exist_ok=True)
+    if not target.is_file():
+        target.write_bytes(content)
+    return target
 
 
 def media_file(novel_id: str, name: str) -> tuple[Path, str]:

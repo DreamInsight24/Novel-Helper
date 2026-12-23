@@ -68,6 +68,13 @@ with tempfile.TemporaryDirectory(prefix='novelhelper_cards_') as runtime:
         assert cards.list_cards() == before
         assert list((store.DATA_DIR/'card_backups').glob('*/cards.json'))
         a = store.create_novel('Novel A'); store.open_novel(a['id'])
+        # Imported characters can still point at a global card image name. First read
+        # adopts the file into the novel media directory, preserving the name.
+        media_name = card['image']
+        with urlopen(base+'/api/media/'+media_name) as response:
+            assert response.headers['Content-Type'] == 'image/png' and response.read() == png
+        adopted = store.novel_data_dir(a['id'])/'media'/media_name
+        assert adopted.is_file() and adopted.read_bytes() == png
         assert cards.list_cards() == before
         assert 'cards' not in store.load_all()
         store.save('characters', {'items': [{'id': 'char', 'name': 'Novel only', 'content': 'Story'}]})

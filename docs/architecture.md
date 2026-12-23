@@ -107,7 +107,8 @@ app/novelhelper/
 - 快速删除前把完整节点、索引和展开状态保存在 `state.ui.recordEditSession`；恢复采用逐次逆序插入，遇到同名分组则保留恢复记录并提示。会话按活动小说和当前视图隔离，`renderMain()` 在视图/小说变化时清理；同页重绘、切换条目或页签保留会话。恢复记录与 WeakMap 展开状态不写 JSON，实际删除/恢复仍走原集合自动保存。
 
 - `web/records.js` 的新建入口直接调用 `newRecord()`，经 `presetsOf(coll)` / `applyPreset()` 深拷贝栏目模板；已有条目不自动补模板。分类、标签、备注与补充正文留在内容页，通用编辑器仍保留元素树结构。
-- 设定图像：`recordImageList()` 统一 `rec.images`（去重、过滤非字符串），并把旧人物的单张 `rec.scene` 迁入图库；`recordFromProfile()` 把头像是 `avatar`、设定图写进 `images`。`recordEditor()` 的页签固定为「内容 / 设定图 / 关系网 / 更多」，`recordGallery()` 在「设定图」页提供一个可多选上传、可移除的图库；上传前 `settingImageFileDataUrl()` 在浏览器里等比压缩，之后调用现有 `/api/media/upload`，文件保存在 `data/novels/<id>/media`。人物头像在详情卡头部用 `record-avatar` 显示；头像与图库都不改正文。
+- 设定图像：`recordImageList()` 统一 `rec.images` 为 `{name, file}` 数组（按文件去重、兼容旧字符串），并把旧 `rec.avatar` / `rec.scene` 以「头像」「设定图」名称迁入图库；`recordFromProfile()` 把新建人物选择的头像 / 设定图写成带名称的图库图片。`recordEditor()` 的页签固定为「内容 / 设定图 / 关系网 / 更多」，头部不再单独显示头像；`recordGallery()` 在「设定图」页提供一个可多选上传、可移除、每张带名称输入框的图库；上传前 `settingImageFileDataUrl()` 在浏览器里等比压缩，之后调用现有 `/api/media/upload`，文件保存在 `data/novels/<id>/media`。头像与图库都不改正文。
+- 角色卡图片：从卡库导入人物时，记录最初可能带着全局 `card_images/` 的文件名。`GET /api/media/<name>` 在作品 media 目录找不到时，会用 `cards.image_file()` 校验并读取全局图片，经 `media_store.adopt_file()` 按原名复制到当前作品 media 目录后再返回；`scripts/test_cards.py` 覆盖这一转移。这样角色卡导入、旧记录和刷新后的显示都不依赖卡库文件。
 - 新小说按创建模式生成初始布局：简易只开启人物档案，普通开启人物档案 + 世界设定，专家保留内置栏目；七个子栏目仍可单独开启。旧小说 `_restore_sections()` 不变；前端显示只取栏目自己的 on，父子导航仅表示视觉层级。
 - `server/_api.py::_workspace_file()` 处理 `{directory, filename, novel_id}` 新文件请求，也兼容原 path 请求；在解析真实路径后拒绝当前小说外的 workspace 路径。任意位置导出继续保留用户选择的外部路径语义。
 - `GET /api/workspace/files` 只刷新文件元数据，`refreshWorkspaceFiles()` 不替换未保存集合；返回活动小说 ID，忽略切换小说后的迟到响应。

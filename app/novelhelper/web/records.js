@@ -534,26 +534,44 @@ function characterMarkdown(profile) {
   return blocks.join('\n\n');
 }
 
-/** 基础信息 → 一条人物档案记录；头像单独存，设定图统一进入图库列表。 */
+/** 基础信息 → 一条人物档案记录；头像和设定图都进入带名称的设定图图库。 */
 function recordFromProfile(profile, def, category) {
   const rec = newRecord(def);
   rec.name = String(profile.name || '').trim() || i18n.t('records.profile_unnamed');
   rec.content = characterMarkdown(profile);
-  if (profile.avatar) rec.avatar = profile.avatar;
-  if (profile.scene) rec.images = [profile.scene];
+  const images = [];
+  if (profile.avatar) images.push({ name: i18n.t('records.profile_avatar'), file: profile.avatar });
+  if (profile.scene) images.push({ name: i18n.t('records.profile_scene'), file: profile.scene });
+  rec.images = images;
   if (category != null) rec.category = category;
   return rec;
 }
 
-/** 设定图列表；旧人物的单张 scene 会迁入 images，之后统一由图库管理。 */
+/**
+ * 设定图列表：每张为 `{name, file}`。旧人物的单张 avatar / scene 会迁入
+ * 图库；上一版只存文件名的数组也转成对象，之后统一由图库管理。
+ */
 function recordImageList(rec) {
-  const list = Array.isArray(rec.images)
-    ? Array.from(new Set(rec.images.filter(name => typeof name === 'string' && name)))
-    : [];
-  if (rec.scene) {
-    if (!list.includes(rec.scene)) list.unshift(rec.scene);
-    delete rec.scene;
-  }
+  const list = [], seen = new Set();
+  (Array.isArray(rec.images) ? rec.images : []).forEach(item => {
+    const entry = typeof item === 'string'
+      ? { name: '', file: item }
+      : (item && typeof item === 'object' && typeof item.file === 'string'
+        ? { name: String(item.name || '').slice(0, 80), file: item.file } : null);
+    if (!entry || !entry.file || seen.has(entry.file)) return;
+    seen.add(entry.file);
+    list.push(entry);
+  });
+  const legacy = (file, name) => {
+    if (typeof file !== 'string' || !file) return;
+    const existing = list.find(item => item.file === file);
+    if (existing) { if (!existing.name) existing.name = name; return; }
+    list.unshift({ name, file });
+  };
+  legacy(rec.scene, i18n.t('records.profile_scene'));
+  legacy(rec.avatar, i18n.t('records.profile_avatar'));
+  if (rec.scene) delete rec.scene;
+  if (rec.avatar) delete rec.avatar;
   rec.images = list;
   return list;
 }
@@ -811,7 +829,7 @@ function recordGallery(rec, coll) {
       label: i18n.t('common.undo'),
       onClick: () => {
         const next = recordImageList(rec);
-        if (!next.includes(removed)) next.splice(Math.min(index, next.length), 0, removed);
+        if (!next.some(item => item.file === removed.file)) next.splice(Math.min(index, next.length), 0, removed);
         touch(coll);
         draw();
       }
@@ -827,15 +845,27 @@ function recordGallery(rec, coll) {
         h('strong', { text: i18n.t('records.gallery_empty') }),
         h('p', { class: 'small muted', text: i18n.t('records.gallery_empty_hint') })));
     }
-    images.forEach((name, index) => {
+    images.forEach((image, index) => {
+      const img = h('img', {
+        src: recordImageUrl(image.file),
+        alt: image.name || i18n.t('records.gallery_alt', { n: index + 1 }), loading: 'lazy'
+      });
+      const name = h('input', {
+        type: 'text', class: 'record-gallery-name', value: image.name || '', maxlength: 80,
+        placeholder: i18n.t('records.gallery_name_placeholder'),
+        'aria-label': i18n.t('records.gallery_name_label'),
+        oninput: event => {
+          image.name = event.target.value;
+          img.alt = image.name || i18n.t('records.gallery_alt', { n: index + 1 });
+          touch(coll);
+        }
+      });
       const remove = h('button', {
         type: 'button', class: 'mini record-gallery-remove', text: i18n.t('records.gallery_remove'),
         title: i18n.t('records.gallery_remove'), 'aria-label': i18n.t('records.gallery_remove'),
         onclick: () => removeAt(index)
       });
-      grid.appendChild(h('figure', { class: 'record-gallery-item' },
-        h('img', { src: recordImageUrl(name), alt: i18n.t('records.gallery_alt', { n: index + 1 }), loading: 'lazy' }),
-        remove));
+      grid.appendChild(h('figure', { class: 'record-gallery-item' }, img, remove, name));
     });
     if (!uploading) {
       status.textContent = images.length ? i18n.t('records.gallery_count', { count: images.length }) : '';
@@ -857,7 +887,7 @@ function recordGallery(rec, coll) {
         const name = result && result.name;
         if (!name) throw new Error(i18n.t('records.gallery_invalid'));
         const images = recordImageList(rec);
-        if (!images.includes(name)) images.push(name);
+        if (!images.some(item => item.file === name)) images.push({ name: '', file: name });
         added += 1;
       } catch (error) {
         toast(i18n.t('records.gallery_upload_failed', { reason: (error && error.message) || String(error) }), 'err');
@@ -1754,23 +1784,18 @@ function markdownEditor(options) {
 function recordEditor(def, rec, onListChange, onEditorChange) {
   const coll = def.coll;
   rec.elements = rec.elements || [];
-  // 旧人物的单张 scene 设定图迁入图库；这里只改图像数据，正文保持原样。
-  const hadLegacyScene = !!rec.scene;
+  // 旧头像 / 单张 scene 设定图迁入带名称的图库；这里只改图像数据，正文保持原样。
+  const imagesBefore = JSON.stringify(rec.images);
+  const hadLegacyMedia = !!rec.scene || !!rec.avatar;
   recordImageList(rec);
-  if (hadLegacyScene) touch(coll);
+  if (hadLegacyMedia || JSON.stringify(rec.images) !== imagesBefore) touch(coll);
   const card = h('div', {class:'card record-detail'});
   const tabs = state.ui.recordTabs = state.ui.recordTabs || {};
   const tabKey = coll + ':' + rec.id, active = tabs[tabKey] || 'content';
   const title = h('input', {class:'record-name-input', value:rec.name || '', 'aria-label':i18n.t('common.name'),
     oninput:e => {rec.name=e.target.value; touch(coll); onListChange();}});
-  const head = [title, h('span', {class:'small muted', text:i18n.t('records.autosave_hint')})];
-  if (coll === 'characters' && rec.avatar) {
-    head.push(h('img', {
-      class: 'record-avatar', src: recordImageUrl(rec.avatar),
-      alt: i18n.t('records.avatar_alt', { name: recordName(rec) }), loading: 'lazy'
-    }));
-  }
-  card.appendChild(h('div', {class:'record-detail-head'}, ...head));
+  card.appendChild(h('div', {class:'record-detail-head'}, title,
+    h('span', {class:'small muted', text:i18n.t('records.autosave_hint')})));
   card.appendChild(h('div', {class:'record-tabs', role:'tablist', 'aria-label':i18n.t('records.editor_tabs')},
     ['content','gallery','relations','more'].map(tab => h('button', {role:'tab', 'aria-selected':String(active === tab), class:active === tab ? 'active' : '',
       text:i18n.t('records.tab_' + tab), onclick:() => {tabs[tabKey]=tab; onEditorChange();}}))));

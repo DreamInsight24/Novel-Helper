@@ -38,7 +38,7 @@ scripts/
   exe_smoke_test.py            # PyInstaller EXE 隔离运行验收
   test_networks.py             # 关系网集合的规范化、旧关系迁移、存取与按作品隔离
   test_thoughtmap.py           # 思维图谱积木结构、v1 / v2→v3 升级、存取与按作品隔离
-  test_record_media_ui.cjs     # 设定头像、设定图图库及旧 scene 迁移
+  test_record_media_ui.cjs     # 设定图图库、头像入图库、命名、移除及旧图像迁移
   test_record_forms.cjs        # 新建人物与头像 / 设定图写入结构
   test_readme.py               # 两份 README 与 run.bat 的一致性检查
   release_notes.py             # 从 CHANGELOG 提取 tag 对应的 Release 说明

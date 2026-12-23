@@ -48,22 +48,28 @@ run('globalThis.record = recordFromProfile(characterProfile(card), def);');
 assert.equal(run('record.name'), '林序');
 assert.equal(run('record.content.includes("## records.profile_basic")'), true);
 assert.equal(run('record.elements'), undefined, '不再写结构化字段');
-assert.equal(run('record.avatar'), 'portrait.jpg', '头像单独保存，显示在设定右上角');
-assert.equal(run('record.images.join(",")'), 'scene.jpg', '设定图进入图库');
+assert.equal(run('record.avatar'), undefined, '头像不再单独挂在记录上');
+assert.equal(run("record.images.map(i => i.name + ':' + i.file).join('|')"),
+  'records.profile_avatar:portrait.jpg|records.profile_scene:scene.jpg',
+  '头像与设定图一起进入带名称的图库');
 assert.equal(run('record.scene'), undefined, '不再写旧的单张 scene 字段');
 
 // 5. 角色卡导入走的也是同一条路径（旧调用点仍可用）
 run('globalThis.imported = recordFromCard(card, def);');
 assert.equal(run('imported.name'), '林序');
 assert.equal(run('imported.content'), run('record.content'));
-assert.equal(run('imported.images.join(",")'), 'scene.jpg');
+assert.equal(run("imported.images.map(i => i.name + ':' + i.file).join('|')"),
+  'records.profile_avatar:portrait.jpg|records.profile_scene:scene.jpg');
 
-// 6. 旧记录的单张 scene 迁入图库；重复读取保持幂等。
-run('globalThis.legacy = {id: "x", scene: "old-scene.jpg"};');
-assert.equal(run('recordImageList(legacy).join(",")'), 'old-scene.jpg');
+// 6. 旧记录的头像 / 单张 scene 迁入带名称的图库；重复读取保持幂等。
+run('globalThis.legacy = {id: "x", avatar: "old-avatar.jpg", scene: "old-scene.jpg"};');
+assert.equal(run("recordImageList(legacy).map(i => i.name + ':' + i.file).join('|')"),
+  'records.profile_avatar:old-avatar.jpg|records.profile_scene:old-scene.jpg');
+assert.equal(run('legacy.avatar'), undefined);
 assert.equal(run('legacy.scene'), undefined);
-assert.equal(run('recordImageList(legacy).join(",")'), 'old-scene.jpg', '迁移只做一次');
-run('legacy.images.push("old-scene.jpg");');
-assert.equal(run('recordImageList(legacy).join(",")'), 'old-scene.jpg', '图库不会重复同一张图');
+assert.equal(run("recordImageList(legacy).length"), 2, '迁移只做一次');
+run('legacy.images.push("old-scene.jpg"); legacy.images.push({name: "重复", file: "old-scene.jpg"});');
+assert.equal(run("recordImageList(legacy).map(i => i.file).join('|')"), 'old-avatar.jpg|old-scene.jpg',
+  '图库按文件去重，旧字符串项也能读取');
 
-console.log('PASS: 新建人物只做基础信息初始化，正文由 Markdown 生成，头像/设定图按新结构保存');
+console.log('PASS: 新建人物只做基础信息初始化，正文由 Markdown 生成，头像与设定图进入带名称的图库');

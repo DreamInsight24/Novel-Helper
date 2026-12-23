@@ -86,7 +86,6 @@ records.profile_role: 身份
 records.profile_save_card: 存为角色卡
 records.profile_scene: 设定图
 records.profile_summary: 简介
-records.avatar_alt: '{name}的头像'
 records.profile_unnamed: 未命名人物
 records.profile_upload_failed: '图片上传失败：{reason}'
 records.profile_uploading: 正在上传…
@@ -1532,13 +1531,15 @@ records.tab_content: "内容"
 records.tab_gallery: 设定图
 records.tab_relations: 关系网
 records.tab_more: "更多"
-records.gallery_hint: 这里放这条设定的补充图片；图片只保存在当前作品里。
+records.gallery_hint: 设定图可以自由添加、命名和移除；例如把人物头像那张命名为「头像」。图片只保存在当前作品里。
 records.gallery_empty: 还没有设定图
 records.gallery_empty_hint: 添加人物场景、物品外观或世界观参考图。
 records.gallery_add: 添加图片
 records.gallery_remove: 移除
 records.gallery_count: '{count} 张图片'
 records.gallery_alt: 设定图 {n}
+records.gallery_name_placeholder: 名称（例如：头像）
+records.gallery_name_label: 图片名称
 records.gallery_uploading: 正在上传 {current}/{total}…
 records.gallery_upload_failed: '图片上传失败：{reason}'
 records.gallery_invalid: 请选择 PNG、JPEG 或 WebP 图片
