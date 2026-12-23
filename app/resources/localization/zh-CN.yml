@@ -86,6 +86,7 @@ records.profile_role: 身份
 records.profile_save_card: 存为角色卡
 records.profile_scene: 设定图
 records.profile_summary: 简介
+records.avatar_alt: '{name}的头像'
 records.profile_unnamed: 未命名人物
 records.profile_upload_failed: '图片上传失败：{reason}'
 records.profile_uploading: 正在上传…
@@ -1528,8 +1529,22 @@ records.name_required: "请先填写名称。"
 records.create: "创建"
 records.editor_tabs: "设定编辑"
 records.tab_content: "内容"
+records.tab_gallery: 设定图
 records.tab_relations: 关系网
 records.tab_more: "更多"
+records.gallery_hint: 这里放这条设定的补充图片；图片只保存在当前作品里。
+records.gallery_empty: 还没有设定图
+records.gallery_empty_hint: 添加人物场景、物品外观或世界观参考图。
+records.gallery_add: 添加图片
+records.gallery_remove: 移除
+records.gallery_count: '{count} 张图片'
+records.gallery_alt: 设定图 {n}
+records.gallery_uploading: 正在上传 {current}/{total}…
+records.gallery_upload_failed: '图片上传失败：{reason}'
+records.gallery_invalid: 请选择 PNG、JPEG 或 WebP 图片
+records.gallery_too_large: 图片太大，压缩后仍然超过限制
+records.gallery_added: 已添加 {count} 张设定图
+records.gallery_removed: 已移除设定图
 records.edit_structure: "编辑字段结构"
 records.add_group: "＋ 添加信息分组"
 records.no_more_groups: "模板分组已全部添加，可在“更多”中编辑字段结构。"

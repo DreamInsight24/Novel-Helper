@@ -1709,6 +1709,20 @@ textarea.manuscript-agent-input { width: 100%; min-height: 54px; max-height: 180
 .record-detail-head { padding:18px 22px; display:flex; gap:12px; align-items:center; }
 .record-detail-head .record-name-input { border:0; padding:0; box-shadow:none; font-size:21px; font-weight:600; flex:1; min-width:0; background:transparent; }
 .record-detail-head .small { flex:none; font-size:11px; }
+.record-detail-head .record-avatar { flex:none; align-self:flex-start; width:72px; height:96px; object-fit:cover;
+  border:1px solid var(--line); border-radius:12px; background:var(--fill); }
+.record-gallery { display:grid; gap:14px; }
+.record-gallery-head { display:flex; align-items:flex-start; justify-content:space-between; gap:12px; flex-wrap:wrap; }
+.record-gallery-head p { margin:0; max-width:58ch; line-height:1.6; }
+.record-gallery-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(180px,1fr)); gap:12px; }
+.record-gallery-item { position:relative; margin:0; border:1px solid var(--line); border-radius:12px;
+  overflow:hidden; background:var(--fill); }
+.record-gallery-item img { display:block; width:100%; aspect-ratio:4 / 3; object-fit:contain; background:var(--fill); }
+.record-gallery-remove { position:absolute; top:8px; right:8px; }
+.record-gallery-empty { grid-column:1 / -1; display:flex; flex-direction:column; align-items:center; gap:4px;
+  padding:30px 18px; border:1px dashed var(--line-strong); border-radius:12px; color:var(--text-2); text-align:center; }
+.record-gallery-empty p { margin:0; }
+.record-gallery-status { margin:0; min-height:1.4em; }
 .record-tabs { padding:0 22px; display:flex; gap:22px; border-bottom:1px solid var(--line); }
 .record-tabs button { background:transparent; border:0; border-bottom:2px solid transparent; border-radius:0; color:var(--muted); padding:9px 2px; box-shadow:none; }
 .record-tabs button.active { color:var(--accent); border-bottom-color:var(--accent); }
@@ -1743,6 +1757,8 @@ textarea.manuscript-agent-input { width: 100%; min-height: 54px; max-height: 180
   .record-detail-head { padding:14px; flex-wrap:wrap; }
   .record-tab-body { padding:16px; }
   .record-relation-row { flex-wrap:wrap; }
+  .record-detail-head .record-avatar { width:56px; height:75px; }
+  .record-gallery-grid { grid-template-columns:repeat(auto-fill,minmax(140px,1fr)); }
 }
 
 .setting-metadata-basics { max-width: 900px; }

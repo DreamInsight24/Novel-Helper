@@ -496,6 +496,7 @@ function newRecord(def) {
   rec.content = '';
   rec.summary = '';
   rec.tags = [];
+  rec.images = [];
   return rec;
 }
 
@@ -533,15 +534,28 @@ function characterMarkdown(profile) {
   return blocks.join('\n\n');
 }
 
-/** 基础信息 → 一条人物档案记录；图片文件名直接挂在 avatar / scene 上。 */
+/** 基础信息 → 一条人物档案记录；头像单独存，设定图统一进入图库列表。 */
 function recordFromProfile(profile, def, category) {
   const rec = newRecord(def);
   rec.name = String(profile.name || '').trim() || i18n.t('records.profile_unnamed');
   rec.content = characterMarkdown(profile);
   if (profile.avatar) rec.avatar = profile.avatar;
-  if (profile.scene) rec.scene = profile.scene;
+  if (profile.scene) rec.images = [profile.scene];
   if (category != null) rec.category = category;
   return rec;
+}
+
+/** 设定图列表；旧人物的单张 scene 会迁入 images，之后统一由图库管理。 */
+function recordImageList(rec) {
+  const list = Array.isArray(rec.images)
+    ? Array.from(new Set(rec.images.filter(name => typeof name === 'string' && name)))
+    : [];
+  if (rec.scene) {
+    if (!list.includes(rec.scene)) list.unshift(rec.scene);
+    delete rec.scene;
+  }
+  rec.images = list;
+  return list;
 }
 
 /** 旧调用点：把角色卡直接落成人物档案（等价于用卡片当预设、立刻确认）。 */
@@ -708,6 +722,160 @@ function newCharacterPortrait(card) {
 /** 人物头像 / 设定图的地址：文件名由服务端生成，保存在当前小说的 media 目录。 */
 function recordImageUrl(name) {
   return name ? '/api/media/' + encodeURIComponent(name) : '';
+}
+
+/** 设定图图库：上传前在浏览器里等比缩小并转成 JPEG，避免超过服务端的 2MB 限制。 */
+const RECORD_GALLERY_TYPES = ['image/png', 'image/jpeg', 'image/webp'];
+const RECORD_GALLERY_DATA_LIMIT = 2700000;
+
+function settingImageFileDataUrl(file) {
+  return new Promise((resolve, reject) => {
+    if (!file || !RECORD_GALLERY_TYPES.includes(file.type)) {
+      reject(new Error(i18n.t('records.gallery_invalid')));
+      return;
+    }
+    let url = '';
+    try { url = URL.createObjectURL(file); }
+    catch (error) { reject(new Error(i18n.t('records.gallery_invalid'))); return; }
+    const failed = error => {
+      try { URL.revokeObjectURL(url); } catch (releaseError) { /* 已释放 */ }
+      reject(error);
+    };
+    const image = new Image();
+    image.onerror = () => failed(new Error(i18n.t('records.gallery_invalid')));
+    image.onload = () => {
+      const width = image.naturalWidth || 0, height = image.naturalHeight || 0;
+      if (!width || !height) { failed(new Error(i18n.t('records.gallery_invalid'))); return; }
+      const encode = maxEdge => {
+        const scale = Math.min(1, maxEdge / Math.max(width, height));
+        const w = Math.max(1, Math.round(width * scale));
+        const h = Math.max(1, Math.round(height * scale));
+        const canvas = document.createElement('canvas');
+        canvas.width = w; canvas.height = h;
+        const ctx = typeof canvas.getContext === 'function' ? canvas.getContext('2d') : null;
+        if (!ctx) throw new Error(i18n.t('records.gallery_invalid'));
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, w, h);
+        ctx.imageSmoothingEnabled = true;
+        if ('imageSmoothingQuality' in ctx) ctx.imageSmoothingQuality = 'high';
+        ctx.drawImage(image, 0, 0, w, h);
+        let quality = 0.9;
+        let data = canvas.toDataURL('image/jpeg', quality);
+        while (data.length > RECORD_GALLERY_DATA_LIMIT && quality > 0.5) {
+          quality -= 0.1;
+          data = canvas.toDataURL('image/jpeg', quality);
+        }
+        return data;
+      };
+      try {
+        let maxEdge = 1800;
+        let data = encode(maxEdge);
+        while (data.length > RECORD_GALLERY_DATA_LIMIT && maxEdge > 800) {
+          maxEdge = Math.round(maxEdge * 0.75);
+          data = encode(maxEdge);
+        }
+        if (!data || data.length > RECORD_GALLERY_DATA_LIMIT) {
+          throw new Error(i18n.t('records.gallery_too_large'));
+        }
+        try { URL.revokeObjectURL(url); } catch (releaseError) { /* 已释放 */ }
+        resolve(data);
+      } catch (error) {
+        failed(error);
+      }
+    };
+    image.src = url;
+  });
+}
+
+/** 设定图页签：图库可以自由添加 / 移除；只写入本条设定的 images，不改设定正文。 */
+function recordGallery(rec, coll) {
+  const box = h('div', { class: 'record-gallery' });
+  const grid = h('div', { class: 'record-gallery-grid' });
+  const status = h('p', { class: 'small muted record-gallery-status' });
+  const input = h('input', {
+    type: 'file', accept: 'image/png,image/jpeg,image/webp', multiple: true, hidden: true,
+    'aria-label': i18n.t('records.gallery_add')
+  });
+  const addButton = h('button', {
+    type: 'button', class: 'mini', text: i18n.t('records.gallery_add'),
+    onclick: () => input.click()
+  });
+  let uploading = false;
+
+  const removeAt = index => {
+    const images = recordImageList(rec);
+    const removed = images.splice(index, 1)[0];
+    if (!removed) return;
+    touch(coll);
+    toast(i18n.t('records.gallery_removed'), 'ok', { duration: 7000, action: {
+      label: i18n.t('common.undo'),
+      onClick: () => {
+        const next = recordImageList(rec);
+        if (!next.includes(removed)) next.splice(Math.min(index, next.length), 0, removed);
+        touch(coll);
+        draw();
+      }
+    } });
+    draw();
+  };
+
+  function draw() {
+    clear(grid);
+    const images = recordImageList(rec);
+    if (!images.length) {
+      grid.appendChild(h('div', { class: 'record-gallery-empty' },
+        h('strong', { text: i18n.t('records.gallery_empty') }),
+        h('p', { class: 'small muted', text: i18n.t('records.gallery_empty_hint') })));
+    }
+    images.forEach((name, index) => {
+      const remove = h('button', {
+        type: 'button', class: 'mini record-gallery-remove', text: i18n.t('records.gallery_remove'),
+        title: i18n.t('records.gallery_remove'), 'aria-label': i18n.t('records.gallery_remove'),
+        onclick: () => removeAt(index)
+      });
+      grid.appendChild(h('figure', { class: 'record-gallery-item' },
+        h('img', { src: recordImageUrl(name), alt: i18n.t('records.gallery_alt', { n: index + 1 }), loading: 'lazy' }),
+        remove));
+    });
+    if (!uploading) {
+      status.textContent = images.length ? i18n.t('records.gallery_count', { count: images.length }) : '';
+    }
+  }
+
+  input.addEventListener('change', async event => {
+    const files = Array.from(event.target.files || []);
+    event.target.value = '';
+    if (!files.length || uploading) return;
+    uploading = true;
+    addButton.disabled = true;
+    let added = 0;
+    for (let index = 0; index < files.length; index += 1) {
+      status.textContent = i18n.t('records.gallery_uploading', { current: index + 1, total: files.length });
+      try {
+        const dataUrl = await settingImageFileDataUrl(files[index]);
+        const result = await api('/api/media/upload', { method: 'POST', body: { data_url: dataUrl, kind: 'setting' } });
+        const name = result && result.name;
+        if (!name) throw new Error(i18n.t('records.gallery_invalid'));
+        const images = recordImageList(rec);
+        if (!images.includes(name)) images.push(name);
+        added += 1;
+      } catch (error) {
+        toast(i18n.t('records.gallery_upload_failed', { reason: (error && error.message) || String(error) }), 'err');
+      }
+    }
+    uploading = false;
+    addButton.disabled = false;
+    if (added) touch(coll);
+    draw();
+    if (added) toast(i18n.t('records.gallery_added', { count: added }), 'ok');
+  });
+
+  box.append(
+    h('div', { class: 'record-gallery-head' },
+      h('p', { class: 'small muted', text: i18n.t('records.gallery_hint') }), addButton),
+    grid, status, input);
+  draw();
+  return box;
 }
 
 /** 头像 / 设定图各一张：选图后先取景（拖动 / 缩放），确认即上传，填写区只保留文件名。 */
@@ -1586,21 +1754,33 @@ function markdownEditor(options) {
 function recordEditor(def, rec, onListChange, onEditorChange) {
   const coll = def.coll;
   rec.elements = rec.elements || [];
+  // 旧人物的单张 scene 设定图迁入图库；这里只改图像数据，正文保持原样。
+  const hadLegacyScene = !!rec.scene;
+  recordImageList(rec);
+  if (hadLegacyScene) touch(coll);
   const card = h('div', {class:'card record-detail'});
   const tabs = state.ui.recordTabs = state.ui.recordTabs || {};
   const tabKey = coll + ':' + rec.id, active = tabs[tabKey] || 'content';
   const title = h('input', {class:'record-name-input', value:rec.name || '', 'aria-label':i18n.t('common.name'),
     oninput:e => {rec.name=e.target.value; touch(coll); onListChange();}});
-  card.appendChild(h('div', {class:'record-detail-head'}, title, h('span', {class:'small muted', text:i18n.t('records.autosave_hint')})));
+  const head = [title, h('span', {class:'small muted', text:i18n.t('records.autosave_hint')})];
+  if (coll === 'characters' && rec.avatar) {
+    head.push(h('img', {
+      class: 'record-avatar', src: recordImageUrl(rec.avatar),
+      alt: i18n.t('records.avatar_alt', { name: recordName(rec) }), loading: 'lazy'
+    }));
+  }
+  card.appendChild(h('div', {class:'record-detail-head'}, ...head));
   card.appendChild(h('div', {class:'record-tabs', role:'tablist', 'aria-label':i18n.t('records.editor_tabs')},
-    ['content','relations','more'].map(tab => h('button', {role:'tab', 'aria-selected':String(active === tab), class:active === tab ? 'active' : '',
+    ['content','gallery','relations','more'].map(tab => h('button', {role:'tab', 'aria-selected':String(active === tab), class:active === tab ? 'active' : '',
       text:i18n.t('records.tab_' + tab), onclick:() => {tabs[tabKey]=tab; onEditorChange();}}))));
   const body = h('div', {class:'record-tab-body', role:'tabpanel'}); card.appendChild(body);
   const field = (label, key, rows) => h('div', {class:'field'}, h('label', {text:label}), h(rows ? 'textarea' : 'input', {
     type:rows ? null : 'text', rows:rows || null, value:rec[key] || '', 'aria-label':label,
     oninput:e => {rec[key]=e.target.value; touch(coll); if(rows) autoGrow(e.target);}
   }));
-  if (active === 'relations') body.appendChild(recordRelations(def,rec,onEditorChange));
+  if (active === 'gallery') body.appendChild(recordGallery(rec, coll));
+  else if (active === 'relations') body.appendChild(recordRelations(def,rec,onEditorChange));
   else if (active === 'more') {
     if (rec.source) body.appendChild(h('div', {class:'small muted',text:i18n.t('common.source_prefix',{source:rec.source})}));
     body.appendChild(h('div', {class:'record-more-actions'},

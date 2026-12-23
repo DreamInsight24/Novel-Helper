@@ -86,6 +86,7 @@ records.profile_role: Role
 records.profile_save_card: Save as card
 records.profile_scene: Reference art
 records.profile_summary: Summary
+records.avatar_alt: '{name} avatar'
 records.profile_unnamed: Unnamed character
 records.profile_upload_failed: 'Image upload failed: {reason}'
 records.profile_uploading: Uploading…
@@ -1586,8 +1587,22 @@ records.name_required: "Enter a name first."
 records.create: "Create"
 records.editor_tabs: "Setting editor"
 records.tab_content: "Content"
+records.tab_gallery: "Images"
 records.tab_relations: Networks
 records.tab_more: "More"
+records.gallery_hint: Supplementary images for this setting stay with this novel.
+records.gallery_empty: No setting images yet
+records.gallery_empty_hint: Add scene, item or world reference images.
+records.gallery_add: Add images
+records.gallery_remove: Remove
+records.gallery_count: '{count} image(s)'
+records.gallery_alt: Setting image {n}
+records.gallery_uploading: Uploading {current}/{total}…
+records.gallery_upload_failed: 'Image upload failed: {reason}'
+records.gallery_invalid: Choose PNG, JPEG or WebP images
+records.gallery_too_large: The image is still too large after compression
+records.gallery_added: Added {count} setting image(s)
+records.gallery_removed: Setting image removed
 records.edit_structure: "Edit field structure"
 records.add_group: "＋ Add information group"
 records.no_more_groups: "All template groups have been added. Edit the structure under More."
