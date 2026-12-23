@@ -196,7 +196,7 @@ assistant.thought_graph_deleted: Deleted thought map "{name}"
 assistant.thought_empty: (this map has no blocks yet)
 assistant.thought_graph_header: 'Map: {name} (id={id}) | {chains} groups | {blocks} blocks | {links} links'
 assistant.thought_chain_line: 'Group {n} (id={id}, at {x},{y}):'
-assistant.thought_block_line: '- [{id}] {type} | {title}'
+assistant.thought_block_line: '- [{id}] {type} | {title} ({x},{y})'
 assistant.thought_nested_line: '  - contains [{id}] {type} | {title}'
 assistant.thought_text_line: '    text: {text}'
 assistant.thought_note_line: '    supplement: {text}'
@@ -206,16 +206,18 @@ assistant.thought_block_required: Provide a block id or title
 assistant.thought_block_missing: No block matches "{ref}"
 assistant.thought_block_ambiguous: '"{ref}" matches several blocks: {names}. Use the block id.'
 assistant.thought_block_added: Added {type} block "{title}" (id={id}, in {where})
-assistant.thought_where_scene: scene "{name}"
+assistant.thought_where_scene: inside block "{name}"
+assistant.thought_where_parent: inside block "{name}"
 assistant.thought_where_new: a new block group
-assistant.thought_bad_type: 'Unknown block type: {value} (use event / scene / record / constraint / hint / note)'
-assistant.thought_place_conflict: Use only one of parent (insert into scene), chain (append to group), or after (insert after a block)
+assistant.thought_bad_type: 'Enter a block type: {value} (any text is fine; built-in types are event / scene / record / constraint / hint / note)'
+assistant.thought_place_conflict: Use only one of parent (insert into a block), chain (add to a group), or after (place beside a block)
 assistant.thought_title_required: A block title is required
 assistant.thought_record_required: Inserting a setting needs target (section key) and ref (entry name or id)
 assistant.thought_record_missing: No entry matches "{ref}" in {target}
 assistant.thought_record_ambiguous: '"{ref}" matches several settings: {names}'
-assistant.thought_scene_records_only: Only record blocks can be inserted into a scene
-assistant.thought_scene_missing: '"{ref}" is not a scene block that can hold entries'
+assistant.thought_scene_records_only: Only setting (record) entries can be inserted into a block
+assistant.thought_scene_missing: '"{ref}" is not a top-level block that can hold entries'
+assistant.thought_parent_missing: '"{ref}" is not a top-level block that can hold entries'
 assistant.thought_not_in_chain: Block "{ref}" is not in a block group
 assistant.thought_chain_missing: No block group matches "{ref}"
 assistant.thought_nothing_to_change: Nothing to change
@@ -266,12 +268,12 @@ defaults.agent.base_prompt: |-
 
   Available thought-map actions (a separate store from the relationship networks):
   - {"tool":"thought_list"}  list thought maps (id, name, group / block / link counts)
-  - {"tool":"thought_read","graph":"Main"}  read one map: groups, blocks (including settings inserted into scenes) and links
+  - {"tool":"thought_read","graph":"Main"}  read one map: groups, blocks (including settings inserted into blocks) and links
   - {"tool":"thought_add_graph","name":"Main"}; {"tool":"thought_rename_graph","graph":"Main","name":"New name"}; {"tool":"thought_delete_graph","graph":"Main"}
-  - {"tool":"thought_add_block","graph":"Main","type":"event","title":"The apothecary on a rainy night","text":"…"}  type is event / scene / record / constraint / hint / note; use "chain":"tc_…" to append to a group, "after":"tb_…" to insert after a block, or omit both for a new group
-  - {"tool":"thought_add_block","graph":"Main","type":"record","target":"characters","ref":"Liu Ruyan","text":"note","parent":"scene block id"}  insert a setting into a scene; target is a setting section key (worldmap works too), the title and category come from the setting, text is only the local supplement
+  - {"tool":"thought_add_block","graph":"Main","type":"event","title":"The apothecary on a rainy night","text":"…"}  type is any text (built-ins: event / scene / record / constraint / hint / note); use "chain":"tc_…" to add to a group, "after":"tb_…" to place beside a block, or omit both for a new group; "x"/"y" may set the position
+  - {"tool":"thought_add_block","graph":"Main","type":"record","target":"characters","ref":"Liu Ruyan","text":"note","parent":"top-level block id"}  insert a setting into any top-level block; target is a setting section key (worldmap works too), the title and category come from the setting, text is only the local supplement
   - {"tool":"thought_update_block","graph":"Main","block":"tb_…","patch":{"title":"…","text":"…","append":"…"}}  record blocks only accept text/append (title is ignored)
-  - {"tool":"thought_delete_block","graph":"Main","block":"tb_…"}; {"tool":"thought_move_block","graph":"Main","block":"tb_…","chain":"tc_…"} (or "after"; omit both for a new group)
+  - {"tool":"thought_delete_block","graph":"Main","block":"tb_…"}; {"tool":"thought_move_block","graph":"Main","block":"tb_…","chain":"tc_…"} (or "after" to place it beside a block)
   - {"tool":"thought_link","graph":"Main","from":"tb_…","to":"tb_…","type":"causes"}  fromType / toType "chain" links whole groups; {"tool":"thought_unlink","graph":"Main","edge":"tx_…"}
   Thought maps only reference setting entries; they never copy or edit the setting library.
 
@@ -2075,7 +2077,7 @@ net.migrated_name: Relationship network
 nav.networks: Relationships
 nav.thoughtmap: Thought map
 thought.title: Thought map
-thought.desc: 'Horizontal puzzle blocks: snap events, scenes, constraints and hints together into story lines. A scene block can hold setting entries, and blocks or whole groups can be linked.'
+thought.desc: 'Two-dimensional puzzle blocks: right and bottom sides protrude, left and top sides recess, and any side can be joined. Type any block type, insert setting entries into any top-level block, and link blocks or whole groups.'
 thought.maps: Maps
 thought.rail_empty: No thought maps yet.
 thought.new_graph: New thought map
@@ -2094,9 +2096,9 @@ thought.copy_suffix: ' (copy)'
 thought.rail_meta: '{groups} groups · {blocks} blocks'
 thought.map_counts: '{blocks} blocks · {groups} groups · {links} links'
 thought.empty_title: No thought maps yet
-thought.empty_desc: Create a map and piece the constraints and hints for the story together with horizontal puzzle blocks.
+thought.empty_desc: Create a map and piece the constraints and hints for the story together with two-dimensional puzzle blocks.
 thought.stage_empty_title: This map is empty
-thought.stage_empty_desc: 'Use Add block to start: place an event or a scene first, then snap more blocks after its group.'
+thought.stage_empty_desc: 'Use Add block to start: place a block in the open, then keep building with + or by dragging.'
 thought.canvas_label: Thought-map canvas
 thought.add_block: Add block
 thought.new_block: New block
@@ -2120,7 +2122,7 @@ thought.link_hint: Click a block or a group, then click the other one
 thought.unlink: Remove link
 thought.unlink_confirm: Remove this link? Both blocks/groups stay.
 thought.insert_record: Insert setting entry
-thought.remove_from_scene: Remove from scene
+thought.remove_from_scene: Move out of block
 thought.record_moved_out: Moved into a new block group
 thought.pick_record: Pick a setting entry
 thought.record_collection: Setting section
@@ -2128,7 +2130,7 @@ thought.record_supplement: Supplement in this map
 thought.record_placeholder: 'Optional: this setting''s state, motive or role in the current scene…'
 thought.record_required: Pick a setting entry
 thought.record_fixed_hint: The title and category always come from the setting entry; only the supplement is local.
-thought.record_scene_hint: A setting block inserted into a scene; its title and category come from the setting itself.
+thought.record_scene_hint: A setting inserted into a block; its title and category come from the setting itself.
 thought.record_edit_hint: Edit the setting entry itself in the library; this only adds what it means in this map.
 thought.no_records: This section has no setting entries to insert yet
 thought.no_supplement: No supplement yet
@@ -2137,17 +2139,26 @@ thought.untitled_setting: Untitled setting
 thought.missing_record: Deleted entry
 thought.fallback_label: Setting
 thought.untitled_block: Untitled block
-thought.pick_hint: Click a block or a group to inspect it; drag a block to move its whole group, drag the background to pan, scroll to zoom.
-thought.hint: Blocks snap left to right inside a group; use the + at each group's end to append, the dashed row in a scene to insert setting entries, and link lines to connect any blocks or groups.
+thought.pick_hint: Click a block or group to inspect it; drag to move the whole group, long-press one block to detach it, drag the background to pan, scroll to zoom.
+thought.hint: Drag a block to move its whole group; long-press one block to detach it. A side highlights when it is aligned to join; release to snap. Insert setting entries from the context menu or details, and use link lines for any blocks or groups.
 thought.type_event: Event
 thought.type_scene: Scene
 thought.type_record: Setting
 thought.type_constraint: Constraint
 thought.type_hint: Hint
 thought.type_note: Note
+thought.type_custom: Custom…
+thought.type_custom_placeholder: e.g. Foreshadowing / Prop / Conflict
+thought.type_required: Choose or enter a block type
+thought.type_record_reserved: 'Setting is reserved for referenced entries; use the Setting option above or pick another type name.'
+thought.detach_block: Detach from group
+thought.block_detached: Block detached; drag it elsewhere to snap it
+thought.insert_hint: Right-click or open details to insert setting entries.
+thought.record_nested_hint: A setting inserted into a block; its title and category come from the setting itself.
 thought.child_title: '{title} ({category})'
 thought.delete_block: Delete block
 thought.delete_block_confirm: Delete "{name}"? Its {count} links are removed too.
+thought.delete_block_nested_confirm: Delete "{name}"? Its {items} inserted setting blocks and {count} links are removed too.
 thought.delete_record_confirm: Delete "{name}"? Its {count} links are removed too; the setting entry itself is kept.
 thought.delete_scene: Delete scene
 thought.delete_scene_confirm: Delete scene "{name}"? Its {items} inserted setting blocks and {count} links are removed too.

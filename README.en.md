@@ -229,13 +229,13 @@ The "Relationship network" entry at the bottom of the **Settings** group replace
 
 ### Thought map
 
-"Thought map" under the **Writing** group is a separate feature, independent of the relationship networks: it plans the story from above with horizontal, Scratch-like puzzle blocks that snap events, scenes, constraints and hints into story lines. The two features share neither data nor page code.
+"Thought map" under the **Writing** group is a separate feature, independent of the relationship networks: it plans the story from above with two-dimensional, Scratch-like puzzle blocks that snap events, scenes, constraints and hints into story lines. The two features share neither data nor page code.
 
-- One novel can hold several named maps (for example "Main line", "Foreshadowing"), switched from the left list. A map is made of block groups that snap left to right; use each group's + to append more blocks, and drag the group handle to move the whole group.
-- Block types are Event / Scene / Setting / Constraint / Hint / Note. Blocks can be edited, deleted or start a group of their own, and Link connects any two blocks or whole groups with a direction and note.
-- A Scene block can hold several setting entries (characters, factions, items, world settings and so on) — for example showing which characters are in that scene. A setting block's title and category always come from the setting entry itself; only its supplement is stored in the map. Setting blocks are isolated from the relationship networks: they reference settings and never change the setting library or `networks.json`.
-- The map list supports create, rename, duplicate and delete, and collapses to an edge handle. Data lives in `data/novels/<id>/thoughtmap.json`, completely independent from `networks.json`.
-- The AI novel-management assistant can list, read and operate thought maps (create maps, add blocks, insert settings, move, link and unlink), and its map changes can be undone together with setting changes for the whole turn.
+- One novel can hold several named maps (for example "Main line", "Foreshadowing"), switched from the left list. Blocks have tabs on their right and bottom sides and notches on their left and top sides, so any side can join. Drag a group, long-press one block to detach it, and drag it near another group: the matching edges highlight when aligned, and releasing snaps and merges them. Use each group's + to add more blocks.
+- Block types Event / Scene / Constraint / Hint / Note are presets, and you can also enter any custom type. Blocks can be edited, deleted or start a group of their own, and Link connects any two blocks or whole groups with a direction and note.
+- Any top-level block can hold several setting entries (characters, factions, items, world settings and so on) — for example showing which characters are in that scene, or which factions an event involves. The insert action lives only in a block's context menu and its details panel. A setting block's title and category always come from the setting entry itself; only its supplement is stored in the map. Setting blocks are isolated from the relationship networks: they reference settings and never change the setting library or `networks.json`.
+- The map list supports create, rename, duplicate and delete, and collapses to an edge handle. Data lives in `data/novels/<id>/thoughtmap.json`, completely independent from `networks.json`. Old card or horizontal-group maps from earlier development builds upgrade automatically on read.
+- The AI novel-management assistant can list, read and operate thought maps (create maps, add blocks with custom types, insert settings, move, link and unlink), and its map changes can be undone together with setting changes for the whole turn.
 
 ### Global character cards
 

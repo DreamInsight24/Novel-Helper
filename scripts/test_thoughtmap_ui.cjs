@@ -1,5 +1,5 @@
-// Thought-map behavior without a browser: Scratch-like horizontal block chains,
-// setting entries inserted into scenes, associations and its own page.
+// Thought-map behavior without a browser: two-dimensional puzzle blocks,
+// four-side snapping, long-press detaching, custom types and its own page.
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -59,7 +59,11 @@ class SvgElement {
   }
 }
 
+const timers = [];
+let timerSeq = 0;
 const context = vm.createContext({
+  timers,
+  console,
   i18n: { t: (key, params) => key + (params ? JSON.stringify(params) : '') },
   window: { innerWidth: 1280, innerHeight: 800, addEventListener() {} },
   document: {
@@ -71,8 +75,11 @@ const context = vm.createContext({
     addEventListener() {},
     removeEventListener() {}
   },
-  setTimeout: () => 0,
-  clearTimeout() {},
+  setTimeout: (fn, ms) => { const id = ++timerSeq; timers.push({ id, fn, ms }); return id; },
+  clearTimeout: id => {
+    const index = timers.findIndex(timer => timer.id === id);
+    if (index >= 0) timers.splice(index, 1);
+  },
   requestAnimationFrame() {},
   Math, Date, JSON, Object, Array, Map, Set, Number, String, Boolean
 });
@@ -115,7 +122,7 @@ run(`
     factions: { items: [{ id: 'fa_1', name: '药堂', category: '门派', content: '' }] },
     items: { items: [] }, other: { items: [] }, worldmap: { regions: { rg_1: { name: '药堂后山' } } },
     networks: { version: 1, active: '', relations_migrated: true, graphs: [] },
-    thoughtmap: { version: 2, active: '', graphs: [] }
+    thoughtmap: { version: 3, active: '', graphs: [] }
   };
   state.ui = {};
   globalThis.all = (root, predicate = () => true) => [root, ...(root.children || [])
@@ -140,9 +147,13 @@ run(`
   globalThis.buttons = (root, text) => all(root, n => n.tag === 'button' && (text == null || n.props.text === text));
   globalThis.field = (root, name) => all(root, n => ['input', 'select', 'textarea'].includes(n.tag) && n.props.name === name)[0];
   globalThis.saveModal = () => lastModal.foot.find(n => String(n.props.class || '').includes('primary')).props.onclick();
+  globalThis.runTimers = () => {
+    const pending = timers.splice(0);
+    pending.forEach(timer => timer.fn());
+  };
 `);
 
-// ── 1. 数据：横向积木组、场景内设定、关联与复制 ────────────
+// ── 1. 数据：二维积木、任意积木内设定、关联与复制 ──────────
 run(`
   globalThis.g1 = thoughtCreateGraph({ name: '主线' });
   globalThis.scene = thoughtAddBlock(g1, { type: 'scene', title: '雨夜药堂', text: '场景说明' });
@@ -154,11 +165,18 @@ run(`
   thoughtSaveEdge(g1, { fromType: 'block', from: event.id, toType: 'block', to: constraint.id, type: '因果', directed: true });
   thoughtSaveEdge(g1, { fromType: 'chain', from: chain2.id, toType: 'block', to: event.id, type: '影响', directed: true });
 `);
-assert.equal(run('thoughtStore().version'), 2);
+assert.equal(run('thoughtStore().version'), 3);
 assert.equal(run('g1.blocks.length'), 4);
 assert.equal(run('g1.chains.length'), 2);
 assert.equal(run('g1.edges.length'), 2);
 assert.deepEqual(run('chain1.blocks'), run('[scene.id, event.id]'), '事件接在场景后面');
+assert.equal(run('scene.x'), 48);
+assert.equal(run('scene.y'), 64);
+assert.equal(run('event.x'), 288, '同一组的积木左对齐拼接');
+assert.equal(run('event.y'), 64, '左右拼装按上边对齐');
+assert.equal(run('constraint.x'), 48);
+assert.equal(run('constraint.y'), 316, '新积木组排在已有积木下方');
+assert.equal(run('thoughtBlockHeight(g1, scene)'), 156, '插入一条设定后积木变高');
 assert.equal(run('record.parent'), run('scene.id'), '设定条目插入场景');
 assert.equal(run('record.title'), '', '设定积木没有自己的标题');
 assert.equal(run('thoughtBlockMeta(record).title'), '柳如烟');
@@ -180,6 +198,17 @@ run(`
 `);
 assert.equal(run('thoughtFindEdge(g2, "block", n2.id, "block", n1.id, "呼应", false).id'), run('undirected.id'), '无向关联两端顺序不影响查找');
 assert.equal(run('g2.chains.length'), 2, '两块各自成组');
+
+// 任意顶层积木都能插入设定；类型是自由文本。
+run(`
+  globalThis.custom = thoughtAddBlock(g2, { type: '伏笔', title: '暗河', text: '不写类型也能看出' });
+  globalThis.customChild = thoughtAddBlock(g2, { type: 'record', collection: 'characters', recordId: 'ch_shen', text: '在事件里' }, { parentId: custom.id });
+`);
+assert.equal(run('custom.type'), '伏笔');
+assert.equal(run('thoughtTypeLabel(custom.type)'), '伏笔');
+assert.equal(run('customChild.parent'), run('custom.id'), '非场景积木也能插入设定');
+assert.equal(run('thoughtBlockMeta(custom).typeLabel'), '伏笔');
+run('thoughtRemoveBlock(g2, custom.id);');
 
 // 复制图谱：新 id、父子关系重映射、设定引用保留、关联端点重映射
 run(`
@@ -214,11 +243,15 @@ assert.equal(run('g3.chains.length'), 1);
 assert.equal(run('g3.chains[0].blocks.length'), 1);
 assert.equal(run('g3.edges.length'), 0);
 run('thoughtDeleteGraph(g3.id); thoughtStore().active = g1.id;');
-console.log('PASS: 横向积木组、场景内设定、块/组关联、复制与删除');
+console.log('PASS: 二维积木、任意积木内设定、自定义类型、块/组关联、复制与删除');
 
-// ── 2. 画布：拼图积木、场景内设定、关联与拖动 ──────────────
+// ── 2. 画布：四边拼图、设定、关联与拖动 ────────────────────
 run(`
   g1 = thoughtGraph(g1.id);
+  scene = thoughtFindBlock(g1, scene.id);
+  record = thoughtFindBlock(g1, record.id);
+  event = thoughtFindBlock(g1, event.id);
+  constraint = thoughtFindBlock(g1, constraint.id);
   chain1 = thoughtChainOf(g1, scene.id);
   chain2 = thoughtChainOf(g1, constraint.id);
   globalThis.changes = 0;
@@ -233,14 +266,17 @@ assert.equal(run("blocks(canvas).some(n => String(n.attrs.class).includes('kind-
 assert.equal(run("blocks(canvas).some(n => String(n.attrs.class).includes('kind-event'))"), true);
 assert.equal(run("blocks(canvas).some(n => String(n.attrs.class).includes('kind-constraint'))"), true);
 assert.equal(run("childrenOf(canvas).some(n => String(n.attrs.class).includes('kind-record'))"), true);
-assert.equal(run("thoughtBlockPath(200, 90, true).startsWith('M ') && thoughtBlockPath(200, 90, false).includes('C')"), true,
+assert.equal(run("thoughtBlockPath(240, 104).startsWith('M ') && thoughtBlockPath(240, 104).includes('C')"), true,
   '积木轮廓带凸榫与凹口');
+assert.equal(run("['left','right','top','bottom'].every(side => thoughtEdgePath(240, 104, side).startsWith('M '))"), true,
+  '四边都能高亮');
 const sceneText = run('textOf(blocks(canvas).find(n => n.dataset.block === scene.id))');
 assert.equal(sceneText.includes('雨夜药堂') && sceneText.includes('场景说明'), true);
 const childText = run('textOf(childrenOf(canvas).find(n => n.dataset.block === record.id))');
 assert.equal(childText.includes('柳如烟') && childText.includes('主角') && childText.includes('伪装学徒'), true,
   '设定积木主题固定为名称、类别与补充');
-assert.equal(run('all(canvas, n => n.tag === "g" && String(n.attrs?.class || "").split(" ").includes("thought-child-add")).length'), 1, '场景里有插入条目的行');
+assert.equal(run('all(canvas, n => n.tag === "g" && String(n.attrs?.class || "").split(" ").includes("thought-child-add")).length'), 0, '默认不显示插入行');
+assert.equal(run('all(canvas, n => n.tag === "g" && String(n.attrs?.class || "").split(" ").includes("thought-block") && String(n.attrs.class).split(" ").includes("kind-record")).length'), 1);
 
 // 点设定积木看完整信息与固定主题
 run(`
@@ -250,7 +286,7 @@ run(`
 `);
 assert.equal(run("String(childNode.attrs.class).split(' ').includes('selected')"), true);
 assert.equal(run("textOf(info).includes('柳如烟') && textOf(info).includes('伪装学徒')"), true);
-assert.equal(run("textOf(info).includes(i18n.t('thought.record_scene_hint'))"), true);
+assert.equal(run("textOf(info).includes(i18n.t('thought.record_nested_hint'))"), true);
 assert.equal(run("buttons(info, i18n.t('thought.remove_from_scene')).length"), 1, '可以移出场景');
 
 // 点积木组把手：查看整组信息
@@ -261,26 +297,30 @@ run(`
 assert.equal(run("textOf(groupInfo).includes(i18n.t('thought.group_name', { n: 2 }))"), true);
 assert.equal(run("buttons(groupInfo, i18n.t('thought.add_block')).length"), 1);
 
-// 拖动积木 = 移动整组；关联线实时更新；松手才保存
+// 长按单块取下；拖动积木 = 移动整组；关联线实时更新；松手才保存。
 run(`
   globalThis.eventNode = blocks(canvas).find(n => n.dataset.block === event.id);
   globalThis.dragChain = thoughtChainOf(g1, scene.id);
-  globalThis.oldX = dragChain.x, globalThis.oldY = dragChain.y;
+  globalThis.oldX = event.x, globalThis.oldY = event.y;
   globalThis.edgeToConstraint = links(canvas).find(n => n.dataset.from === event.id && n.dataset.to === constraint.id);
   globalThis.oldPath = all(edgeToConstraint, n => n.tag === 'path')[0].attrs.d;
   fire(eventNode, 'pointerdown', { pointerId: 1, button: 0, clientX: 100, clientY: 100, stopPropagation(){} });
+  runTimers();
+  globalThis.detachedChain = thoughtChainOf(g1, event.id);
   fire(eventNode, 'pointermove', { pointerId: 1, clientX: 180, clientY: 150, stopPropagation(){} });
 `);
-assert.equal(run('Math.round(dragChain.x - oldX)'), 80, '拖动整组积木');
-assert.equal(run('Math.round(dragChain.y - oldY)'), 50);
+assert.equal(run('Math.round(event.x - oldX)'), 80, '长按后只拖动被取下的单块');
+assert.equal(run('Math.round(event.y - oldY)'), 50);
+assert.equal(run('detachedChain.blocks.length'), 1, '长按取下后另成一组');
+assert.equal(run('dragChain.blocks.length'), 1, '原积木组保留其余积木');
 assert.notEqual(run('all(edgeToConstraint, n => n.tag === "path")[0].attrs.d'), run('oldPath'), '拖动时关联线实时更新');
 assert.equal(run('changes'), 0, '松手前不保存');
 run("fire(eventNode, 'pointerup', { pointerId: 1, clientX: 180, clientY: 150 });");
 assert.equal(run('changes'), 1);
 assert.equal(run('touched.includes("thoughtmap")'), true);
-console.log('PASS: 拼图积木画布、场景内设定积木、组把手与拖动');
+console.log('PASS: 拼图积木画布、长按取下、组把手与拖动');
 
-// ── 3. 添加积木：新建、追加到组、场景里插入设定 ─────────────
+// ── 3. 添加积木：新建、追加到组、任意积木插入设定 ───────────
 run(`
   clear(canvas);
   globalThis.canvas2 = thoughtCanvas(g1, { onChange: () => { changes += 1; } });
@@ -361,7 +401,46 @@ assert.equal(standalone.parent, '');
 assert.equal(run('thoughtBlockMeta(thoughtFindBlock(g1, g1.blocks[g1.blocks.length - 1].id)).title'), '沈砚');
 assert.equal(run("blocks(canvas2).some(n => n.dataset.block === '" + standalone.id + "')"), true,
   '单独设定积木也画在积木组里');
-console.log('PASS: 新建积木、追加到积木组、场景内插入设定与单独设定积木');
+console.log('PASS: 新建积木、追加到积木组、插入设定与单独设定积木');
+
+// 自定义类型，并在自定义类型积木里插入设定。
+run(`
+  buttons(byClass(canvas2, 'thought-tools')[0], i18n.t('thought.add_block'))[0].props.onclick();
+  globalThis.customTypeSel = field(lastModal.body, 'thought-type');
+  customTypeSel.value = '__custom'; fire(customTypeSel, 'change');
+  field(lastModal.body, 'thought-type-custom').value = '伏笔';
+  field(lastModal.body, 'thought-title').value = '暗河';
+  field(lastModal.body, 'thought-chain').value = '';
+  saveModal();
+`);
+assert.equal(run('g1.blocks[g1.blocks.length - 1].type'), '伏笔');
+assert.equal(run('g1.blocks[g1.blocks.length - 1].title'), '暗河');
+assert.equal(run("textOf(blocks(canvas2).find(n => n.dataset.block === g1.blocks[g1.blocks.length - 1].id)).includes('伏笔')"), true);
+run(`
+  globalThis.customBlock = g1.blocks[g1.blocks.length - 1];
+  globalThis.customNode = blocks(canvas2).find(n => n.dataset.block === customBlock.id);
+  fire(customNode, 'dblclick', { stopPropagation(){} });
+`);
+assert.equal(run('lastModal.title'), run("i18n.t('thought.edit_block')"));
+run(`
+  globalThis.editTypeSel = field(lastModal.body, 'thought-type');
+  editTypeSel.value = '__custom'; fire(editTypeSel, 'change');
+  field(lastModal.body, 'thought-type-custom').value = '暗线';
+  saveModal();
+`);
+assert.equal(run('customBlock.type'), '暗线', '编辑时也能自由填写类型');
+run(`
+  globalThis.customInfo = byClass(canvas2, 'thought-info')[0];
+  buttons(customInfo, i18n.t('thought.insert_record'))[0].props.onclick();
+`);
+assert.equal(run('field(lastModal.body, "thought-type")'), run('undefined'), '插入时固定为设定条目');
+run(`
+  field(lastModal.body, 'thought-record').value = 'ch_shen';
+  saveModal();
+`);
+assert.equal(run('thoughtChildren(g1, customBlock.id).length'), 1, '自定义类型积木也能插入设定');
+assert.equal(run('thoughtBlockMeta(customBlock).typeLabel'), '暗线');
+run('thoughtRemoveBlock(g1, customBlock.id);');
 
 // ── 4. 关联模式：积木↔积木、积木组↔积木组、重复拒绝、编辑与取消 ──
 run(`
@@ -437,7 +516,7 @@ run(`
   fire(menuBlock, 'contextmenu', { preventDefault(){}, stopPropagation(){}, clientX: 10, clientY: 10 });
 `);
 assert.equal(run("lastMenu.map(i => i.label).includes(i18n.t('thought.delete_block'))"), true);
-assert.equal(run("lastMenu.map(i => i.label).includes(i18n.t('thought.insert_record'))"), false, '事件积木没有插入设定入口');
+assert.equal(run("lastMenu.map(i => i.label).includes(i18n.t('thought.insert_record'))"), true, '任何顶层积木都能插入设定');
 run(`
   globalThis.edgesBeforeDelete = g1.edges.length;
   lastMenu.find(i => i.label === i18n.t('thought.delete_block')).run();
@@ -472,7 +551,70 @@ assert.equal(run('g1.blocks.some(b => b.id === constraint.id)'), false, '组里�
 assert.equal(run("toasts[toasts.length - 1].text"), run("i18n.t('thought.group_deleted')"));
 console.log('PASS: 积木与积木组右键删除');
 
-// ── 6. 页面：图谱列表、新建与切换 ─────────────────────────
+// ── 6. 吸附：对齐高亮、松手拼合、四个方向 ─────────────────
+run(`
+  globalThis.gsnap = thoughtCreateGraph({ name: '拼装演练' });
+  globalThis.snapA = thoughtAddBlock(gsnap, { type: 'event', title: '甲', text: '' });
+  globalThis.snapB = thoughtAddBlock(gsnap, { type: 'event', title: '乙', text: '' });
+  globalThis.snapCanvas = thoughtCanvas(gsnap, { onChange: () => { changes += 1; } });
+`);
+assert.equal(run('snapA.x'), 48);
+assert.equal(run('snapB.x'), 48);
+assert.equal(run('snapB.y'), run('snapA.y + 104 + 96'), '新积木组排在下方');
+run(`
+  globalThis.snapBNode = blocks(snapCanvas).filter(n => n.dataset.block === snapB.id)[0];
+  fire(snapBNode, 'pointerdown', { pointerId: 2, button: 0, clientX: 100, clientY: 100, stopPropagation(){} });
+  fire(snapBNode, 'pointermove', { pointerId: 2, clientX: 100, clientY: 24, stopPropagation(){} });
+`);
+assert.equal(run('Math.round(snapB.y)'), run('snapA.y + 104 + 20'), '松手前停在候选位置');
+assert.equal(run("String(snapBNode.attrs.class).split(' ').includes('dock-top')"), true, '下方积木的顶边高亮');
+assert.equal(run("String(blocks(snapCanvas).filter(n => n.dataset.block === snapA.id)[0].attrs.class).split(' ').includes('dock-bottom')"), true, '目标积木底边高亮');
+run("fire(snapBNode, 'pointerup', { pointerId: 2, clientX: 100, clientY: 24 });");
+assert.equal(run('gsnap.chains.length'), 1, '松手自动拼合');
+assert.equal(run('snapB.y'), run('snapA.y + 104'), '下边与上边贴合');
+assert.equal(run('thoughtChainOf(gsnap, snapA.id).blocks.includes(snapB.id)'), true);
+run(`
+  globalThis.snapC = thoughtAddBlock(gsnap, { type: 'event', title: '丙', text: '' });
+  clear(snapCanvas);
+  globalThis.snapCanvas = thoughtCanvas(gsnap, { onChange: () => { changes += 1; } });
+  globalThis.snapCNode = blocks(snapCanvas).filter(n => n.dataset.block === snapC.id)[0];
+  fire(snapCNode, 'pointerdown', { pointerId: 3, button: 0, clientX: 100, clientY: 400, stopPropagation(){} });
+  fire(snapCNode, 'pointermove', { pointerId: 3, clientX: 340, clientY: 96, stopPropagation(){} });
+`);
+assert.equal(run("String(snapCNode.attrs.class).split(' ').includes('dock-left')"), true, '右边相拼时积木左边高亮');
+assert.equal(run("String(blocks(snapCanvas).filter(n => n.dataset.block === snapA.id)[0].attrs.class).split(' ').includes('dock-right')"), true, '目标积木右边高亮');
+run("fire(snapCNode, 'pointerup', { pointerId: 3, clientX: 340, clientY: 96 });");
+assert.equal(run('gsnap.chains.length'), 1);
+assert.equal(run('snapC.x'), run('snapA.x + 240'), '左边与右边贴合');
+assert.equal(run('snapC.y'), run('snapA.y'));
+
+// 四个方向都能识别；用改坐标的方式逐个验证，避免依赖鼠标像素。
+run(`
+  globalThis.gsdir = thoughtCreateGraph({ name: '方向演练' });
+  globalThis.dirA = thoughtAddBlock(gsdir, { type: 'event', title: '甲', text: '' });
+  globalThis.dirB = thoughtAddBlock(gsdir, { type: 'event', title: '乙', text: '' });
+  globalThis.dirChain = thoughtChainOf(gsdir, dirB.id).id;
+  globalThis.dir = (x, y) => {
+    dirB.x = x; dirB.y = y;
+    return thoughtFindSnap(gsdir, dirChain);
+  };
+`);
+const dirChecks = [
+  ['右边接左边', 48 + 240 + 10, 64 + 5, 'left', 'right'],
+  ['左边接右边', 48 - 240 - 10, 64 + 5, 'right', 'left'],
+  ['下边接上边', 48 + 5, 64 + 104 + 10, 'top', 'bottom'],
+  ['上边接下边', 48 + 5, 64 - 104 - 10, 'bottom', 'top']
+];
+for (const [label, x, y, side, targetSide] of dirChecks) {
+  run('globalThis.dirSnap = dir(' + x + ', ' + y + ')');
+  assert.equal(run('dirSnap && dirSnap.side'), side, label);
+  assert.equal(run('dirSnap && dirSnap.targetSide'), targetSide, label);
+  assert.equal(run('dirSnap && dirSnap.targetBlockId'), run('dirA.id'), label);
+}
+run('thoughtDeleteGraph(gsnap.id); thoughtDeleteGraph(gsdir.id); thoughtStore().active = g1.id;');
+console.log('PASS: 四边对齐高亮、松手吸附与四个方向');
+
+// ── 7. 页面：图谱列表、新建与切换 ─────────────────────────
 run(`
   globalThis.main = h('main');
   viewThoughtmap(main);

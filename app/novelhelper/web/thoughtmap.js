@@ -17,57 +17,82 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-/* NovelHelper —— 思维图谱：横向、Scratch 式的积木拼图。
- * 每张图谱里有多条横排「积木组」（链），积木沿链从左到右拼在一起；积木可以是
- * 事件、场景、约束、提示、补充或「设定条目」。场景积木可以再插入数条设定条目
- * （它们只是引用 + 本图的文字补充）；积木或整个积木组之间都可以创建关联。
+/* NovelHelper —— 思维图谱：二维拼图积木。
+ * 每块积木都有坐标，四边都可以拼接：右边与下边凸出、左边与上边收进。
+ * 拼在一起的积木属于同一个「积木组」，移动时整组一起走；长按单块可以把它从
+ * 组里取下来。积木类型是自由文本（内置几个可选项），任何顶层的积木都可以插入
+ * 设定条目（默认不在画布上显示「插入」入口，只能通过右键或详情插入）。积木或
+ * 整个积木组之间仍然可以另建关联。
  *
  * 与关系网（networks.js）完全独立：不同的数据集合、节点模型、读写函数、画布与
  * 样式；这里插入设定条目只读取设定库的名字与类别，不会改动关系网。 */
 'use strict';
 
-const THOUGHT_WIDTH = 1000;
-const THOUGHT_HEIGHT = 620;
+const THOUGHT_WIDTH = 1200;
+const THOUGHT_HEIGHT = 760;
 const THOUGHT_BLOCK_TYPES = ['event', 'scene', 'record', 'constraint', 'hint', 'note'];
-const THOUGHT_BLOCK_W = { event: 220, scene: 308, record: 216, constraint: 184, hint: 184, note: 184 };
-const THOUGHT_BLOCK_H = { event: 98, scene: 70, record: 104, constraint: 92, hint: 92, note: 92 };
-const THOUGHT_SCENE_HEAD = 70;
-const THOUGHT_CHILD_W = 272;
+const THOUGHT_BLOCK_W = 240;
+const THOUGHT_BLOCK_H = 104;
+const THOUGHT_CHILD_W = 212;
 const THOUGHT_CHILD_H = 44;
-const THOUGHT_CHILD_GAP = 6;
-const THOUGHT_ADD_ROW_H = 28;
-const THOUGHT_TAB = 10;
+const THOUGHT_CHILD_START = 106;
+const THOUGHT_CHILD_STEP = 50;
+const THOUGHT_TAB = 12;
+const THOUGHT_TAB_Y = 52;
+const THOUGHT_TAB_X = THOUGHT_BLOCK_W / 2;
+const THOUGHT_SNAP_TOL = 26;
+const THOUGHT_ALIGN_TOL = 14;
+const THOUGHT_LONGPRESS = 420;
+const THOUGHT_BLOCK_GAP = 48;
 
 let thoughtMarkerSeq = 0;
 
 function thoughtTypeLabel(type) {
-  return i18n.t('thought.type_' + (THOUGHT_BLOCK_TYPES.includes(type) ? type : 'note'));
+  return THOUGHT_BLOCK_TYPES.includes(type) ? i18n.t('thought.type_' + type) : String(type || i18n.t('thought.type_note'));
 }
+
+function thoughtTypeKnown(type) { return THOUGHT_BLOCK_TYPES.includes(type); }
 
 function thoughtNum(value, fallback = 0) {
   const number = Number(value);
   return Number.isFinite(number) ? number : fallback;
 }
 
+function thoughtHasPosition(raw) {
+  return !!raw && raw.x !== '' && raw.x != null && raw.y !== '' && raw.y != null
+    && Number.isFinite(Number(raw.x)) && Number.isFinite(Number(raw.y));
+}
+
 function thoughtRecordKey(collection, recordId) { return String(collection || '') + ':' + String(recordId || ''); }
+
+function thoughtBlockKindClass(block) {
+  return THOUGHT_BLOCK_TYPES.includes(block.type) ? block.type : 'custom';
+}
+
+/** 画布与助手摘要共用的积木高度：基础高度 + 每插入一条设定多一行。 */
+function thoughtBlockHeight(graph, block) {
+  const count = (graph?.blocks || []).filter(item => item.parent === block.id).length;
+  return count ? THOUGHT_BLOCK_H + 2 + count * THOUGHT_CHILD_STEP : THOUGHT_BLOCK_H;
+}
 
 // ═══════════════════════════════════════════
 // 数据（state.db.thoughtmap）
 // ═══════════════════════════════════════════
 function thoughtNormalizeBlock(raw) {
   if (!raw || typeof raw !== 'object' || !raw.id) return null;
-  const type = THOUGHT_BLOCK_TYPES.includes(raw.type) ? raw.type : 'note';
+  const type = String(raw.type == null ? '' : raw.type).trim().slice(0, 80) || 'note';
   return {
     id: String(raw.id), type,
     title: type === 'record' ? '' : String(raw.title == null ? '' : raw.title).trim(),
     text: String(raw.text == null ? (raw.detail == null ? '' : raw.detail) : raw.text),
+    x: thoughtNum(raw.x), y: thoughtNum(raw.y),
     collection: type === 'record' ? String(raw.collection || '') : '',
     recordId: type === 'record' ? String(raw.recordId || '') : '',
     parent: type === 'record' ? String(raw.parent || '') : ''
   };
 }
 
-/** 版本 1 的「节点 + 详细卡片」→ 版本 2 的积木与积木组。 */
+/** 版本 1 的「节点 + 详细卡片」→ 带坐标的积木与积木组。 */
 function thoughtUpgradeLegacy(graph) {
   if (Array.isArray(graph.blocks) || !Array.isArray(graph.nodes)) return;
   const blocks = [], chains = [], seen = new Set();
@@ -75,57 +100,119 @@ function thoughtUpgradeLegacy(graph) {
     if (!node || typeof node !== 'object' || !node.id || seen.has(node.id)) return;
     seen.add(node.id);
     const kind = ['constraint', 'hint', 'note'].includes(node.kind) ? node.kind : 'note';
-    blocks.push({ id: String(node.id), type: kind, title: String(node.title || ''),
-      text: String(node.detail || ''), collection: '', recordId: '', parent: '' });
-    chains.push({ id: 'tc_' + String(node.id).slice(0, 70), blocks: [String(node.id)],
-      x: thoughtNum(node.x), y: thoughtNum(node.y) });
+    const block = { id: String(node.id), type: kind, title: String(node.title || ''),
+      text: String(node.detail || ''), x: thoughtNum(node.x), y: thoughtNum(node.y),
+      collection: '', recordId: '', parent: '' };
+    if (!thoughtHasPosition(node)) { block.x = 0; block.y = 0; }
+    blocks.push(block);
+    chains.push({ id: 'tc_' + String(node.id).slice(0, 70), blocks: [String(node.id)] });
   });
   graph.blocks = blocks;
   graph.chains = chains;
   graph.edges = (graph.edges || []).map(edge => ({ ...edge, fromType: edge.fromType || 'block', toType: edge.toType || 'block' }));
 }
 
+/** 归一化并升级一张图谱：v2 的横排坐标转成每块积木自己的坐标。 */
 function thoughtUpgradeGraph(graph) {
   graph.id = graph.id || newId('tg');
   graph.name = typeof graph.name === 'string' ? graph.name.trim() : '';
   thoughtUpgradeLegacy(graph);
+
+  const rawBlocks = Array.isArray(graph.blocks) ? graph.blocks : [];
+  const positioned = new Set();
+  rawBlocks.forEach(raw => {
+    if (raw && raw.id && !raw.parent && thoughtHasPosition(raw)) positioned.add(String(raw.id));
+  });
+  const anchors = new Map();
+  (Array.isArray(graph.chains) ? graph.chains : []).forEach(raw => {
+    if (raw && raw.id && thoughtHasPosition(raw)) {
+      anchors.set(String(raw.id), { x: thoughtNum(raw.x), y: thoughtNum(raw.y) });
+    }
+  });
+
   const seenBlocks = new Set();
-  graph.blocks = (Array.isArray(graph.blocks) ? graph.blocks : [])
+  graph.blocks = rawBlocks
     .map(thoughtNormalizeBlock)
     .filter(block => block && !seenBlocks.has(block.id) && seenBlocks.add(block.id));
   const byId = new Map(graph.blocks.map(block => [block.id, block]));
   graph.blocks.forEach(block => {
     if (!block.parent) return;
-    const scene = byId.get(block.parent);
-    if (block.type !== 'record' || !scene || scene.type !== 'scene' || scene.parent || scene.id === block.id) block.parent = '';
+    const container = byId.get(block.parent);
+    if (block.type !== 'record' || !container || container.parent || container.id === block.id) block.parent = '';
+    else { block.x = 0; block.y = 0; }
   });
-  const used = new Set(), chainIds = new Set();
-  graph.chains = (Array.isArray(graph.chains) ? graph.chains : [])
-    .filter(chain => chain && typeof chain === 'object')
-    .map(chain => {
-      const id = chain.id ? String(chain.id) : newId('tc');
-      if (chainIds.has(id)) return null;
-      chainIds.add(id);
-      const blocks = (Array.isArray(chain.blocks) ? chain.blocks : [])
-        .map(String)
-        .filter(blockId => {
-          const block = byId.get(blockId);
-          if (!block || block.parent || used.has(blockId)) return false;
-          used.add(blockId);
-          return true;
-        });
-      if (!blocks.length) return null;
-      return { id, blocks, x: thoughtNum(chain.x), y: thoughtNum(chain.y) };
-    })
-    .filter(Boolean);
+
+  const used = new Set(), chainIds = new Set(), chains = [];
+  (Array.isArray(graph.chains) ? graph.chains : []).forEach(raw => {
+    if (!raw || typeof raw !== 'object') return;
+    const id = raw.id ? String(raw.id) : newId('tc');
+    if (chainIds.has(id)) return;
+    chainIds.add(id);
+    const local = new Set();
+    const members = (Array.isArray(raw.blocks) ? raw.blocks : [])
+      .map(String)
+      .filter(blockId => {
+        const block = byId.get(blockId);
+        if (!block || block.parent || used.has(blockId) || local.has(blockId)) return false;
+        local.add(blockId);
+        return true;
+      });
+    if (!members.length) return;
+    members.forEach(blockId => used.add(blockId));
+    const chain = { id, blocks: members };
+    if (anchors.has(id)) { chain._x = anchors.get(id).x; chain._y = anchors.get(id).y; }
+    chains.push(chain);
+  });
+  graph.chains = chains;
   graph.blocks.forEach(block => {
     if (block.parent || used.has(block.id)) return;
     let id = 'tc_auto_' + block.id.slice(0, 60), suffix = 2;
     while (chainIds.has(id)) { id = 'tc_auto_' + block.id.slice(0, 60) + '_' + suffix; suffix += 1; }
     chainIds.add(id);
-    graph.chains.push({ id, blocks: [block.id], x: 48, y: 64 + graph.chains.length * 150 });
+    graph.chains.push({ id, blocks: [block.id] });
     used.add(block.id);
   });
+  graph.chains.forEach(chain => (chain.blocks || []).forEach(id => used.add(id)));
+
+  function height(block) { return thoughtBlockHeight(graph, block); }
+  const missing = new Set(graph.blocks
+    .filter(block => !block.parent && !positioned.has(block.id))
+    .map(block => block.id));
+  let bottom = 0;
+  graph.blocks.forEach(block => {
+    if (block.parent || missing.has(block.id)) return;
+    bottom = Math.max(bottom, block.y + height(block));
+  });
+
+  const place = (block, x, y) => {
+    block.x = Math.round(x * 100) / 100;
+    block.y = Math.round(y * 100) / 100;
+    missing.delete(block.id);
+    bottom = Math.max(bottom, block.y + height(block));
+  };
+
+  // v2 的横排积木组：组坐标是水平锚点，积木按旧宽度依次排开。
+  graph.chains.forEach(chain => {
+    if (chain._x == null || chain._y == null) return;
+    (chain.blocks || []).forEach((blockId, index) => {
+      const block = byId.get(blockId);
+      if (!block || !missing.has(blockId)) return;
+      place(block, chain._x + index * THOUGHT_BLOCK_W, chain._y - THOUGHT_BLOCK_H / 2);
+    });
+  });
+  // 没有位置的积木（极少数旧数据 / 损坏数据）：另起一行。
+  graph.chains.forEach(chain => {
+    (chain.blocks || []).forEach(blockId => {
+      const block = byId.get(blockId);
+      if (!block || !missing.has(blockId)) return;
+      place(block, 48, bottom + (bottom ? 96 : 64));
+    });
+  });
+  graph.blocks.forEach(block => {
+    if (!block.parent && missing.has(block.id)) place(block, 48, bottom + (bottom ? 96 : 64));
+  });
+  graph.chains.forEach(chain => { delete chain._x; delete chain._y; });
+
   const edgeIds = new Set(), signatures = new Set();
   graph.edges = (Array.isArray(graph.edges) ? graph.edges : [])
     .filter(edge => edge && typeof edge === 'object' && edge.id)
@@ -140,10 +227,8 @@ function thoughtUpgradeGraph(graph) {
       const valid = endpoint => endpoint.fromType === 'chain'
         ? graph.chains.some(chain => chain.id === endpoint.from)
         : byId.has(endpoint.from);
-      if (!valid(edge)) return false;
-      if (valid({ fromType: edge.toType, from: edge.to })) {
-        if (edge.fromType === edge.toType && edge.from === edge.to) return false;
-      } else return false;
+      if (!valid(edge) || !valid({ fromType: edge.toType, from: edge.to })) return false;
+      if (edge.fromType === edge.toType && edge.from === edge.to) return false;
       if (!edge.directed) {
         const a = edge.fromType + ':' + edge.from, b = edge.toType + ':' + edge.to;
         if (b < a) {
@@ -158,17 +243,17 @@ function thoughtUpgradeGraph(graph) {
       edgeIds.add(edge.id);
       return true;
     });
-  if (!graph.blocks) graph.blocks = [];
-  if (!graph.chains) graph.chains = [];
-  if (!graph.edges) graph.edges = [];
+  graph.blocks = graph.blocks || [];
+  graph.chains = graph.chains || [];
+  graph.edges = graph.edges || [];
 }
 
 function thoughtStore() {
   const db = state.db = state.db || {};
   let store = db.thoughtmap;
-  if (!store || typeof store !== 'object') store = db.thoughtmap = { version: 2, active: '', graphs: [] };
+  if (!store || typeof store !== 'object') store = db.thoughtmap = { version: 3, active: '', graphs: [] };
   if (!Array.isArray(store.graphs)) store.graphs = [];
-  store.version = 2;
+  store.version = 3;
   store.graphs = store.graphs.filter(graph => graph && typeof graph === 'object');
   store.graphs.forEach(thoughtUpgradeGraph);
   store.graphs = store.graphs.filter((graph, index) =>
@@ -182,7 +267,7 @@ function thoughtStore() {
 function thoughtGraph(id) { return thoughtStore().graphs.find(graph => graph.id === id) || null; }
 function thoughtActiveGraph() { return thoughtGraph(thoughtStore().active); }
 function thoughtFindBlock(graph, blockId) { return (graph?.blocks || []).find(block => block.id === blockId) || null; }
-function thoughtChildren(graph, sceneId) { return (graph?.blocks || []).filter(block => block.parent === sceneId); }
+function thoughtChildren(graph, parentId) { return (graph?.blocks || []).filter(block => block.parent === parentId); }
 function thoughtChainOf(graph, blockId) { return (graph?.chains || []).find(chain => (chain.blocks || []).includes(blockId)) || null; }
 function thoughtChainIndex(graph, chainId) {
   const index = (graph?.chains || []).findIndex(chain => chain.id === chainId);
@@ -263,53 +348,217 @@ function thoughtBlockBadge(block) {
   return block.type === 'record' && meta.category ? meta.typeLabel + ' · ' + meta.category : meta.typeLabel;
 }
 
-function thoughtNewChain(graph, y) {
-  if (y == null) {
-    const layout = thoughtLayout(graph);
-    y = layout.chains.length
-      ? Math.max(...layout.chains.map(cl => cl.chain.y + cl.bottom)) + 96
-      : 64;
+// ═══════════════════════════════════════════
+// 拼装：位置、分组、吸附
+// ═══════════════════════════════════════════
+function thoughtTopRect(graph, block) {
+  return { x: block.x, y: block.y, w: THOUGHT_BLOCK_W, h: thoughtBlockHeight(graph, block) };
+}
+
+function thoughtChainMembers(graph, chain) {
+  return (chain?.blocks || []).map(id => thoughtFindBlock(graph, id)).filter(Boolean);
+}
+
+function thoughtChainRect(graph, chain) {
+  const members = thoughtChainMembers(graph, chain);
+  if (!members.length) return null;
+  const rects = members.map(block => thoughtTopRect(graph, block));
+  const x = Math.min(...rects.map(rect => rect.x));
+  const y = Math.min(...rects.map(rect => rect.y));
+  const right = Math.max(...rects.map(rect => rect.x + rect.w));
+  const bottom = Math.max(...rects.map(rect => rect.y + rect.h));
+  return { x, y, w: right - x, h: bottom - y };
+}
+
+/** 积木组相对于每块积木的几何布局（顶排积木 + 其中插入的设定子积木）。 */
+function thoughtLayout(graph) {
+  const boxes = new Map(), chains = [];
+  (graph.chains || []).forEach(chain => {
+    const items = [];
+    (chain.blocks || []).forEach(blockId => {
+      const block = thoughtFindBlock(graph, blockId);
+      if (!block || block.parent) return;
+      const h = thoughtBlockHeight(graph, block);
+      const box = { block, chain, x: block.x, y: block.y, w: THOUGHT_BLOCK_W, h, children: [] };
+      thoughtChildren(graph, block.id).forEach((child, index) => {
+        box.children.push({ block: child, parent: box, chain,
+          x: block.x + 14, y: block.y + THOUGHT_CHILD_START + index * THOUGHT_CHILD_STEP,
+          w: THOUGHT_CHILD_W, h: THOUGHT_CHILD_H });
+      });
+      box.children.forEach(child => boxes.set(child.block.id, child));
+      boxes.set(block.id, box);
+      items.push(box);
+    });
+    if (!items.length) return;
+    const x = Math.min(...items.map(item => item.x));
+    const y = Math.min(...items.map(item => item.y));
+    const right = Math.max(...items.map(item => item.x + item.w));
+    const bottom = Math.max(...items.map(item => item.y + item.h));
+    chains.push({ chain, items, x, y, width: right - x, height: bottom - y, top: 0, bottom: bottom - y });
+  });
+  return { boxes, chains };
+}
+
+function thoughtFitPan(layout, zoom = 1) {
+  if (!layout.chains.length) return { x: 0, y: 0 };
+  const minX = Math.min(...layout.chains.map(cl => cl.x)) - 32;
+  const maxX = Math.max(...layout.chains.map(cl => cl.x + cl.width)) + 32;
+  const minY = Math.min(...layout.chains.map(cl => cl.y)) - 56;
+  const maxY = Math.max(...layout.chains.map(cl => cl.y + cl.height)) + 32;
+  return { x: THOUGHT_WIDTH / 2 - (minX + maxX) / 2 * zoom, y: THOUGHT_HEIGHT / 2 - (minY + maxY) / 2 * zoom };
+}
+
+function thoughtSpotFree(graph, x, y, w, h, ignoreBlockId) {
+  return !(graph.blocks || []).some(block => {
+    if (block.parent || block.id === ignoreBlockId) return false;
+    const rect = thoughtTopRect(graph, block);
+    return x < rect.x + rect.w - 0.5 && x + w > rect.x + 0.5
+      && y < rect.y + rect.h - 0.5 && y + h > rect.y + 0.5;
+  });
+}
+
+function thoughtFindFreePosition(graph, x, y, w, h) {
+  for (let row = 0; row < 60; row += 1) {
+    for (let col = 0; col < 30; col += 1) {
+      const left = x + col * (w + THOUGHT_BLOCK_GAP);
+      const top = y + row * (h + THOUGHT_BLOCK_GAP);
+      if (thoughtSpotFree(graph, left, top, w, h)) return { x: left, y: top };
+    }
   }
-  return { id: newId('tc'), blocks: [], x: 48, y };
+  return { x, y };
+}
+
+function thoughtBottomEdge(graph, extra) {
+  let bottom = 0;
+  (graph.blocks || []).forEach(block => {
+    if (block.parent) return;
+    bottom = Math.max(bottom, block.y + thoughtBlockHeight(graph, block));
+  });
+  if (extra) bottom = Math.max(bottom, extra.y + extra.h);
+  return bottom;
+}
+
+/** 在锚点积木的一侧找一个空位（零间距，拼上去）。 */
+function thoughtPlaceBeside(graph, anchor, sideOrder) {
+  const h = thoughtBlockHeight(graph, anchor);
+  const choices = {
+    right: { x: anchor.x + THOUGHT_BLOCK_W, y: anchor.y },
+    bottom: { x: anchor.x, y: anchor.y + h },
+    left: { x: anchor.x - THOUGHT_BLOCK_W, y: anchor.y },
+    top: { x: anchor.x, y: anchor.y - THOUGHT_BLOCK_H }
+  };
+  for (const side of (sideOrder || ['right', 'bottom', 'left', 'top'])) {
+    const spot = choices[side];
+    if (spot && thoughtSpotFree(graph, spot.x, spot.y, THOUGHT_BLOCK_W, THOUGHT_BLOCK_H)) return spot;
+  }
+  return null;
+}
+
+/** 把父积木下方连着的那一支整体平移，保证插入/移除设定后拼装不被撑坏。 */
+function thoughtShiftBottomBranch(graph, parent, oldHeight, delta) {
+  if (!delta || !parent) return;
+  const chain = thoughtChainOf(graph, parent.id);
+  if (!chain) return;
+  const members = thoughtChainMembers(graph, chain).filter(block => block.id !== parent.id);
+  if (!members.length) return;
+  const oldBottom = parent.y + oldHeight;
+  const roots = members.filter(block => Math.abs(block.y - oldBottom) <= 1.5 && Math.abs(block.x - parent.x) <= 1.5);
+  if (!roots.length) return;
+  const near = (a, b) => {
+    const ra = thoughtTopRect(graph, a), rb = thoughtTopRect(graph, b);
+    const horizontal = Math.abs(ra.y - rb.y) <= 1.5
+      && (Math.abs(ra.x + ra.w - rb.x) <= 1.5 || Math.abs(rb.x + rb.w - ra.x) <= 1.5);
+    const vertical = Math.abs(ra.x - rb.x) <= 1.5
+      && (Math.abs(ra.y + ra.h - rb.y) <= 1.5 || Math.abs(rb.y + rb.h - ra.y) <= 1.5);
+    return horizontal || vertical;
+  };
+  const wanted = new Set(roots.map(block => block.id)), queue = [...roots];
+  while (queue.length) {
+    const current = queue.shift();
+    members.forEach(other => {
+      if (wanted.has(other.id) || !near(current, other)) return;
+      wanted.add(other.id); queue.push(other);
+    });
+  }
+  members.forEach(block => { if (wanted.has(block.id)) block.y += delta; });
+}
+
+function thoughtNewChain(graph) {
+  return { id: newId('tc'), blocks: [] };
 }
 
 function thoughtAddBlock(graph, value, options) {
   options = options || {};
-  const type = THOUGHT_BLOCK_TYPES.includes(value?.type) ? value.type : 'event';
+  const type = String(value?.type == null ? '' : value.type).trim().slice(0, 80) || 'event';
   const block = {
     id: newId('tb'), type,
     title: type === 'record' ? '' : (String(value?.title || '').trim() || thoughtTypeLabel(type)),
     text: String(value?.text || ''),
+    x: 0, y: 0,
     collection: type === 'record' ? String(value?.collection || '') : '',
     recordId: type === 'record' ? String(value?.recordId || '') : '',
     parent: ''
   };
-  let parentId = options.parentId || '';
+  const parentId = options.parentId || '';
   if (parentId) {
-    const scene = thoughtFindBlock(graph, parentId);
-    if (type !== 'record' || !scene || scene.type !== 'scene' || scene.parent) return null;
-    block.parent = scene.id;
+    const parent = thoughtFindBlock(graph, parentId);
+    if (type !== 'record' || !parent || parent.parent) return null;
+    block.parent = parent.id;
+    const oldHeight = thoughtBlockHeight(graph, parent);
+    graph.blocks.push(block);
+    const newHeight = thoughtBlockHeight(graph, parent);
+    thoughtShiftBottomBranch(graph, parent, oldHeight, newHeight - oldHeight);
+    return block;
   }
-  graph.blocks.push(block);
-  if (block.parent) return block;
-  let chain = null, afterIndex = -1;
+
+  let chain = null, anchor = null;
   if (options.afterId) {
-    chain = thoughtChainOf(graph, options.afterId);
-    if (chain) afterIndex = chain.blocks.indexOf(options.afterId);
+    anchor = thoughtFindBlock(graph, options.afterId);
+    chain = anchor ? thoughtChainOf(graph, anchor.id) : null;
   } else if (options.chainId) {
     chain = graph.chains.find(item => item.id === options.chainId) || null;
+    anchor = chain ? thoughtChainMembers(graph, chain).slice(-1)[0] || null : null;
   }
-  if (!chain) chain = graph.chains[graph.chains.push(thoughtNewChain(graph)) - 1];
-  if (afterIndex >= 0) chain.blocks.splice(afterIndex + 1, 0, block.id);
-  else chain.blocks.push(block.id);
+  if (!chain) {
+    chain = thoughtNewChain(graph);
+    graph.chains.push(chain);
+  }
+
+  if (value && thoughtHasPosition(value)) {
+    block.x = thoughtNum(value.x);
+    block.y = thoughtNum(value.y);
+  } else if (anchor && options.afterId) {
+    const spot = thoughtPlaceBeside(graph, anchor, ['right', 'bottom', 'left', 'top'])
+      || thoughtPlaceBeside(graph, anchor, ['right']);
+    const fallback = spot || { x: anchor.x + THOUGHT_BLOCK_W + THOUGHT_BLOCK_GAP, y: anchor.y };
+    block.x = fallback.x; block.y = fallback.y;
+  } else if (anchor) {
+    const spot = thoughtPlaceBeside(graph, anchor, ['right', 'bottom', 'left', 'top'])
+      || thoughtPlaceBeside(graph, anchor, ['right']);
+    const fallback = spot || { x: anchor.x + THOUGHT_BLOCK_W + THOUGHT_BLOCK_GAP, y: anchor.y };
+    block.x = fallback.x; block.y = fallback.y;
+  } else {
+    const bottom = thoughtBottomEdge(graph);
+    const spot = thoughtFindFreePosition(graph, 48, bottom ? bottom + 96 : 64, THOUGHT_BLOCK_W, THOUGHT_BLOCK_H);
+    block.x = spot.x; block.y = spot.y;
+  }
+  if (!thoughtSpotFree(graph, block.x, block.y, THOUGHT_BLOCK_W, THOUGHT_BLOCK_H, block.id)) {
+    const spot = thoughtFindFreePosition(graph, block.x + THOUGHT_BLOCK_W + THOUGHT_BLOCK_GAP, block.y,
+      THOUGHT_BLOCK_W, THOUGHT_BLOCK_H);
+    block.x = spot.x; block.y = spot.y;
+  }
+  graph.blocks.push(block);
+  chain.blocks.push(block.id);
   return block;
 }
 
 function thoughtRemoveBlock(graph, blockId) {
   const block = thoughtFindBlock(graph, blockId);
   if (!block) return { blocks: 0, links: 0 };
+  const parent = block.parent ? thoughtFindBlock(graph, block.parent) : null;
+  const oldHeight = parent ? thoughtBlockHeight(graph, parent) : 0;
   const removed = new Set([block.id]);
-  if (block.type === 'scene') thoughtChildren(graph, block.id).forEach(child => removed.add(child.id));
+  thoughtChildren(graph, block.id).forEach(child => removed.add(child.id));
   const emptied = new Set();
   graph.chains.forEach(chain => {
     if ((chain.blocks || []).some(id => removed.has(id))) {
@@ -325,6 +574,10 @@ function thoughtRemoveBlock(graph, blockId) {
     || (edge.toType === 'block' && removed.has(edge.to))
     || (edge.fromType === 'chain' && emptied.has(edge.from))
     || (edge.toType === 'chain' && emptied.has(edge.to))));
+  if (parent) {
+    const newHeight = thoughtBlockHeight(graph, parent);
+    thoughtShiftBottomBranch(graph, parent, oldHeight, newHeight - oldHeight);
+  }
   return { blocks: removed.size, links: before - graph.edges.length };
 }
 
@@ -336,7 +589,7 @@ function thoughtRemoveChain(graph, chainId) {
     const block = thoughtFindBlock(graph, id);
     if (!block) return;
     removed.add(block.id);
-    if (block.type === 'scene') thoughtChildren(graph, block.id).forEach(child => removed.add(child.id));
+    thoughtChildren(graph, block.id).forEach(child => removed.add(child.id));
   });
   graph.chains = graph.chains.filter(item => item.id !== chainId);
   graph.blocks = graph.blocks.filter(block => !removed.has(block.id));
@@ -349,14 +602,134 @@ function thoughtRemoveChain(graph, chainId) {
   return { blocks: removed.size, links: before - graph.edges.length };
 }
 
+/** 把插在积木里的设定取出来，单独成为积木组。 */
 function thoughtDetachBlock(graph, blockId) {
   const block = thoughtFindBlock(graph, blockId);
   if (!block || !block.parent) return null;
+  const parent = thoughtFindBlock(graph, block.parent);
+  const oldHeight = parent ? thoughtBlockHeight(graph, parent) : 0;
   block.parent = '';
+  if (parent) {
+    const newHeight = thoughtBlockHeight(graph, parent);
+    thoughtShiftBottomBranch(graph, parent, oldHeight, newHeight - oldHeight);
+  }
+  const spot = thoughtFindFreePosition(graph,
+    (parent ? parent.x + THOUGHT_BLOCK_W + THOUGHT_BLOCK_GAP : 48),
+    parent ? parent.y : 64, THOUGHT_BLOCK_W, THOUGHT_BLOCK_H);
+  block.x = spot.x; block.y = spot.y;
   const chain = thoughtNewChain(graph);
   graph.chains.push(chain);
   chain.blocks.push(block.id);
   return chain;
+}
+
+/** 把一块积木从拼好的组里取下来，位置不变，另成一个积木组。 */
+function thoughtDetachFromGroup(graph, blockId) {
+  const block = thoughtFindBlock(graph, blockId);
+  if (!block || block.parent) return null;
+  const chain = thoughtChainOf(graph, block.id);
+  if (!chain || chain.blocks.length < 2) return null;
+  chain.blocks = chain.blocks.filter(id => id !== block.id);
+  const next = thoughtNewChain(graph);
+  graph.chains.push(next);
+  next.blocks.push(block.id);
+  return next;
+}
+
+function thoughtEdgeClean(graph) {
+  const signatures = new Set(), seen = new Set(), clean = [];
+  (graph.edges || []).forEach(edge => {
+    const valid = (type, id) => type === 'chain'
+      ? (graph.chains || []).some(chain => chain.id === id)
+      : !!thoughtFindBlock(graph, id);
+    if (!edge || !edge.id || !valid(edge.fromType, edge.from) || !valid(edge.toType, edge.to)) return;
+    if (edge.fromType === edge.toType && edge.from === edge.to) return;
+    if (!edge.directed) {
+      const a = edge.fromType + ':' + edge.from, b = edge.toType + ':' + edge.to;
+      if (b < a) {
+        [edge.fromType, edge.toType] = [edge.toType, edge.fromType];
+        [edge.from, edge.to] = [edge.to, edge.from];
+      }
+    }
+    const signature = [edge.fromType, edge.from, edge.toType, edge.to, edge.type,
+      edge.directed ? '1' : '0'].join('|');
+    if (seen.has(edge.id) || signatures.has(signature)) return;
+    seen.add(edge.id); signatures.add(signature); clean.push(edge);
+  });
+  graph.edges = clean;
+}
+
+/** 两块（组）拼上之后合成一组；原组上的关联改挂到保留的组上。 */
+function thoughtMergeGroups(graph, keepId, absorbedId) {
+  const keep = graph.chains.find(chain => chain.id === keepId);
+  const absorbed = graph.chains.find(chain => chain.id === absorbedId);
+  if (!keep || !absorbed || keep === absorbed) return keep || null;
+  keep.blocks = [...new Set([...(keep.blocks || []), ...(absorbed.blocks || [])])];
+  graph.chains = graph.chains.filter(chain => chain.id !== absorbedId);
+  (graph.edges || []).forEach(edge => {
+    if (edge.fromType === 'chain' && edge.from === absorbedId) edge.from = keepId;
+    if (edge.toType === 'chain' && edge.to === absorbedId) edge.to = keepId;
+  });
+  thoughtEdgeClean(graph);
+  return keep;
+}
+
+function thoughtSnapOverlap(a, b, dx, dy) {
+  return (a.x + dx) < (b.x + b.w) - 0.6 && (a.x + a.w + dx) > b.x + 0.6
+    && (a.y + dy) < (b.y + b.h) - 0.6 && (a.y + a.h + dy) > b.y + 0.6;
+}
+
+/** 拖动时寻找可拼接的一侧：上下左右都算，要求边对齐且间隙很小。 */
+function thoughtFindSnap(graph, movingChainId) {
+  const moving = (graph.chains || []).find(chain => chain.id === movingChainId);
+  if (!moving) return null;
+  const movingBlocks = thoughtChainMembers(graph, moving);
+  if (!movingBlocks.length) return null;
+  const movingRects = movingBlocks.map(block => thoughtTopRect(graph, block));
+  const others = [];
+  (graph.chains || []).forEach(chain => {
+    if (chain.id === movingChainId) return;
+    thoughtChainMembers(graph, chain).forEach(block => others.push({
+      chainId: chain.id, block, rect: thoughtTopRect(graph, block)
+    }));
+  });
+  if (!others.length) return null;
+  let best = null;
+  const consider = (A, sourceBlock, entry, side, targetSide, align, gap, dx, dy) => {
+    if (Math.abs(align) > THOUGHT_ALIGN_TOL || Math.abs(gap) > THOUGHT_SNAP_TOL) return;
+    for (const rect of movingRects) {
+      for (const other of others) {
+        if (thoughtSnapOverlap(rect, other.rect, dx, dy)) return;
+      }
+    }
+    const score = Math.abs(align) + Math.abs(gap);
+    if (!best || score < best.score) {
+      best = { chainId: entry.chainId, blockId: sourceBlock.id, targetBlockId: entry.block.id,
+        side, targetSide, dx, dy, score };
+    }
+  };
+  movingBlocks.forEach(block => {
+    const A = thoughtTopRect(graph, block);
+    others.forEach(entry => {
+      const B = entry.rect;
+      // A 的右边接 B 的左边
+      consider(A, block, entry, 'right', 'left', A.y - B.y, B.x - (A.x + A.w), B.x - (A.x + A.w), B.y - A.y);
+      // A 的左边接 B 的右边
+      consider(A, block, entry, 'left', 'right', A.y - B.y, (B.x + B.w) - A.x, (B.x + B.w) - A.x, B.y - A.y);
+      // A 的下边接 B 的上边
+      consider(A, block, entry, 'bottom', 'top', A.x - B.x, B.y - (A.y + A.h), B.x - A.x, B.y - (A.y + A.h));
+      // A 的上边接 B 的下边
+      consider(A, block, entry, 'top', 'bottom', A.x - B.x, (B.y + B.h) - A.y, B.x - A.x, (B.y + B.h) - A.y);
+    });
+  });
+  return best;
+}
+
+function thoughtApplySnap(graph, movingChainId, snap) {
+  const moving = (graph.chains || []).find(chain => chain.id === movingChainId);
+  if (!moving || !snap) return null;
+  thoughtChainMembers(graph, moving).forEach(block => { block.x += snap.dx; block.y += snap.dy; });
+  return thoughtMergeGroups(graph, snap.chainId, movingChainId);
 }
 
 function thoughtEndpointKey(type, id) { return String(type || 'block') + ':' + String(id || ''); }
@@ -436,7 +809,7 @@ function thoughtDuplicateGraph(id) {
   });
   copy.blocks.forEach(block => { if (block.parent) block.parent = blockIds.get(block.parent) || ''; });
   (source.chains || []).forEach(chain => {
-    const next = { ...chain, id: newId('tc'), blocks: chain.blocks.map(blockId => blockIds.get(blockId)).filter(Boolean) };
+    const next = { id: newId('tc'), blocks: chain.blocks.map(blockId => blockIds.get(blockId)).filter(Boolean) };
     chainIds.set(chain.id, next.id);
     copy.chains.push(next);
   });
@@ -454,62 +827,8 @@ function thoughtDuplicateGraph(id) {
 }
 
 // ═══════════════════════════════════════════
-// 布局与几何
+// 几何与绘制辅助
 // ═══════════════════════════════════════════
-function thoughtSceneHeight(childCount) {
-  return THOUGHT_SCENE_HEAD + childCount * (THOUGHT_CHILD_H + THOUGHT_CHILD_GAP) + THOUGHT_ADD_ROW_H + 10;
-}
-
-function thoughtBlockHeight(graph, block) {
-  if (block.type === 'scene') return thoughtSceneHeight(thoughtChildren(graph, block.id).length);
-  return THOUGHT_BLOCK_H[block.type] || THOUGHT_BLOCK_H.note;
-}
-
-/** 积木组内的相对布局：每个积木（含场景里的设定子积木）的位置与尺寸。 */
-function thoughtLayout(graph) {
-  const boxes = new Map();
-  const chains = [];
-  (graph.chains || []).forEach(chain => {
-    let offset = 0, maxHeight = 0;
-    const items = [];
-    (chain.blocks || []).forEach((blockId, index) => {
-      const block = thoughtFindBlock(graph, blockId);
-      if (!block) return;
-      const w = THOUGHT_BLOCK_W[block.type] || THOUGHT_BLOCK_W.note;
-      const h = thoughtBlockHeight(graph, block);
-      const box = { block, chain, relX: offset, relY: -h / 2, w, h, index, children: [], addRow: null };
-      if (block.type === 'scene') {
-        const children = thoughtChildren(graph, block.id);
-        children.forEach((child, childIndex) => {
-          box.children.push({ block: child, parent: box, chain,
-            relX: offset + 16, relY: box.relY + THOUGHT_SCENE_HEAD + childIndex * (THOUGHT_CHILD_H + THOUGHT_CHILD_GAP),
-            w: THOUGHT_CHILD_W, h: THOUGHT_CHILD_H });
-        });
-        box.addRow = { parent: box, chain, relX: offset + 16,
-          relY: box.relY + THOUGHT_SCENE_HEAD + children.length * (THOUGHT_CHILD_H + THOUGHT_CHILD_GAP),
-          w: THOUGHT_CHILD_W, h: THOUGHT_ADD_ROW_H };
-        box.children.forEach(child => boxes.set(child.block.id, child));
-      }
-      boxes.set(block.id, box);
-      items.push(box);
-      offset += w;
-      maxHeight = Math.max(maxHeight, h);
-    });
-    chains.push({ chain, items, width: offset, height: maxHeight, top: -maxHeight / 2, bottom: maxHeight / 2 });
-  });
-  return { boxes, chains };
-}
-
-function thoughtFitPan(layout, zoom = 1) {
-  if (!layout.chains.length) return { x: 0, y: 0 };
-  const rects = layout.chains.map(cl => ({ x: cl.chain.x, y: cl.chain.y + cl.top, w: cl.width, h: cl.height }));
-  const minX = Math.min(...rects.map(rect => rect.x)) - 24;
-  const maxX = Math.max(...rects.map(rect => rect.x + rect.w)) + 24;
-  const minY = Math.min(...rects.map(rect => rect.y)) - 44;
-  const maxY = Math.max(...rects.map(rect => rect.y + rect.h)) + 24;
-  return { x: THOUGHT_WIDTH / 2 - (minX + maxX) / 2 * zoom, y: THOUGHT_HEIGHT / 2 - (minY + maxY) / 2 * zoom };
-}
-
 function thoughtWrap(text, perLine, maxLines) {
   const clean = String(text || '').replace(/\s+/g, ' ').trim();
   if (!clean) return [''];
@@ -534,37 +853,98 @@ function thoughtWrap(text, perLine, maxLines) {
   return lines.length ? lines : [''];
 }
 
-/** 横向拼图积木的外轮廓：左边凹口、右边凸榫，像 Scratch 积木那样左右相接。 */
-function thoughtBlockPath(w, h, first) {
-  const r = 14, mid = h / 2, tab = THOUGHT_TAB;
-  let d = 'M ' + r + ' 0 H ' + (w - r) + ' Q ' + w + ' 0 ' + w + ' ' + r;
-  d += ' V ' + (mid - 8)
-    + ' C ' + (w + 5) + ' ' + (mid - 8) + ' ' + (w + tab) + ' ' + (mid - 4) + ' ' + (w + tab) + ' ' + mid
-    + ' C ' + (w + tab) + ' ' + (mid + 4) + ' ' + (w + 5) + ' ' + (mid + 8) + ' ' + w + ' ' + (mid + 8);
-  d += ' V ' + (h - r) + ' Q ' + w + ' ' + h + ' ' + (w - r) + ' ' + h + ' H ' + r
-    + ' Q 0 ' + h + ' 0 ' + (h - r);
-  if (first) {
-    d += ' V ' + r + ' Q 0 0 ' + r + ' 0 Z';
-  } else {
-    d += ' V ' + (mid + 8)
-      + ' C 4 ' + (mid + 8) + ' ' + tab + ' ' + (mid + 4) + ' ' + tab + ' ' + mid
-      + ' C ' + tab + ' ' + (mid - 4) + ' 4 ' + (mid - 8) + ' 0 ' + (mid - 8)
-      + ' V ' + r + ' Q 0 0 ' + r + ' 0 Z';
+/** 积木外形：下边和右边凸出，上边和左边收进；四边都能拼接。 */
+function thoughtBlockPath(w, h) {
+  const r = 14, tab = THOUGHT_TAB, cx = w / 2, cy = Math.min(THOUGHT_TAB_Y, h / 2), neck = 9;
+  return [
+    'M', r, 0, 'H', cx - neck,
+    'C', cx - neck, tab * 0.55, cx - 5, tab, cx, tab,
+    'C', cx + 5, tab, cx + neck, tab * 0.55, cx + neck, 0,
+    'H', w - r, 'Q', w, 0, w, r,
+    'V', cy - neck,
+    'C', w + tab * 0.55, cy - neck, w + tab, cy - 5, w + tab, cy,
+    'C', w + tab, cy + 5, w + tab * 0.55, cy + neck, w, cy + neck,
+    'V', h - r, 'Q', w, h, w - r, h,
+    'H', cx + neck,
+    'C', cx + neck, h + tab * 0.55, cx + 5, h + tab, cx, h + tab,
+    'C', cx - 5, h + tab, cx - neck, h + tab * 0.55, cx - neck, h,
+    'H', r, 'Q', 0, h, 0, h - r,
+    'V', cy + neck,
+    'C', tab * 0.55, cy + neck, tab, cy + 5, tab, cy,
+    'C', tab, cy - 5, tab * 0.55, cy - neck, 0, cy - neck,
+    'V', r, 'Q', 0, 0, r, 0, 'Z'
+  ].join(' ');
+}
+
+function thoughtEdgePath(w, h, side) {
+  const tab = THOUGHT_TAB, cx = w / 2, cy = Math.min(THOUGHT_TAB_Y, h / 2), neck = 9;
+  if (side === 'right') {
+    return ['M', w, 14, 'V', cy - neck,
+      'C', w + tab * 0.55, cy - neck, w + tab, cy - 5, w + tab, cy,
+      'C', w + tab, cy + 5, w + tab * 0.55, cy + neck, w, cy + neck, 'V', h - 14].join(' ');
   }
-  return d;
+  if (side === 'left') {
+    return ['M', 0, h - 14, 'V', cy + neck,
+      'C', tab * 0.55, cy + neck, tab, cy + 5, tab, cy,
+      'C', tab, cy - 5, tab * 0.55, cy - neck, 0, cy - neck, 'V', 14].join(' ');
+  }
+  if (side === 'top') {
+    return ['M', 14, 0, 'H', cx - neck,
+      'C', cx - neck, tab * 0.55, cx - 5, tab, cx, tab,
+      'C', cx + 5, tab, cx + neck, tab * 0.55, cx + neck, 0, 'H', w - 14].join(' ');
+  }
+  return ['M', w - 14, h, 'H', cx + neck,
+    'C', cx + neck, h + tab * 0.55, cx + 5, h + tab, cx, h + tab,
+    'C', cx - 5, h + tab, cx - neck, h + tab * 0.55, cx - neck, h, 'H', 14].join(' ');
+}
+
+function thoughtClip(text, length) {
+  const value = String(text == null ? '' : text);
+  return value.length > length ? value.slice(0, Math.max(1, length - 1)) + '…' : value;
 }
 
 // ═══════════════════════════════════════════
 // 对话框：添加 / 编辑积木，关联
 // ═══════════════════════════════════════════
+function thoughtTypeChooser(options) {
+  options = options || {};
+  const initial = String(options.value || 'event');
+  const allowRecord = options.allowRecord !== false;
+  const known = THOUGHT_BLOCK_TYPES.includes(initial);
+  const custom = !known;
+  const choices = ['event', 'scene', 'constraint', 'hint', 'note'];
+  if (allowRecord) choices.push('record');
+  const select = h('select', { name: 'thought-type', value: custom ? '__custom' : initial,
+    'aria-label': i18n.t('thought.block_type') },
+    choices.map(value => h('option', { value, text: thoughtTypeLabel(value),
+      selected: (!custom && value === initial) }))
+      .concat([h('option', { value: '__custom', text: i18n.t('thought.type_custom'),
+        selected: custom })]));
+  const input = h('input', { type: 'text', name: 'thought-type-custom', maxlength: 80,
+    value: custom ? initial : '', placeholder: i18n.t('thought.type_custom_placeholder'),
+    'aria-label': i18n.t('thought.type_custom') });
+  const row = h('div', { class: 'field thought-custom-type' },
+    h('label', { text: i18n.t('thought.type_custom') }), input);
+  const sync = () => { row.hidden = select.value !== '__custom'; };
+  select.addEventListener('change', sync);
+  sync();
+  const node = h('div', { class: 'field' },
+    h('label', { text: i18n.t('thought.block_type') }), select, row);
+  return {
+    node, select, input,
+    getType: () => select.value === '__custom' ? input.value.trim() : select.value,
+    sync
+  };
+}
+
 function thoughtBlockDialog(graph, options, done) {
   options = options || {};
   const parentId = options.parentId || '';
   const lockedType = parentId ? 'record' : '';
-  let type = lockedType || (THOUGHT_BLOCK_TYPES.includes(options.type) ? options.type : 'event');
-  const typeSelect = lockedType ? null : h('select', { name: 'thought-type', value: type,
-    'aria-label': i18n.t('thought.block_type') },
-    THOUGHT_BLOCK_TYPES.map(value => h('option', { value, text: thoughtTypeLabel(value), selected: value === type })));
+  const chooser = lockedType ? null : thoughtTypeChooser({
+    value: THOUGHT_BLOCK_TYPES.includes(options.type) ? options.type : 'event'
+  });
+  let type = lockedType || (chooser ? chooser.getType() : 'event');
   const titleInput = h('input', { type: 'text', name: 'thought-title', maxlength: 160, value: options.title || '',
     placeholder: i18n.t('thought.title_placeholder'), 'aria-label': i18n.t('thought.block_title') });
   const titleRow = h('div', { class: 'field' }, h('label', { text: i18n.t('thought.block_title') }), titleInput);
@@ -603,18 +983,23 @@ function thoughtBlockDialog(graph, options, done) {
   fillRecords();
 
   const syncType = () => {
-    if (typeSelect) type = typeSelect.value;
+    if (chooser) type = chooser.getType();
     const record = type === 'record';
     titleRow.hidden = record;
     recordRow.hidden = !record;
     textLabel.textContent = i18n.t(record ? 'thought.record_supplement' : 'thought.block_text');
     textArea.placeholder = i18n.t(record ? 'thought.record_placeholder' : 'thought.text_placeholder');
   };
-  if (typeSelect) typeSelect.addEventListener('change', syncType);
+  if (chooser) chooser.select.addEventListener('change', syncType);
   syncType();
 
   let dialog = null;
   const save = h('button', { class: 'primary', text: i18n.t('common.save'), dataset: { noclose: '1' }, onclick: () => {
+    type = lockedType || (chooser ? chooser.getType() : 'event');
+    if (!type) { toast(i18n.t('thought.type_required'), 'err'); chooser?.input.focus?.(); return; }
+    if (chooser && chooser.select.value === '__custom' && type.toLowerCase() === 'record') {
+      toast(i18n.t('thought.type_record_reserved'), 'err'); chooser.input.focus?.(); return;
+    }
     if (type === 'record') {
       if (!collectionSelect.value || !recordSelect.value) { toast(i18n.t('thought.record_required'), 'err'); recordSelect.focus?.(); return; }
     } else if (!titleInput.value.trim()) {
@@ -631,10 +1016,10 @@ function thoughtBlockDialog(graph, options, done) {
     if (done) done(block);
   } });
   dialog = modal(i18n.t(parentId ? 'thought.insert_record' : 'thought.new_block'), h('div', { class: 'thought-block-form' },
-    typeSelect ? h('div', { class: 'field' }, h('label', { text: i18n.t('thought.block_type') }), typeSelect) : null,
+    chooser ? chooser.node : null,
     titleRow, textRow, recordRow, chainRow),
     [h('button', { text: i18n.t('common.cancel'), onclick: () => dialog.close() }), save]);
-  (typeSelect ? titleInput : recordSelect).focus?.();
+  (chooser?.select || titleInput).focus?.();
   return dialog;
 }
 
@@ -661,6 +1046,7 @@ function thoughtEditBlockDialog(graph, block, done) {
     textArea.focus?.();
     return dialog;
   }
+  const chooser = thoughtTypeChooser({ value: block.type, allowRecord: false });
   const titleInput = h('input', { type: 'text', name: 'thought-title', maxlength: 160, value: block.title || '',
     placeholder: i18n.t('thought.title_placeholder') });
   const textArea = h('textarea', { name: 'thought-text', rows: 9, maxlength: 8000,
@@ -669,12 +1055,19 @@ function thoughtEditBlockDialog(graph, block, done) {
   const save = h('button', { class: 'primary', text: i18n.t('common.save'), dataset: { noclose: '1' }, onclick: () => {
     const title = titleInput.value.trim();
     if (!title) { toast(i18n.t('thought.title_required'), 'err'); titleInput.focus(); return; }
+    const type = chooser.getType();
+    if (!type) { toast(i18n.t('thought.type_required'), 'err'); chooser.input.focus?.(); return; }
+    if (chooser.select.value === '__custom' && type.toLowerCase() === 'record') {
+      toast(i18n.t('thought.type_record_reserved'), 'err'); chooser.input.focus?.(); return;
+    }
+    block.type = type;
     block.title = title;
     block.text = textArea.value;
     dialog.close();
     if (done) done(block);
   } });
   dialog = modal(i18n.t('thought.edit_block'), h('div', { class: 'thought-block-form' },
+    chooser.node,
     h('div', { class: 'field' }, h('label', { text: i18n.t('thought.block_title') }), titleInput),
     h('div', { class: 'field' }, h('label', { text: i18n.t('thought.block_text') }), textArea)),
     [h('button', { text: i18n.t('common.cancel'), onclick: () => dialog.close() }), save]);
@@ -703,7 +1096,10 @@ function thoughtCanvas(graph, options) {
   const info = h('div', { class: 'thought-info' });
   const countEl = h('span', { class: 'small muted thought-count' });
   const markerId = 'thought-arrow-' + (++thoughtMarkerSeq);
-  let svg = null, layer = null, linkPreview = null, layout = null, refreshEdges = () => {};
+  let svg = null, layer = null, linkPreview = null, refreshEdges = () => {};
+  let blockEls = new Map();
+  let chainEls = new Map();
+  let suppressClick = false;
 
   const svgNode = (tag, props = {}, ...children) => {
     const el = document.createElementNS('http://www.w3.org/2000/svg', tag);
@@ -762,15 +1158,20 @@ function thoughtCanvas(graph, options) {
   };
 
   const endpointRect = (type, id) => {
-    if (!layout) return null;
     if (type === 'chain') {
-      const cl = layout.chains.find(item => item.chain.id === id);
-      if (!cl) return null;
-      return { x: cl.chain.x, y: cl.chain.y + cl.top, w: cl.width, h: cl.height };
+      const chain = graph.chains.find(item => item.id === id);
+      return chain ? thoughtChainRect(graph, chain) : null;
     }
-    const box = layout.boxes.get(id);
-    if (!box) return null;
-    return { x: box.chain.x + box.relX, y: box.chain.y + box.relY, w: box.w, h: box.h };
+    const block = thoughtFindBlock(graph, id);
+    if (!block) return null;
+    if (block.parent) {
+      const parent = thoughtFindBlock(graph, block.parent);
+      if (!parent) return null;
+      const index = thoughtChildren(graph, parent.id).findIndex(item => item.id === block.id);
+      return { x: parent.x + 14, y: parent.y + THOUGHT_CHILD_START + Math.max(0, index) * THOUGHT_CHILD_STEP,
+        w: THOUGHT_CHILD_W, h: THOUGHT_CHILD_H };
+    }
+    return thoughtTopRect(graph, block);
   };
   const centerOf = rect => ({ x: rect.x + rect.w / 2, y: rect.y + rect.h / 2 });
   const rectAnchor = (rect, toward) => {
@@ -786,11 +1187,22 @@ function thoughtCanvas(graph, options) {
     try { return Array.from(svg?.querySelectorAll(selector) || []); } catch (error) { return []; }
   };
 
+  const clearDockHighlight = () => {
+    queryAll('.thought-block').forEach(el => {
+      el.classList.remove('dock-left', 'dock-right', 'dock-top', 'dock-bottom');
+    });
+  };
+  const showDockHighlight = snap => {
+    clearDockHighlight();
+    if (!snap) return;
+    const source = blockEls.get(snap.blockId), target = blockEls.get(snap.targetBlockId);
+    if (source) source.classList.add('dock-' + snap.side);
+    if (target) target.classList.add('dock-' + snap.targetSide);
+  };
+
   const openEdgeDialog = (from, to, existing) => {
     const source = existing ? { type: existing.fromType || 'block', id: existing.from } : from;
     const target = existing ? { type: existing.toType || 'block', id: existing.to } : to;
-    const sourceBlock = source.type === 'block' ? thoughtFindBlock(graph, source.id) : null;
-    const targetBlock = target.type === 'block' ? thoughtFindBlock(graph, target.id) : null;
     if (!thoughtEndpointValid(graph, source.type, source.id) || !thoughtEndpointValid(graph, target.type, target.id)) {
       toast(i18n.t('thought.edge_missing'), 'err'); return;
     }
@@ -858,17 +1270,18 @@ function thoughtCanvas(graph, options) {
 
   const deleteBlockDialog = block => {
     const meta = thoughtBlockMeta(block);
+    const children = thoughtChildren(graph, block.id);
+    const removedIds = new Set([block.id, ...children.map(child => child.id)]);
     const count = (graph.edges || []).filter(edge =>
-      (edge.fromType === 'block' && edge.from === block.id) || (edge.toType === 'block' && edge.to === block.id)
-      || (block.type === 'scene' && ((edge.fromType === 'block' && thoughtFindBlock(graph, edge.from)?.parent === block.id)
-        || (edge.toType === 'block' && thoughtFindBlock(graph, edge.to)?.parent === block.id)))).length;
-    const children = block.type === 'scene' ? thoughtChildren(graph, block.id).length : 0;
-    const text = block.type === 'scene'
-      ? i18n.t('thought.delete_scene_confirm', { name: meta.title, items: children, count })
-      : i18n.t(block.type === 'record' ? 'thought.delete_record_confirm' : 'thought.delete_block_confirm', { name: meta.title, count });
-    confirmDialog(i18n.t(block.type === 'scene' ? 'thought.delete_scene' : 'thought.delete_block'), text, () => {
+      (edge.fromType === 'block' && removedIds.has(edge.from)) || (edge.toType === 'block' && removedIds.has(edge.to)))
+      .length;
+    const text = children.length
+      ? i18n.t('thought.delete_block_nested_confirm', { name: meta.title, items: children.length, count })
+      : i18n.t(block.type === 'record' ? 'thought.delete_record_confirm' : 'thought.delete_block_confirm',
+        { name: meta.title, count });
+    confirmDialog(i18n.t('thought.delete_block'), text, () => {
       thoughtRemoveBlock(graph, block.id);
-      if (ui.selected === block.id) ui.selected = null;
+      if (ui.selected === block.id || removedIds.has(ui.selected)) ui.selected = null;
       thoughtTouch(); onChange(); draw();
       toast(i18n.t('thought.block_deleted'), 'ok');
     }, { confirmLabel: i18n.t('common.delete_named', { name: meta.title }), danger: true });
@@ -906,8 +1319,7 @@ function thoughtCanvas(graph, options) {
     queryAll('.thought-block').forEach(el => el.classList.toggle('selected', el.dataset.block === ui.selected));
     queryAll('.thought-chain-handle').forEach(el => el.classList.toggle('selected', el.dataset.chain === ui.selectedChain));
     queryAll('.thought-edge').forEach(el => {
-      const block = ui.selected;
-      const chain = ui.selectedChain;
+      const block = ui.selected, chain = ui.selectedChain;
       const related = (block && ((el.dataset.fromType === 'block' && el.dataset.from === block)
         || (el.dataset.toType === 'block' && el.dataset.to === block)))
         || (chain && ((el.dataset.fromType === 'chain' && el.dataset.from === chain)
@@ -941,28 +1353,37 @@ function thoughtCanvas(graph, options) {
       return;
     }
     const meta = thoughtBlockMeta(block);
+    const owner = block.parent ? null : thoughtChainOf(graph, block.id);
     const actions = [
       h('button', { class: 'mini', text: i18n.t(block.type === 'record' ? 'thought.edit_record' : 'thought.edit_block'),
         onclick: () => openEdit(block) }),
       h('button', { class: 'mini', text: i18n.t('thought.from_here_link'), onclick: () => beginLink({ type: 'block', id: block.id }) })
     ];
-    if (block.type === 'scene') {
+    if (!block.parent) {
       actions.push(h('button', { class: 'mini', text: i18n.t('thought.insert_record'), onclick: () => insertRecord(block) }));
-    }
-    if (block.type === 'record' && block.parent) {
+    } else {
       actions.push(h('button', { class: 'mini', text: i18n.t('thought.remove_from_scene'), onclick: () => {
         thoughtDetachBlock(graph, block.id);
         thoughtTouch(); onChange(); draw();
         toast(i18n.t('thought.record_moved_out'), 'ok');
       } }));
     }
+    if (owner && owner.blocks.length > 1) {
+      actions.push(h('button', { class: 'mini', text: i18n.t('thought.detach_block'), onclick: () => {
+        thoughtDetachFromGroup(graph, block.id);
+        thoughtTouch(); onChange(); draw();
+        toast(i18n.t('thought.block_detached'), 'ok');
+      } }));
+    }
     actions.push(h('button', { class: 'mini danger', text: i18n.t('thought.delete_block'), onclick: () => deleteBlockDialog(block) }));
     info.appendChild(h('div', { class: 'thought-info-head' },
-      h('span', { class: 'thought-kind-badge kind-' + block.type, text: thoughtBlockBadge(block) }),
+      h('span', { class: 'thought-kind-badge kind-' + thoughtBlockKindClass(block), text: thoughtBlockBadge(block) }),
       h('strong', { class: 'thought-info-title', text: meta.title }),
       h('div', { class: 'inline thought-info-actions' }, actions)));
     if (block.type === 'record') {
-      info.appendChild(h('div', { class: 'small muted', text: i18n.t(block.parent ? 'thought.record_scene_hint' : 'thought.record_fixed_hint') }));
+      info.appendChild(h('div', { class: 'small muted', text: i18n.t(block.parent ? 'thought.record_nested_hint' : 'thought.record_fixed_hint') }));
+    } else if (!block.parent) {
+      info.appendChild(h('div', { class: 'small muted', text: i18n.t('thought.insert_hint') }));
     }
     info.appendChild(h('div', { class: 'thought-info-detail',
       text: String(block.text || '').trim() || i18n.t(block.type === 'record' ? 'thought.no_supplement' : 'thought.no_text') }));
@@ -973,8 +1394,8 @@ function thoughtCanvas(graph, options) {
       thoughtTouch(); onChange(); draw();
     });
   }
-  function insertRecord(scene) {
-    thoughtBlockDialog(graph, { parentId: scene.id }, () => {
+  function insertRecord(container) {
+    thoughtBlockDialog(graph, { parentId: container.id }, () => {
       thoughtTouch(); onChange(); draw();
     });
   }
@@ -990,42 +1411,112 @@ function thoughtCanvas(graph, options) {
       thoughtTouch(); onChange(); draw();
     });
   }
+  function detachAndToast(block) {
+    thoughtDetachFromGroup(graph, block.id);
+    thoughtTouch(); onChange(); draw();
+    toast(i18n.t('thought.block_detached'), 'ok');
+  }
 
-  const attachChainDrag = (target, cl) => {
-    const chain = cl.chain;
-    let dragged = false, start = null;
+  /** 当前 DOM 与坐标一致时，开始一次拖拽。长按单块会把它从组里取下来。 */
+  const attachDrag = (target, chain, block) => {
+    if (!target) return;
+    let state = null;
+    const clearTimer = () => {
+      if (state?.timer) { clearTimeout(state.timer); state.timer = null; }
+    };
     const move = event => {
-      if (!start || event.pointerId !== start.pointerId) return;
-      if (!dragged && Math.hypot(event.clientX - start.clientX, event.clientY - start.clientY) < 3) return;
+      if (!state || event.pointerId !== state.pointerId) return;
       const point = virtualPoint(event);
-      dragged = true;
-      chain.x = Math.round((start.x + point.x - start.point.x) * 100) / 100;
-      chain.y = Math.round((start.y + point.y - start.point.y) * 100) / 100;
-      cl.group.setAttribute('transform', 'translate(' + chain.x + ' ' + chain.y + ')');
+      const dx = point.x - state.point.x, dy = point.y - state.point.y;
+      if (!state.moved && Math.hypot(dx, dy) > 3) {
+        state.moved = true;
+        clearTimer();
+      }
+      if (!state.moved) return;
+      state.parts.forEach(part => {
+        part.block.x = Math.round((part.x + dx) * 100) / 100;
+        part.block.y = Math.round((part.y + dy) * 100) / 100;
+        if (part.el) part.el.setAttribute('transform', 'translate(' + part.block.x + ' ' + part.block.y + ')');
+      });
+      state.extras.forEach(extra => {
+        extra.el.setAttribute('transform', 'translate(' + (extra.x + dx) + ' ' + (extra.y + dy) + ')');
+      });
       refreshEdges();
+      showDockHighlight(thoughtFindSnap(graph, state.chainId));
     };
     target.addEventListener('pointerdown', event => {
-      if (ui.linking) return;
-      if (event.button !== 0) return;
+      if (ui.linking || event.button !== 0) return;
       event.stopPropagation();
-      dragged = false;
-      start = { pointerId: event.pointerId, clientX: event.clientX, clientY: event.clientY,
-        point: virtualPoint(event), x: chain.x, y: chain.y };
+      const moving = graph.chains.find(item => item.id === chain.id);
+      if (!moving) return;
+      const parts = thoughtChainMembers(graph, moving).map(member => ({
+        block: member, x: member.x, y: member.y, el: blockEls.get(member.id)
+      })).filter(part => part.el);
+      const handleEl = chainEls.get(chain.id)?.handle;
+      const handleStart = handleEl?.getAttribute('transform') || '';
+      const extra = [];
+      if (handleEl) {
+        const match = /translate\(([-0-9.]+)[ ,]+([-0-9.]+)\)/.exec(handleStart);
+        if (match) extra.push({ el: handleEl, x: Number(match[1]), y: Number(match[2]) });
+      }
+      const addEl = chainEls.get(chain.id)?.add;
+      if (addEl) {
+        const match = /translate\(([-0-9.]+)[ ,]+([-0-9.]+)\)/.exec(addEl.getAttribute('transform') || '');
+        if (match) extra.push({ el: addEl, x: Number(match[1]), y: Number(match[2]) });
+      }
+      state = {
+        pointerId: event.pointerId, chainId: moving.id, blockId: block?.id || '',
+        point: virtualPoint(event), parts, extras: extra, moved: false, longPress: false, timer: null
+      };
+      if (block && moving.blocks.length > 1) {
+        state.timer = setTimeout(() => {
+          if (!state || state.moved) return;
+          const next = thoughtDetachFromGroup(graph, block.id);
+          if (!next) return;
+          state.chainId = next.id;
+          state.longPress = true;
+          suppressClick = true;
+          state.parts = state.parts.filter(part => part.block.id === block.id);
+          state.extras = [];
+          const part = state.parts[0];
+          if (part?.el) part.el.classList.add('thought-picked');
+        }, THOUGHT_LONGPRESS);
+      }
       target.setPointerCapture?.(event.pointerId);
     });
     target.addEventListener('pointermove', move);
     target.addEventListener('pointerup', event => {
-      if (!start || event.pointerId !== start.pointerId) return;
-      move(event); start = null;
-      if (dragged) { thoughtTouch(); onChange(); }
-      if (typeof target.releasePointerCapture === 'function' && target.hasPointerCapture?.(event.pointerId)) {
-        target.releasePointerCapture(event.pointerId);
+      if (!state || event.pointerId !== state.pointerId) return;
+      move(event);
+      const moved = state.moved, chainId = state.chainId, longPress = state.longPress;
+      clearTimer(); clearDockHighlight();
+      state = null;
+      target.releasePointerCapture?.(event.pointerId);
+      if (moved) {
+        const snap = thoughtFindSnap(graph, chainId);
+        if (snap) thoughtApplySnap(graph, chainId, snap);
       }
-      setTimeout(() => { dragged = false; }, 0);
+      if (moved || longPress) {
+        thoughtTouch(); onChange(); suppressClick = true;
+        setTimeout(() => { suppressClick = false; }, 350);
+        draw();
+      }
     });
-    target.addEventListener('pointercancel', () => { start = null; dragged = false; });
-    target.addEventListener('lostpointercapture', () => { start = null; dragged = false; });
-    return () => dragged;
+    target.addEventListener('pointercancel', () => {
+      if (!state) return;
+      const changed = state.moved || state.longPress;
+      clearTimer(); clearDockHighlight();
+      if (state.longPress) {
+        thoughtTouch(); onChange(); draw();
+      }
+      state = null;
+      if (changed) { suppressClick = true; setTimeout(() => { suppressClick = false; }, 350); }
+    });
+    target.addEventListener('lostpointercapture', () => {
+      if (!state) return;
+      clearTimer(); clearDockHighlight();
+      state = null;
+    });
   };
 
   const linkTo = endpoint => {
@@ -1049,7 +1540,10 @@ function thoughtCanvas(graph, options) {
   const draw = () => {
     clear(canvas);
     svg = null; layer = null; linkPreview = null;
-    layout = thoughtLayout(graph);
+    blockEls = new Map(); chainEls = new Map();
+    if (ui.selected && !thoughtFindBlock(graph, ui.selected)) ui.selected = null;
+    if (ui.selectedChain && !graph.chains.some(chain => chain.id === ui.selectedChain)) ui.selectedChain = null;
+    const layout = thoughtLayout(graph);
     countEl.textContent = i18n.t('thought.map_counts', {
       blocks: graph.blocks.length, groups: graph.chains.length, links: graph.edges.length
     });
@@ -1076,7 +1570,6 @@ function thoughtCanvas(graph, options) {
     const chainLayer = svgNode('g', { class: 'thought-chains' });
     layer.append(chainLayer, edgeLayer);
 
-    // ── 关联线（积木 ↔ 积木 / 积木 ↔ 积木组 / 积木组 ↔ 积木组）──
     const pairCounts = new Map(), edgeIndex = new Map();
     graph.edges.forEach(edge => {
       const pair = [thoughtEndpointKey(edge.fromType, edge.from), thoughtEndpointKey(edge.toType, edge.to)].sort().join('|');
@@ -1107,8 +1600,7 @@ function thoughtCanvas(graph, options) {
         class: 'thought-edge', 'data-edge': edge.id,
         'data-from-type': edge.fromType || 'block', 'data-to-type': edge.toType || 'block',
         'data-from': edge.from, 'data-to': edge.to, role: 'button', tabindex: '0',
-        onclick: event => { if (event) event.stopPropagation(); cancelLink();
-          openEdgeDialog(null, null, edge); },
+        onclick: event => { if (event) event.stopPropagation(); cancelLink(); openEdgeDialog(null, null, edge); },
         oncontextmenu: event => {
           event.preventDefault(); event.stopPropagation(); cancelLink();
           contextMenu([
@@ -1144,31 +1636,29 @@ function thoughtCanvas(graph, options) {
     });
     refreshEdges = () => updates.forEach(update => update());
 
-    // ── 积木与积木组 ──
-    layout.chains.forEach((cl, chainOrder) => {
+    layout.chains.forEach(cl => {
       const chain = cl.chain;
-      const group = svgNode('g', { class: 'thought-chain', 'data-chain': chain.id,
-        transform: 'translate(' + chain.x + ' ' + chain.y + ')' });
-      cl.group = group;
+      const group = svgNode('g', { class: 'thought-chain', 'data-chain': chain.id });
       chainLayer.appendChild(group);
 
       const handle = svgNode('g', {
         class: 'thought-chain-handle' + (ui.selectedChain === chain.id ? ' selected' : ''),
         'data-chain': chain.id, role: 'button', tabindex: '0',
-        'aria-label': thoughtGroupLabel(graph, chain.id)
+        'aria-label': thoughtGroupLabel(graph, chain.id),
+        transform: 'translate(' + cl.x + ' ' + (cl.y - 32) + ')'
       });
       const handleLabel = thoughtGroupLabel(graph, chain.id);
       const handleWidth = Math.max(72, handleLabel.length * 13 + 26);
-      handle.appendChild(svgNode('rect', { class: 'thought-chain-handle-shape', x: 0, y: cl.top - 30,
+      handle.appendChild(svgNode('rect', { class: 'thought-chain-handle-shape', x: 0, y: 0,
         width: handleWidth, height: 22, rx: 8 }));
       for (let i = 0; i < 3; i += 1) {
-        handle.appendChild(svgNode('circle', { class: 'thought-chain-grip', cx: 10, cy: cl.top - 24 + i * 5, r: 1.4 }));
+        handle.appendChild(svgNode('circle', { class: 'thought-chain-grip', cx: 10, cy: 6 + i * 5, r: 1.4 }));
       }
-      handle.appendChild(svgNode('text', { x: 20, y: cl.top - 15, class: 'thought-chain-handle-label' }, handleLabel));
+      handle.appendChild(svgNode('text', { x: 20, y: 15, class: 'thought-chain-handle-label' }, handleLabel));
       handle.appendChild(svgNode('title', {}, i18n.t('thought.group_handle_hint')));
-      const handleDragged = attachChainDrag(handle, cl);
+      attachDrag(handle, chain, null);
       handle.addEventListener('click', event => {
-        if (handleDragged()) return;
+        if (suppressClick) return;
         event.stopPropagation();
         if (ui.linking) { linkTo({ type: 'chain', id: chain.id }); return; }
         ui.selectedChain = chain.id; ui.selected = null; detail();
@@ -1186,38 +1676,36 @@ function thoughtCanvas(graph, options) {
       });
       group.appendChild(handle);
 
-      cl.items.forEach((box, index) => {
+      cl.items.forEach(box => {
         const block = box.block;
         const meta = thoughtBlockMeta(block);
-        const first = index === 0;
+        const kindClass = thoughtBlockKindClass(block);
         const blockGroup = svgNode('g', {
-          class: 'thought-block kind-' + block.type + (ui.selected === block.id ? ' selected' : ''),
-          'data-block': block.id, transform: 'translate(' + box.relX + ' ' + box.relY + ')',
+          class: 'thought-block kind-' + kindClass + (ui.selected === block.id ? ' selected' : ''),
+          'data-block': block.id, transform: 'translate(' + box.x + ' ' + box.y + ')',
           role: 'button', tabindex: '0', 'aria-label': thoughtBlockBadge(block) + '｜' + meta.title
         });
-        blockGroup.appendChild(svgNode('path', {
-          d: thoughtBlockPath(box.w, box.h, first), class: 'thought-block-shape'
-        }));
-        const padLeft = first ? 14 : 26, padRight = 14;
-        const inner = box.w - padLeft - padRight;
-        blockGroup.appendChild(textNode(padLeft, 19, 'thought-block-kind', thoughtBlockBadge(block)));
-        if (block.type === 'scene') {
-          const titleLines = thoughtWrap(meta.title, Math.max(8, Math.floor(inner / 13)), 1);
-          blockGroup.appendChild(textNode(padLeft, 42, 'thought-block-title', titleLines[0]));
-          const textLines = thoughtWrap(block.text || '', Math.max(10, Math.floor(inner / 10)), 1);
-          blockGroup.appendChild(textNode(padLeft, 62, 'thought-block-text', textLines[0]));
-        } else {
-          const titleLines = thoughtWrap(meta.title, Math.max(8, Math.floor(inner / 13)), 2);
-          titleLines.forEach((line, lineIndex) => blockGroup.appendChild(textNode(padLeft,
-            titleLines.length > 1 ? (lineIndex ? 56 : 40) : 42, 'thought-block-title', line)));
-          const textLines = thoughtWrap(block.text || '', Math.max(10, Math.floor(inner / 10)), 1);
-          blockGroup.appendChild(textNode(padLeft, 81, 'thought-block-text', textLines[0]));
+        blockEls.set(block.id, blockGroup);
+        blockGroup.appendChild(svgNode('path', { d: thoughtBlockPath(box.w, box.h), class: 'thought-block-shape' }));
+        ['left', 'right', 'top', 'bottom'].forEach(side => {
+          blockGroup.appendChild(svgNode('path', {
+            d: thoughtEdgePath(box.w, box.h, side), class: 'thought-dock-edge side-' + side
+          }));
+        });
+        const padLeft = 24, padRight = 18, inner = box.w - padLeft - padRight;
+        blockGroup.appendChild(textNode(padLeft, 22, 'thought-block-kind', thoughtClip(thoughtBlockBadge(block), 30)));
+        const titleLines = thoughtWrap(meta.title, Math.max(8, Math.floor(inner / 13)), 2);
+        titleLines.forEach((line, lineIndex) => blockGroup.appendChild(textNode(padLeft,
+          titleLines.length > 1 ? (lineIndex ? 60 : 44) : 45, 'thought-block-title', line)));
+        const textLines = thoughtWrap(block.text || '', Math.max(10, Math.floor(inner / 10)), 1);
+        blockGroup.appendChild(textNode(padLeft, 82, 'thought-block-text', textLines[0]));
+        blockGroup.appendChild(svgNode('title', {}, thoughtBlockBadge(block) + '｜' + meta.title + (block.text ? '\n' + block.text : '')));
+        if (box.children.length) {
+          blockGroup.appendChild(svgNode('line', { class: 'thought-child-divider', x1: 20, y1: 96, x2: box.w - 20, y2: 96 }));
         }
-        const full = thoughtBlockBadge(block) + '｜' + meta.title + (block.text ? '\n' + block.text : '');
-        blockGroup.appendChild(svgNode('title', {}, full));
-        const isDragged = attachChainDrag(blockGroup, cl);
+        attachDrag(blockGroup, chain, block);
         blockGroup.addEventListener('click', event => {
-          if (isDragged()) return;
+          if (suppressClick) return;
           if (ui.linking) { event.stopPropagation(); linkTo({ type: 'block', id: block.id }); return; }
           ui.selected = block.id; ui.selectedChain = null;
           if (event) event.stopPropagation();
@@ -1225,20 +1713,20 @@ function thoughtCanvas(graph, options) {
         });
         blockGroup.addEventListener('dblclick', event => {
           event?.stopPropagation();
-          if (isDragged()) return;
+          if (suppressClick) return;
           openEdit(block);
         });
         blockGroup.addEventListener('contextmenu', event => {
-          event.preventDefault(); event.stopPropagation(); cancelLink();
+          event.preventDefault(); event.stopPropagation();
+          if (suppressClick) return;
+          cancelLink();
           const items = [
             { label: i18n.t(block.type === 'record' ? 'thought.edit_record' : 'thought.edit_block'), run: () => openEdit(block) },
-            { label: i18n.t('thought.from_here_link'), run: () => beginLink({ type: 'block', id: block.id }) }
+            { label: i18n.t('thought.from_here_link'), run: () => beginLink({ type: 'block', id: block.id }) },
+            { label: i18n.t('thought.insert_record'), run: () => insertRecord(block) }
           ];
-          if (block.type === 'scene') items.push({ label: i18n.t('thought.insert_record'), run: () => insertRecord(block) });
-          if (block.type === 'record' && block.parent) items.push({ label: i18n.t('thought.remove_from_scene'), run: () => {
-            thoughtDetachBlock(graph, block.id); thoughtTouch(); onChange(); draw();
-            toast(i18n.t('thought.record_moved_out'), 'ok');
-          } });
+          const owner = thoughtChainOf(graph, block.id);
+          if (owner && owner.blocks.length > 1) items.push({ label: i18n.t('thought.detach_block'), run: () => detachAndToast(block) });
           items.push({ label: i18n.t('thought.delete_block'), danger: true, run: () => deleteBlockDialog(block) });
           contextMenu(items, event);
         });
@@ -1248,30 +1736,31 @@ function thoughtCanvas(graph, options) {
         });
         group.appendChild(blockGroup);
 
-        // 场景内插入的设定积木（独立的一块小积木，标题固定为设定名与类别）。
         box.children.forEach(child => {
           const childMeta = thoughtBlockMeta(child.block);
           const childGroup = svgNode('g', {
             class: 'thought-block thought-child kind-record' + (ui.selected === child.block.id ? ' selected' : ''),
-            'data-block': child.block.id, transform: 'translate(' + child.relX + ' ' + child.relY + ')',
-            role: 'button', tabindex: '0', 'aria-label': thoughtBlockBadge(child.block) + '｜' + childMeta.title
+            'data-block': child.block.id, transform: 'translate(' + (child.x - box.x) + ' ' + (child.y - box.y) + ')',
+            role: 'button', tabindex: '0', 'aria-label': i18n.t('thought.type_record') + '｜' + childMeta.title
           });
+          blockEls.set(child.block.id, childGroup);
           childGroup.appendChild(svgNode('rect', { class: 'thought-block-shape thought-child-shape',
             x: 0, y: 0, width: child.w, height: child.h, rx: 10 }));
-          childGroup.appendChild(textNode(10, 16, 'thought-child-kind', i18n.t('thought.type_record')));
-          const titleLines = thoughtWrap(childMeta.title, Math.max(8, Math.floor((child.w - 150) / 12)), 1);
-          childGroup.appendChild(textNode(52, 16, 'thought-child-title', titleLines[0]));
+          childGroup.appendChild(textNode(10, 17, 'thought-child-kind', i18n.t('thought.type_record')));
+          const childTitle = thoughtWrap(childMeta.title, Math.max(8, Math.floor((child.w - 80) / 12)), 1);
+          childGroup.appendChild(textNode(46, 17, 'thought-child-title', childTitle[0]));
           if (childMeta.category) {
-            const category = thoughtWrap(childMeta.category, Math.max(6, Math.floor(70 / 11)), 1);
-            childGroup.appendChild(textNode(child.w - 12, 16, 'thought-child-category', category[0], 'end'));
+            const category = thoughtWrap(childMeta.category, Math.max(6, Math.floor(74 / 11)), 1);
+            childGroup.appendChild(textNode(child.w - 10, 17, 'thought-child-category', category[0], 'end'));
           }
-          const textLines = thoughtWrap(child.block.text || '', Math.max(12, Math.floor((child.w - 22) / 10)), 1);
-          childGroup.appendChild(textNode(12, 34, 'thought-child-text', textLines[0]));
+          const childText = thoughtWrap(child.block.text || '', Math.max(12, Math.floor((child.w - 20) / 10)), 1);
+          childGroup.appendChild(textNode(10, 35, 'thought-child-text', childText[0]));
           childGroup.appendChild(svgNode('title', {}, i18n.t('thought.child_title', {
             title: childMeta.title, category: childMeta.category
           }) + (child.block.text ? '\n' + child.block.text : '')));
           childGroup.addEventListener('pointerdown', event => event.stopPropagation());
           childGroup.addEventListener('click', event => {
+            if (suppressClick) return;
             if (ui.linking) { event.stopPropagation(); linkTo({ type: 'block', id: child.block.id }); return; }
             event.stopPropagation(); ui.selected = child.block.id; ui.selectedChain = null; detail();
           });
@@ -1292,28 +1781,13 @@ function thoughtCanvas(graph, options) {
             if (event.key === 'Enter') { event.preventDefault(); ui.selected = child.block.id; detail(); }
             if (event.key === ' ') { event.preventDefault(); openEdit(child.block); }
           });
-          group.appendChild(childGroup);
+          blockGroup.appendChild(childGroup);
         });
-        if (box.addRow) {
-          const addRow = svgNode('g', {
-            class: 'thought-child-add', 'data-scene': block.id, role: 'button', tabindex: '0',
-            transform: 'translate(' + box.addRow.relX + ' ' + box.addRow.relY + ')',
-            'aria-label': i18n.t('thought.insert_record')
-          });
-          addRow.appendChild(svgNode('rect', { class: 'thought-child-add-shape', x: 0, y: 0,
-            width: box.addRow.w, height: box.addRow.h, rx: 9 }));
-          addRow.appendChild(svgNode('text', { x: box.addRow.w / 2, y: 19, 'text-anchor': 'middle', class: 'thought-child-add-label' },
-            i18n.t('thought.insert_record')));
-          addRow.addEventListener('click', event => { event.stopPropagation(); insertRecord(block); });
-          addRow.addEventListener('keydown', event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); insertRecord(block); } });
-          addRow.addEventListener('pointerdown', event => event.stopPropagation());
-          group.appendChild(addRow);
-        }
       });
 
       const addButton = svgNode('g', {
         class: 'thought-chain-add', 'data-chain': chain.id, role: 'button', tabindex: '0',
-        transform: 'translate(' + (cl.width + 20) + ' 0)', 'aria-label': i18n.t('thought.add_block')
+        transform: 'translate(' + (cl.x + cl.width + 20) + ' ' + (cl.y + 18) + ')', 'aria-label': i18n.t('thought.add_block')
       });
       addButton.appendChild(svgNode('circle', { class: 'thought-chain-add-shape', cx: 0, cy: 0, r: 13 }));
       addButton.appendChild(svgNode('path', { class: 'thought-chain-add-icon', d: 'M -5 0 H 5 M 0 -5 V 5' }));
@@ -1328,6 +1802,7 @@ function thoughtCanvas(graph, options) {
       });
       addButton.addEventListener('pointerdown', event => event.stopPropagation());
       group.appendChild(addButton);
+      chainEls.set(chain.id, { handle, add: addButton });
     });
 
     linkPreview = svgNode('path', {
@@ -1339,8 +1814,7 @@ function thoughtCanvas(graph, options) {
     let panStart = null;
     svg.addEventListener('pointerdown', event => {
       if (event.target?.closest && (event.target.closest('.thought-block') || event.target.closest('.thought-edge')
-        || event.target.closest('.thought-chain-handle') || event.target.closest('.thought-chain-add')
-        || event.target.closest('.thought-child-add'))) return;
+        || event.target.closest('.thought-chain-handle') || event.target.closest('.thought-chain-add'))) return;
       if (ui.linking) { cancelLink(); draw(); return; }
       const point = svgPoint(event);
       panStart = { x: point.x, y: point.y, panX: ui.pan.x, panY: ui.pan.y, moved: false, pointerId: event.pointerId };
@@ -1367,7 +1841,7 @@ function thoughtCanvas(graph, options) {
     });
     svg.addEventListener('pointerup', event => {
       const wasPan = panStart; panStart = null;
-      if (svg.hasPointerCapture?.(event.pointerId)) svg.releasePointerCapture(event.pointerId);
+      svg.releasePointerCapture?.(event.pointerId);
       if (wasPan && !wasPan.moved) { ui.selected = null; ui.selectedChain = null; detail(); }
     });
     svg.addEventListener('pointercancel', () => { panStart = null; });
@@ -1416,9 +1890,7 @@ function thoughtChainRemovalPreview(graph, chainId) {
     const block = thoughtFindBlock(graph, id);
     if (!block) return;
     removed.add(block.id);
-    if (block.type === 'scene') {
-      thoughtChildren(graph, block.id).forEach(child => { removed.add(child.id); nested += 1; });
-    }
+    thoughtChildren(graph, block.id).forEach(child => { removed.add(child.id); nested += 1; });
   });
   const links = graph.edges.filter(edge =>
     (edge.fromType === 'chain' && edge.from === chainId) || (edge.toType === 'chain' && edge.to === chainId)

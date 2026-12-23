@@ -235,6 +235,31 @@ r_bad, _ = run_actions([
 ])
 assert [step["ok"] for step in r_bad["steps"]] == [False, False], r_bad["steps"]
 
+# 自由填写的类型、任意顶层积木内插入设定，以及显式坐标。
+r_custom, _ = run_actions([
+    {"thought": "建自定义图谱", "actions": [{"tool": "thought_add_graph", "name": "自定义"}]},
+    {"thought": "建自定义积木", "actions": [{"tool": "thought_add_block", "graph": "自定义",
+        "type": "伏笔", "title": "暗河", "x": 500, "y": 700}]},
+    {"thought": "插入设定", "actions": [{"tool": "thought_add_block", "graph": "自定义",
+        "type": "record", "target": "characters", "ref": "林序", "text": "在自定义积木里", "parent": "暗河"}]},
+    {"thought": "接在后面", "actions": [{"tool": "thought_add_block", "graph": "自定义",
+        "type": "event", "title": "暗河之后", "after": "暗河"}]},
+    {"thought": "读一下", "actions": [{"tool": "thought_read", "graph": "自定义"}]},
+    {"thought": "答", "reply": "自定义图谱已建好"},
+])
+assert all(step["ok"] for step in r_custom["steps"]), r_custom["steps"]
+data = thoughtmap.normalize(store.load("thoughtmap"))
+graph = next(item for item in data["graphs"] if item["name"] == "自定义")
+custom = next(block for block in graph["blocks"] if block["title"] == "暗河")
+child = next(block for block in graph["blocks"] if block.get("parent") == custom["id"])
+assert custom["type"] == "伏笔", custom
+assert (custom["x"], custom["y"]) == (500.0, 700.0), custom
+assert child["recordId"] == "ch_lin", child
+read_detail = r_custom["steps"][4]["detail"]
+assert "伏笔" in read_detail and "内含" in read_detail and "林序" in read_detail, read_detail
+assert "500.0,700.0" in read_detail, read_detail
+assert "自定义" in assistant.system_message(store.load_all())
+
 print("PASS: 助手动作循环、增删改、整轮回滚与错误兜底都正常")
 print("PASS: 助手可查看/操作思维图谱（场景内设定、积木组关联、移动、补充），并支持整轮撤销")
 print("home:", HOME)

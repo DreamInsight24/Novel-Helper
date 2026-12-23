@@ -15,31 +15,30 @@
 # You should have received a copy of the GNU General Public License
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-"""Novel-scoped thought maps: horizontal, Scratch-like puzzle blocks.
+"""Novel-scoped thought maps: two-dimensional puzzle blocks.
 
-A thought map is a story-planning board made of horizontal "chains" (block
-groups) laid out from left to right.  The block types are ``event`` (事件),
-``scene`` (场景), ``record`` (设定条目), ``constraint`` (约束), ``hint``
-(提示) and ``note`` (补充).  A record block points at a setting collection
-and record id and carries only the author's supplementary text; its title and
-category stay with the setting.  A scene block may contain record blocks
-(``parent`` = the scene block id) — for example a scene with several
-characters in it.  The link is one-way and completely separate from the
-relationship networks (``networks.py``): inserting a setting here never
-touches ``networks.json`` and the other direction is also true.
+A thought map is a story-planning board.  Every top-level block has a position
+(``x``, ``y``); blocks snap together on any of their four sides, and blocks
+that are snapped together move as a "group" (``chains[].blocks``).  Block types
+are free text (the UI offers 事件 / 场景 / 约束 / 提示 / 补充 as suggestions), so
+the type no longer decides what a block can contain.  Any top-level block may
+hold setting entries (``type == "record"`` blocks with ``parent`` pointing at
+the containing block); those entries keep the setting's own name and category
+and only add a local supplement.
 
-Blocks in a chain follow ``chains[].blocks`` order.  Free-standing
-associations between blocks and/or whole chains live in ``edges`` with
-explicit endpoint types (``block`` or ``chain``).  Version 1 (free cards with
-``nodes`` and ``detail``) is upgraded on read: every card becomes a one-block
-chain and old edges become block-to-block associations.
+Associations in ``edges`` are independent of the puzzle joints: they may link
+blocks and/or whole groups.  None of this touches the relationship networks
+(``networks.py``).
+
+Data version 3 stores block positions.  Version 2 (horizontal chains with
+``chains[].x/y``) and version 1 (free cards with ``nodes``) upgrade on read.
 """
 from __future__ import annotations
 
 import math
 from .localization import t
 
-VERSION = 2
+VERSION = 3
 MAX_GRAPHS = 200
 MAX_BLOCKS = 800
 MAX_CHAINS = 400
@@ -51,6 +50,12 @@ TYPE_LIMIT = 80
 NOTE_LIMIT = 2000
 BLOCK_TYPES = ('event', 'scene', 'record', 'constraint', 'hint', 'note')
 ENDPOINT_TYPES = ('block', 'chain')
+
+# Geometry shared with the frontend, used only to place new blocks/groups.
+BLOCK_W = 240.0
+BLOCK_H = 104.0
+CHILD_H = 44.0
+CHILD_GAP = 50.0
 
 
 def default() -> dict:
@@ -75,18 +80,34 @@ def _number(value, fallback: float = 0.0) -> float:
     return max(-100000.0, min(100000.0, round(number, 2)))
 
 
+def _has_number(value) -> bool:
+    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
+
+
+def _has_position(raw) -> bool:
+    return isinstance(raw, dict) and _has_number(raw.get("x")) and _has_number(raw.get("y"))
+
+
+def block_height(block: dict, child_count: int = 0) -> float:
+    """Height of a top-level block with ``child_count`` inserted settings."""
+    if not child_count:
+        return BLOCK_H
+    return BLOCK_H + 2.0 + child_count * CHILD_GAP
+
+
 def _block(raw) -> dict | None:
     if not isinstance(raw, dict):
         return None
     block_id = _text(raw.get("id"), 80)
     if not block_id:
         return None
-    kind = _text(raw.get("type"), 16)
-    if kind not in BLOCK_TYPES:
+    kind = _text(raw.get("type"), TYPE_LIMIT)
+    if not kind:
         kind = "note"
     block = {"id": block_id, "type": kind,
              "title": _text(raw.get("title"), TITLE_LIMIT),
              "text": _text(raw.get("text"), TEXT_LIMIT),
+             "x": _number(raw.get("x")), "y": _number(raw.get("y")),
              "collection": "", "recordId": "", "parent": ""}
     if kind == "record":
         # The heading belongs to the setting; only the supplement is local.
@@ -116,8 +137,11 @@ def _chain(raw, blocks_by_id: dict, used: set) -> dict | None:
             break
     if not ids:
         return None
-    return {"id": chain_id, "blocks": ids,
-            "x": _number(raw.get("x")), "y": _number(raw.get("y"))}
+    chain = {"id": chain_id, "blocks": ids}
+    if _has_number(raw.get("x")) and _has_number(raw.get("y")):
+        chain["x"] = _number(raw.get("x"))
+        chain["y"] = _number(raw.get("y"))
+    return chain
 
 
 def _endpoint(raw: dict, side: str, block_ids: set, chain_ids: set) -> tuple | None:
@@ -166,6 +190,8 @@ def _upgrade_graph(raw: dict) -> dict:
                  "title": _text(item.get("title"), TITLE_LIMIT),
                  "text": _text(item.get("detail"), TEXT_LIMIT),
                  "collection": "", "recordId": "", "parent": ""}
+        if _has_position(item):
+            block["x"], block["y"] = _number(item.get("x")), _number(item.get("y"))
         blocks.append(block)
         block_ids.add(node_id)
         chain_id = "tc_" + node_id[:70]
@@ -175,8 +201,10 @@ def _upgrade_graph(raw: dict) -> dict:
             chain_id = base + "_" + str(suffix)
             suffix += 1
         chain_ids.add(chain_id)
-        chains.append({"id": chain_id, "blocks": [node_id],
-                       "x": _number(item.get("x")), "y": _number(item.get("y"))})
+        chain = {"id": chain_id, "blocks": [node_id]}
+        if _has_number(item.get("x")) and _has_number(item.get("y")):
+            chain["x"], chain["y"] = _number(item.get("x")), _number(item.get("y"))
+        chains.append(chain)
         if len(blocks) >= MAX_BLOCKS:
             break
     edges = []
@@ -191,6 +219,55 @@ def _upgrade_graph(raw: dict) -> dict:
             "blocks": blocks, "chains": chains, "edges": edges}
 
 
+def _position_blocks(blocks: list, chains: list) -> None:
+    """Fill positions for legacy blocks; v3 blocks keep the coordinates they have."""
+    by_id = {block["id"]: block for block in blocks}
+    child_counts = {}
+    for block in blocks:
+        parent = block.get("parent")
+        if parent:
+            child_counts[parent] = child_counts.get(parent, 0) + 1
+    missing = {block["id"] for block in blocks
+               if not block.get("parent") and not block.get("_positioned")}
+
+    def height(block: dict) -> float:
+        return block_height(block, child_counts.get(block["id"], 0))
+
+    def place(block: dict, x: float, y: float) -> None:
+        block["x"], block["y"] = _number(x), _number(y)
+        missing.discard(block["id"])
+
+    bottom = max((block["y"] + height(block) for block in blocks
+                  if block["id"] not in missing and not block.get("parent")),
+                 default=0.0) if missing else 0.0
+    # Chains that still carry the old horizontal anchor.
+    for chain in chains:
+        anchor = chain.get("x"), chain.get("y")
+        if not _has_number(anchor[0]) or not _has_number(anchor[1]):
+            continue
+        for index, block_id in enumerate(chain.get("blocks") or []):
+            block = by_id.get(block_id)
+            if block is None or block["id"] not in missing:
+                continue
+            place(block, anchor[0] + index * BLOCK_W, anchor[1] - BLOCK_H / 2)
+
+    # Chains from an early v3-style payload without positions: stack them.
+    for chain in chains:
+        for block_id in chain.get("blocks") or []:
+            block = by_id.get(block_id)
+            if block is None or block["id"] not in missing:
+                continue
+            top = bottom + (96.0 if bottom else 64.0)
+            place(block, 48.0, top)
+            bottom = top + height(block)
+
+    for block in blocks:
+        if block["id"] not in missing or block.get("parent"):
+            continue
+        place(block, 48.0, bottom + (96.0 if bottom else 64.0))
+        bottom = block["y"] + height(block)
+
+
 def _graph(raw) -> dict | None:
     if not isinstance(raw, dict):
         return None
@@ -199,24 +276,35 @@ def _graph(raw) -> dict | None:
         return None
     if "blocks" not in raw and isinstance(raw.get("nodes"), list):
         raw = _upgrade_graph(raw)
+    raw_blocks = raw.get("blocks") or []
+    positioned = set()
     blocks, by_id = [], {}
-    for item in raw.get("blocks") or []:
+    for item in raw_blocks:
         block = _block(item)
         if not block or block["id"] in by_id:
             continue
+        if _has_position(item):
+            positioned.add(block["id"])
         by_id[block["id"]] = block
         blocks.append(block)
         if len(blocks) >= MAX_BLOCKS:
             break
-    # A nested block is only meaningful as a record inside an existing scene.
+    for block in blocks:
+        block["_positioned"] = block["id"] in positioned and not block.get("parent")
+        if block.get("parent") and block["id"] in positioned:
+            # Nested records are laid out inside their parent; coordinates are unused.
+            block["x"] = block["y"] = 0.0
+
+    # Any record may be inserted into any top-level block, one level deep.
     for block in blocks:
         parent = block.get("parent") or ""
         if not parent:
             continue
-        scene = by_id.get(parent)
-        if (block["type"] != "record" or not scene or scene["type"] != "scene"
-                or scene.get("parent") or scene["id"] == block["id"]):
+        container = by_id.get(parent)
+        if (block["type"] != "record" or not container
+                or container.get("parent") or container["id"] == block["id"]):
             block["parent"] = ""
+
     chains, chain_ids, used = [], set(), set()
     for item in raw.get("chains") or []:
         if not isinstance(item, dict):
@@ -227,7 +315,7 @@ def _graph(raw) -> dict | None:
         chain = _chain(item, by_id, used)
         if not chain:
             continue
-        chain_ids.add(chain["id"])
+        chain_ids.add(chain_id)
         used.update(chain["blocks"])
         chains.append(chain)
         if len(chains) >= MAX_CHAINS:
@@ -246,9 +334,16 @@ def _graph(raw) -> dict | None:
             chain_id = base + "_" + str(suffix)
             suffix += 1
         chain_ids.add(chain_id)
-        chains.append({"id": chain_id, "blocks": [block["id"]],
-                       "x": 64.0, "y": 64.0 + len(chains) * 150.0})
+        chains.append({"id": chain_id, "blocks": [block["id"]]})
         used.add(block["id"])
+
+    _position_blocks(blocks, chains)
+    for block in blocks:
+        block.pop("_positioned", None)
+    for chain in chains:
+        chain.pop("x", None)
+        chain.pop("y", None)
+
     block_ids = set(by_id)
     edges, edge_ids, seen = [], set(), set()
     for item in raw.get("edges") or []:

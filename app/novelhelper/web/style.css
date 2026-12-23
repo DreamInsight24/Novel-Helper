@@ -2382,16 +2382,26 @@ button.primary.danger-solid:hover { color: #fff; filter: brightness(1.06); }
   touch-action: none; cursor: grab; }
 .thought-linking .thought-svg, .thought-linking .thought-block, .thought-linking .thought-chain-handle { cursor: crosshair; }
 .thought-chain { cursor: grab; }
-.thought-block { cursor: pointer; outline: none; }
+.thought-block { cursor: grab; outline: none; }
+.thought-block:active { cursor: grabbing; }
 .thought-block .thought-block-shape { fill: var(--panel); stroke: var(--line-strong); stroke-width: 1.5; }
 .thought-block.kind-event .thought-block-shape { fill: var(--accent-soft); stroke: var(--accent-line); }
 .thought-block.kind-scene .thought-block-shape { fill: var(--fill); stroke: var(--line-strong); }
 .thought-block.kind-record .thought-block-shape { fill: var(--panel); stroke: var(--accent-line); }
 .thought-block.kind-constraint .thought-block-shape { fill: var(--warn-bg); stroke: var(--warn-line); }
 .thought-block.kind-hint .thought-block-shape { fill: var(--ok-bg); stroke: var(--ok-line); }
+.thought-block.kind-custom .thought-block-shape { fill: var(--panel-2); stroke: var(--line-strong); }
 .thought-block.selected .thought-block-shape,
 .thought-block:focus-visible .thought-block-shape,
-.thought-block.linking-source .thought-block-shape { stroke: var(--accent); stroke-width: 3px; }
+.thought-block.linking-source .thought-block-shape,
+.thought-block.thought-picked .thought-block-shape { stroke: var(--accent); stroke-width: 3px; }
+.thought-dock-edge { fill: none; stroke: var(--accent); stroke-width: 5px; stroke-linecap: round;
+  stroke-linejoin: round; opacity: 0; pointer-events: none; transition: opacity .12s ease;
+  filter: drop-shadow(0 0 4px var(--accent)); }
+.thought-block.dock-left .thought-dock-edge.side-left,
+.thought-block.dock-right .thought-dock-edge.side-right,
+.thought-block.dock-top .thought-dock-edge.side-top,
+.thought-block.dock-bottom .thought-dock-edge.side-bottom { opacity: 1; }
 .thought-block text, .thought-chain text { pointer-events: none; }
 .thought-block-kind { font-size: 9.5px; font-weight: 600; fill: var(--muted); letter-spacing: .04em; }
 .thought-block.kind-constraint .thought-block-kind { fill: var(--warn-ink); }
@@ -2420,10 +2430,7 @@ button.primary.danger-solid:hover { color: #fff; filter: brightness(1.06); }
 .thought-child-title { font-size: 11.5px; font-weight: 600; fill: var(--text); }
 .thought-child-category { font-size: 9.5px; fill: var(--muted); }
 .thought-child-text { font-size: 9.5px; fill: var(--muted); }
-.thought-child-add { cursor: pointer; }
-.thought-child-add-shape { fill: transparent; stroke: var(--line-strong); stroke-width: 1; stroke-dasharray: 5 4; }
-.thought-child-add-label { font-size: 10.5px; fill: var(--accent); }
-.thought-child-add:hover .thought-child-add-shape { stroke: var(--accent); }
+.thought-child-divider { stroke: var(--line); stroke-width: 1; stroke-dasharray: 3 3; }
 .thought-edge { cursor: pointer; outline: none; }
 .thought-edge-line { stroke: var(--canvas-edge); }
 .thought-edge:hover .thought-edge-line, .thought-edge.highlighted .thought-edge-line { stroke: var(--canvas-edge-hi); stroke-width: 2px; }

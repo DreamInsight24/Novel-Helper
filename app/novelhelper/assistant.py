@@ -432,7 +432,23 @@ def _thought_record_of(db: dict, collection: str, record_id: str) -> dict | None
 
 
 def _thought_type_label(kind: str) -> str:
-    return t("thought.type_" + (kind if kind in thoughtmap.BLOCK_TYPES else "note"))
+    kind = str(kind or "").strip()
+    if kind in thoughtmap.BLOCK_TYPES:
+        return t("thought.type_" + kind)
+    return kind or t("thought.type_note")
+
+
+def _thought_kind(value: str) -> str:
+    """Canonicalise a built-in type (or its label); keep any custom text as-is."""
+    text = str(value or "").strip()
+    if not text:
+        return ""
+    if text in thoughtmap.BLOCK_TYPES:
+        return text
+    for key in thoughtmap.BLOCK_TYPES:
+        if text == t("thought.type_" + key):
+            return key
+    return text[:thoughtmap.TYPE_LIMIT]
 
 
 def _thought_block_label(db: dict, block: dict) -> str:
@@ -501,16 +517,101 @@ def _thought_children(graph: dict, scene_id: str) -> list:
     return [block for block in graph.get("blocks") or [] if block.get("parent") == scene_id]
 
 
+def _thought_children_count(graph: dict, block: dict) -> int:
+    return sum(1 for item in graph.get("blocks") or [] if item.get("parent") == block.get("id"))
+
+
 def _thought_block_height(graph: dict, block: dict) -> float:
-    """Rough on-canvas height used only to keep new groups from overlapping."""
-    if block.get("type") == "scene":
-        children = sum(1 for item in graph.get("blocks") or [] if item.get("parent") == block.get("id"))
-        return 108.0 + children * 50.0
-    if block.get("type") == "record":
-        return 104.0
-    if block.get("type") == "event":
-        return 98.0
-    return 92.0
+    return thoughtmap.block_height(block, _thought_children_count(graph, block))
+
+
+def _thought_top_rect(graph: dict, block: dict) -> dict:
+    return {"x": float(block.get("x") or 0), "y": float(block.get("y") or 0),
+            "w": thoughtmap.BLOCK_W, "h": _thought_block_height(graph, block)}
+
+
+def _thought_chain_members(graph: dict, chain: dict) -> list:
+    blocks = {block.get("id"): block for block in graph.get("blocks") or []}
+    return [blocks[block_id] for block_id in chain.get("blocks") or []
+            if block_id in blocks and not blocks[block_id].get("parent")]
+
+
+def _thought_chain_rect(graph: dict, chain: dict) -> dict:
+    rects = [_thought_top_rect(graph, block) for block in _thought_chain_members(graph, chain)]
+    if not rects:
+        return {"x": 0.0, "y": 0.0, "w": 0.0, "h": 0.0}
+    left = min(rect["x"] for rect in rects)
+    top = min(rect["y"] for rect in rects)
+    right = max(rect["x"] + rect["w"] for rect in rects)
+    bottom = max(rect["y"] + rect["h"] for rect in rects)
+    return {"x": left, "y": top, "w": right - left, "h": bottom - top}
+
+
+def _thought_spot_free(graph: dict, x: float, y: float, w: float, h: float,
+                      ignore_id: str = "") -> bool:
+    for block in graph.get("blocks") or []:
+        if block.get("parent") or block.get("id") == ignore_id:
+            continue
+        rect = _thought_top_rect(graph, block)
+        if x < rect["x"] + rect["w"] - 0.5 and x + w > rect["x"] + 0.5 \
+                and y < rect["y"] + rect["h"] - 0.5 and y + h > rect["y"] + 0.5:
+            return False
+    return True
+
+
+def _thought_find_free_position(graph: dict, x: float, y: float, w: float, h: float) -> tuple:
+    for row in range(60):
+        for col in range(30):
+            left = x + col * (w + 48.0)
+            top = y + row * (h + 48.0)
+            if _thought_spot_free(graph, left, top, w, h):
+                return left, top
+    return x, y
+
+
+def _thought_place_beside(graph: dict, anchor: dict, sides=None, ignore_id: str = "",
+                          new_height: float = None) -> tuple:
+    height = _thought_block_height(graph, anchor)
+    footprint = thoughtmap.BLOCK_H if new_height is None else new_height
+    choices = {
+        "right": (float(anchor.get("x") or 0) + thoughtmap.BLOCK_W, float(anchor.get("y") or 0)),
+        "bottom": (float(anchor.get("x") or 0), float(anchor.get("y") or 0) + height),
+        "left": (float(anchor.get("x") or 0) - thoughtmap.BLOCK_W, float(anchor.get("y") or 0)),
+        "top": (float(anchor.get("x") or 0), float(anchor.get("y") or 0) - footprint),
+    }
+    for side in sides or ("right", "bottom", "left", "top"):
+        spot = choices.get(side)
+        if spot and _thought_spot_free(graph, spot[0], spot[1], thoughtmap.BLOCK_W, footprint,
+                                       ignore_id):
+            return spot
+    return None
+
+
+def _thought_place_top_block(graph: dict, block: dict, chain: dict = None,
+                             after: dict = None) -> None:
+    """Give a top-level block a free position, preferring the side of an anchor."""
+    anchor = after
+    block_id = block.get("id") or ""
+    height = _thought_block_height(graph, block)
+    if anchor is None and chain:
+        members = _thought_chain_members(graph, chain)
+        anchor = members[-1] if members else None
+    if anchor is not None:
+        spot = _thought_place_beside(graph, anchor, ignore_id=block_id, new_height=height) \
+            or _thought_place_beside(graph, anchor, ("right",), ignore_id=block_id, new_height=height) \
+            or (float(anchor.get("x") or 0) + thoughtmap.BLOCK_W + 48.0, float(anchor.get("y") or 0))
+    else:
+        bottom = 0.0
+        for item in graph.get("blocks") or []:
+            if item.get("parent") or item.get("id") == block_id:
+                continue
+            bottom = max(bottom, float(item.get("y") or 0) + _thought_block_height(graph, item))
+        spot = _thought_find_free_position(graph, 48.0, bottom + 96.0 if bottom else 64.0,
+                                           thoughtmap.BLOCK_W, height)
+    if not _thought_spot_free(graph, spot[0], spot[1], thoughtmap.BLOCK_W, height, block_id):
+        spot = _thought_find_free_position(graph, spot[0] + thoughtmap.BLOCK_W + 48.0, spot[1],
+                                           thoughtmap.BLOCK_W, height)
+    block["x"], block["y"] = thoughtmap._number(spot[0]), thoughtmap._number(spot[1])
 
 
 def _thought_new_chain(graph: dict, tool: str) -> dict:
@@ -519,20 +620,7 @@ def _thought_new_chain(graph: dict, tool: str) -> dict:
     chain_id = store.new_id("tc")
     while chain_id in existing:
         chain_id = store.new_id("tc")
-    y = 64.0
-    blocks = {block.get("id"): block for block in graph.get("blocks") or []}
-    if chains:
-        bottom = y
-        for chain in chains:
-            heights = [_thought_block_height(graph, blocks[block_id])
-                       for block_id in chain.get("blocks") or [] if block_id in blocks]
-            height = max(heights) if heights else 92.0
-            try:
-                bottom = max(bottom, float(chain.get("y") or 0) + height / 2)
-            except (TypeError, ValueError):
-                continue
-        y = bottom + 96.0
-    chain = {"id": chain_id, "blocks": [], "x": 64.0, "y": y}
+    chain = {"id": chain_id, "blocks": []}
     chains.append(chain)
     return chain
 
@@ -547,9 +635,9 @@ def _thought_drop_chain(graph: dict, chain_id: str) -> None:
 def _thought_where(graph: dict, db: dict, block: dict) -> str:
     parent = block.get("parent") or ""
     if parent:
-        scene = next((item for item in graph.get("blocks") or [] if item.get("id") == parent), None)
-        name = _thought_block_label(db, scene) if scene else parent
-        return t("assistant.thought_where_scene", name=name)
+        container = next((item for item in graph.get("blocks") or [] if item.get("id") == parent), None)
+        name = _thought_block_label(db, container) if container else parent
+        return t("assistant.thought_where_parent", name=name)
     chain = _thought_chain_of(graph, block.get("id"))
     if chain:
         return t("thought.group_name", n=_thought_chain_index(graph, chain.get("id")))
@@ -576,23 +664,24 @@ def _thought_describe(graph: dict, db: dict) -> str:
     if not graph.get("blocks"):
         lines.append(t("assistant.thought_empty"))
     for index, chain in enumerate(graph.get("chains") or [], start=1):
+        rect = _thought_chain_rect(graph, chain)
         lines.append(t("assistant.thought_chain_line", n=index, id=chain.get("id") or "",
-                       x=chain.get("x") or 0, y=chain.get("y") or 0))
+                       x=thoughtmap._number(rect["x"]), y=thoughtmap._number(rect["y"])))
         for block_id in chain.get("blocks") or []:
             block = blocks.get(block_id)
             if not block:
                 continue
             lines.append(t("assistant.thought_block_line", id=block_id,
-                           type=_thought_type_label(block.get("type")), title=labels.get(block_id, "")))
+                           type=_thought_type_label(block.get("type")), title=labels.get(block_id, ""),
+                           x=thoughtmap._number(block.get("x")), y=thoughtmap._number(block.get("y"))))
             if str(block.get("text") or "").strip():
                 lines.append(t("assistant.thought_text_line", text=block.get("text")))
-            if block.get("type") == "scene":
-                for child in _thought_children(graph, block_id):
-                    lines.append(t("assistant.thought_nested_line", id=child.get("id"),
-                                   type=_thought_type_label(child.get("type")),
-                                   title=labels.get(child.get("id"), "")))
-                    if str(child.get("text") or "").strip():
-                        lines.append(t("assistant.thought_note_line", text=child.get("text")))
+            for child in _thought_children(graph, block_id):
+                lines.append(t("assistant.thought_nested_line", id=child.get("id"),
+                               type=_thought_type_label(child.get("type")),
+                               title=labels.get(child.get("id"), "")))
+                if str(child.get("text") or "").strip():
+                    lines.append(t("assistant.thought_note_line", text=child.get("text")))
     edges = graph.get("edges") or []
     if edges:
         lines.append(t("assistant.thought_links_title"))
@@ -716,8 +805,8 @@ def _act_thought_add_block(turn: _Turn, action: dict) -> tuple:
     graph, error = _pick_thought_graph(data, action.get("graph") or action.get("graph_id"))
     if error:
         return _thought_fail("thought_add_block", t("assistant.step_thought_block"), error)
-    kind = str(action.get("type") or action.get("block_type") or "").strip().lower()
-    if kind not in thoughtmap.BLOCK_TYPES:
+    kind = _thought_kind(action.get("type") or action.get("block_type") or "")
+    if not kind:
         return _thought_fail("thought_add_block", t("assistant.step_thought_block"),
                              t("assistant.thought_bad_type", value=kind or "?"))
     parent_ref = str(action.get("parent") or action.get("scene") or "").strip()
@@ -749,9 +838,9 @@ def _act_thought_add_block(turn: _Turn, action: dict) -> tuple:
         parent, error = _pick_thought_block(graph, db, parent_ref)
         if error:
             return _thought_fail("thought_add_block", t("assistant.step_thought_block"), error)
-        if parent.get("type") != "scene" or parent.get("parent"):
+        if parent.get("parent"):
             return _thought_fail("thought_add_block", t("assistant.step_thought_block"),
-                                 t("assistant.thought_scene_missing", ref=parent_ref))
+                                 t("assistant.thought_parent_missing", ref=parent_ref))
         parent_id = parent.get("id") or ""
     chain = None
     after_block = None
@@ -770,11 +859,18 @@ def _act_thought_add_block(turn: _Turn, action: dict) -> tuple:
                                  t("assistant.thought_chain_missing", ref=chain_id))
     block = {"id": store.new_id("tb"), "type": kind,
              "title": title if kind != "record" else "", "text": text,
+             "x": 0.0, "y": 0.0,
              "collection": collection, "recordId": record_id, "parent": parent_id}
-    graph.setdefault("blocks", []).append(block)
     if not parent_id:
+        given_position = thoughtmap._has_number(action.get("x")) and thoughtmap._has_number(action.get("y"))
         if chain is None:
             chain = _thought_new_chain(graph, "thought_add_block")
+        if given_position:
+            block["x"], block["y"] = thoughtmap._number(action.get("x")), thoughtmap._number(action.get("y"))
+        else:
+            _thought_place_top_block(graph, block, chain, after_block)
+    graph.setdefault("blocks", []).append(block)
+    if not parent_id:
         ids = chain.setdefault("blocks", [])
         if after_block is not None and after_block.get("id") in ids:
             ids.insert(ids.index(after_block["id"]) + 1, block["id"])
@@ -826,8 +922,7 @@ def _act_thought_update_block(turn: _Turn, action: dict) -> tuple:
 
 def _thought_remove_block(graph: dict, block: dict) -> tuple:
     removed = {block.get("id")}
-    if block.get("type") == "scene":
-        removed.update(child.get("id") for child in _thought_children(graph, block.get("id")))
+    removed.update(child.get("id") for child in _thought_children(graph, block.get("id")))
     emptied = set()
     for chain in graph.get("chains") or []:
         if any(block_id in removed for block_id in chain.get("blocks") or []):
@@ -875,14 +970,6 @@ def _act_thought_move_block(turn: _Turn, action: dict) -> tuple:
     if after_ref and chain_id:
         return _thought_fail("thought_move_block", t("assistant.step_thought_block"),
                              t("assistant.thought_place_conflict"))
-    # Take the block out of its current chain first (a scene keeps its children).
-    old_chain = _thought_chain_of(graph, block.get("id") or "")
-    if old_chain:
-        old_chain["blocks"] = [block_id for block_id in old_chain.get("blocks") or []
-                               if block_id != block.get("id")]
-        if not old_chain.get("blocks"):
-            _thought_drop_chain(graph, old_chain.get("id"))
-    block["parent"] = ""
     target = None
     after_block = None
     if after_ref:
@@ -901,8 +988,25 @@ def _act_thought_move_block(turn: _Turn, action: dict) -> tuple:
         if target is None:
             return _thought_fail("thought_move_block", t("assistant.step_thought_block"),
                                  t("assistant.thought_chain_missing", ref=chain_id))
-    if target is None:
+    target_is_new = target is None
+    if target_is_new:
         target = _thought_new_chain(graph, "thought_move_block")
+
+    # Take the block out of its current chain (a container keeps its children).
+    old_chain = _thought_chain_of(graph, block.get("id") or "")
+    was_nested = bool(block.get("parent"))
+    if old_chain:
+        old_chain["blocks"] = [block_id for block_id in old_chain.get("blocks") or []
+                               if block_id != block.get("id")]
+        if not old_chain.get("blocks") and old_chain is not target:
+            _thought_drop_chain(graph, old_chain.get("id"))
+    block["parent"] = ""
+    if target_is_new and not was_nested:
+        # Taking a block off should keep it where it was.
+        block.setdefault("x", 0.0)
+        block.setdefault("y", 0.0)
+    else:
+        _thought_place_top_block(graph, block, target, after_block)
     if after_block is not None and after_block.get("id") in (target.get("blocks") or []):
         ids = target.setdefault("blocks", [])
         ids.insert(ids.index(after_block["id"]) + 1, block.get("id"))

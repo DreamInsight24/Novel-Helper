@@ -75,7 +75,7 @@ app/novelhelper/
   context.py           # 模型上下文组装，保持独立模块
   elements.py          # 设定元素树，保持独立模块
   networks.py          # 关系网（多变关系网 / 思维导图）集合规范化与旧关系迁移，保持独立模块
-  thoughtmap.py        # 思维图谱（横向积木拼图）集合规范化，保持独立模块
+  thoughtmap.py        # 思维图谱（二维积木拼图）集合规范化，保持独立模块
   history.py           # 会话与历史，保持独立模块
   logger.py            # 日志，保持独立模块
   prompts.py           # 默认模式与提示词，保持独立模块
@@ -211,16 +211,18 @@ app/novelhelper/
 - AI 上下文：`context.render_record_relations(db, collection, rec)` 改读 `networks.record_links()`，按关系网分组列出条目直接相连的节点（箭头 / 名称 / 类型 / 备注），不展开对端正文；旧 `relations` 只用作迁移来源。势力成员的编辑与投影逻辑未改。
 - 测试：`scripts/test_networks.py`（规范化、规范化后的 HTTP 存取、旧关系迁移与只迁一次、`mindmap.json` 接入、删设定不拆图、按作品隔离、上下文连线）、`scripts/test_networks_ui.cjs`（数据操作、画布节点 / 连线 / 拖动、连线模式、右键删除、条目关系网页、页面列表 / 切换 / 重命名 / 复制 / 删除）。旧的 `test_relations_ui.cjs`、`test_relations_cards_ui.cjs` 随旧界面一起删除；后端 `test_relations.py` 保留并改为用新关系网验证上下文。
 
-**思维图谱（独立模块，横向积木拼图）**
+**思维图谱（独立模块，二维积木拼图）**
 
-- 集合 `thoughtmap`（`thoughtmap.json`，默认 `{"version":2,"active":"","graphs":[]}`）：一个作品有多张命名图谱，每张 `{id, name, blocks[], chains[], edges[]}`。积木 `{id, type, title, text, collection, recordId, parent}`：`type` 取 `event` / `scene` / `record` / `constraint` / `hint` / `note`；`record` 积木引用设定（`collection` + `recordId`），`title` 永远为空（显示名与类别取自设定本身），`text` 只存当前图谱的补充；`parent` 只在「设定积木插在场景积木里」时指向场景 id。积木组 `{id, blocks[], x, y}` 规定横向顺序与组位置（组内从左到右，坐标为画布坐标）；关联 `{id, from, fromType, to, toType, type, directed, note}` 的端点可以是积木 `block` 或整组 `chain`。
-- `novelhelper/thoughtmap.py::normalize()`：积木 / 积木组 / 关联结构收口（重复 id 去重、非法积木类型归为 `note`、只允许 `record` 插进有效 `scene`、积木组只收顶层积木且一块只属一组、无人认领的顶层积木补一个确定性的 `tc_auto_*` 组、关联丢弃悬空 / 自环 / 重复，无向关联按端点排序，`active` 回退）；非法整体结构返回 `thought.invalid_data` 400。版本 1 的 `nodes/detail` 卡片在读取时升级为 v2：每张旧节点成为一块积木（`constraint/hint/note` 对应同名类型），各自一条单块积木组，旧连线变成 block→block 关联；升级幂等。
-- 前端 `web/thoughtmap.js` 完全独立（不复用 `networks.js` 的函数、画布或类名）：`thoughtStore()` / `thoughtUpgradeGraph()`（v1 升级）、`thoughtCatalog()` / `thoughtRecordMeta()`（设定名称与类别解析）、`thoughtAddBlock` / `thoughtRemoveBlock` / `thoughtRemoveChain` / `thoughtDetachBlock`、`thoughtCreateGraph` / `thoughtDeleteGraph` / `thoughtRenameGraph` / `thoughtDuplicateGraph`、`thoughtSaveEdge` / `thoughtFindEdge`、`thoughtLayout()`（横向积木尺寸、场景内子积木与积木组布局）、`thoughtNewChain`、`thoughtBlockDialog`（新建 / 插入场景）、`thoughtEditBlockDialog`、`thoughtCanvas()`、`viewThoughtmap()`。积木画成左右带凸榫 / 凹口的 SVG 拼图轮廓（`thoughtBlockPath`），场景内设定积木是独立的一块小积木；组把手拖动整组，组末 `＋` 追加积木；关联线连接积木 / 积木组，点线编辑，右键取消。颜色全部走主题变量（`kind-event/scene/record/constraint/hint`），不新增字面色。
+- 集合 `thoughtmap`（`thoughtmap.json`，默认 `{"version":3,"active":"","graphs":[]}`）：一个作品有多张命名图谱，每张 `{id, name, blocks[], chains[], edges[]}`。积木 `{id, type, title, text, x, y, collection, recordId, parent}`：`type` 是自由文本（内置 `event` / `scene` / `record` / `constraint` / `hint` / `note` 仅作预设）；`record` 引用设定（`collection` + `recordId`），`title` 永远为空（显示名与类别取自设定本身），`text` 只存当前图谱的补充。任何顶层积木都可以在 `parent` 里指向另一个顶层积木，从而容纳若干 `record` 子块，最多一层。
+- 几何：顶层积木宽 240、基础高 104，每插入一条设定增长 50；`x`,`y` 是左上角。积木组 `chains[]` 只保存成员（`{id, blocks[]}`），不再有坐标；两组的相邻边贴合时合并成员。拼装优先级：左右拼装对齐上边，上下拼装对齐左边。`thoughtmap.BLOCK_W/BLOCK_H/CHILD_H/CHILD_GAP` 与前端常量同步。
+- `novelhelper/thoughtmap.py::normalize()`：积木 / 积木组 / 关联结构收口（重复 id 去重、保留自定义类型、任何顶层积木可容纳 `record`、积木组只收顶层积木且一块只属一组、无人认领的顶层积木补一个确定性的 `tc_auto_*` 组、关联丢弃悬空 / 自环 / 重复，无向关联按端点排序，`active` 回退）；非法整体结构返回 `thought.invalid_data` 400。v1 卡片（`nodes/detail`）先升级为积木 / 单块组；v2 横向组再按 `chains[].x/y` 锚点与顺序换算成每块积木坐标（上边对齐），之后组内不再留 `x`/`y`；升级幂等。
+- 前端 `web/thoughtmap.js` 完全独立（不复用 `networks.js` 的函数、画布或类名）：`thoughtStore()` / `thoughtUpgradeGraph()`（v1 / v2 升级）、`thoughtCatalog()` / `thoughtRecordMeta()`（设定名称与类别解析）、`thoughtAddBlock` / `thoughtRemoveBlock` / `thoughtRemoveChain` / `thoughtDetachBlock` / `thoughtDetachFromGroup` / `thoughtMergeGroups`、`thoughtFindSnap` / `thoughtApplySnap`（四边吸附候选与合并）、`thoughtShiftBottomBranch`（插入 / 移出设定后保持下方拼装）、`thoughtCreateGraph` / `thoughtDeleteGraph` / `thoughtRenameGraph` / `thoughtDuplicateGraph`、`thoughtSaveEdge` / `thoughtFindEdge`、`thoughtLayout()`（顶层积木、设定子块与组的包围盒）、`thoughtNewChain`、`thoughtBlockDialog` / `thoughtEditBlockDialog`（类型可自定义）、`thoughtCanvas()`、`viewThoughtmap()`。
+- 画布：`thoughtBlockPath(w,h)` 画下边 / 右边凸出、上边 / 左边收进的四边拼图轮廓，`thoughtEdgePath(w,h,side)` 为四边候选高亮；`attachDrag` 统一处理整组拖动、长按（420ms）取下单块、移动时求候选与松手合并。组把手显示「积木组 N」，组末 `＋` 追加；关联线连接积木 / 子块 / 积木组，点线编辑、右键取消。插入设定入口只在右键菜单与详情面板，默认没有虚线插入行。颜色全部走主题变量（含 `kind-custom`），不新增字面色。
 - 视图 `thoughtmap` 在 `NOVEL_NAV` 的写作分组（AI 工作站、稿件处理之后），`renderMain` 映射 `viewThoughtmap`；页面 = 左侧图谱列表（新建 / 重命名 / 复制 / 删除 / 收起）+ 右侧画布，空状态提供「新建思维图谱 / 添加积木」入口。
-- AI 助手：`assistant.py` 新增 `thought_list` / `thought_read` / `thought_add_graph` / `thought_rename_graph` / `thought_delete_graph` / `thought_add_block` / `thought_update_block` / `thought_delete_block` / `thought_move_block` / `thought_link` / `thought_unlink`。`workspace_map()` 在设定库地图后附上当前图谱摘要（名称、id、积木组 / 积木 / 关联数量）；读取动作输出积木组、积木、场景内设定与关联的文本描述；改动写入 `assistant_journal.json` 的 `{kind:"replace", coll:"thoughtmap", before}` 快照，`undo()` 按轮把整份 `thoughtmap` 写回（因此和同一轮的设定改动可以一起撤销）。`defaults.agent.base_prompt` 中英同步列出这些动作与参数。
-- 测试：`scripts/test_thoughtmap.py`（v1 升级、结构化清洗、场景内设定、块/组关联、HTTP 存取、按作品隔离、与关系网互不影响）、`scripts/test_thoughtmap_ui.cjs`（积木组 / 场景内设定 / 关联 / 复制删除、画布渲染与拖动、添加积木对话框、积木 / 积木组关联、重复拒绝、右键删除、页面列表）、`scripts/test_assistant.py`（查看 / 操作思维图谱、整轮撤销，含设定与图谱同一轮撤销）。
+- AI 助手：`assistant.py` 新增 `thought_list` / `thought_read` / `thought_add_graph` / `thought_rename_graph` / `thought_delete_graph` / `thought_add_block` / `thought_update_block` / `thought_delete_block` / `thought_move_block` / `thought_link` / `thought_unlink`。类型先按内置 key / 当前语言标签归一，否则保留自定义文本；`thought_add_block` 支持 `chain` / `after` / `parent` / `x` / `y`，`parent` 可指向任意顶层积木；`thought_move_block` 会把积木放到目标附近。`workspace_map()` 在设定库地图后附上当前图谱摘要；读取动作输出积木组包围盒、积木、插入设定与关联；改动写入 `assistant_journal.json` 的 `{kind:"replace", coll:"thoughtmap", before}` 快照，`undo()` 按轮把整份 `thoughtmap` 写回。`defaults.agent.base_prompt` 中英同步列出这些动作与参数。
+- 测试：`scripts/test_thoughtmap.py`（v1 / v2→v3 升级、结构化清洗、自定义类型、任意顶层积木容纳设定、块/组关联、HTTP 存取、按作品隔离、与关系网互不影响）、`scripts/test_thoughtmap_ui.cjs`（二维数据与四边吸附、长按取下、拖动、类型编辑、任意积木插入设定、右键删除、页面列表）、`scripts/test_assistant.py`（查看 / 操作思维图谱、自定义类型与坐标、整轮撤销，含设定与图谱同一轮撤销）。
 
-**国际化**：`nav.networks`、`nav.thoughtmap` 与 `net.*`（85 个）、`thought.*`（104 个）、`assistant.thought_*` / `assistant.step_thought_*`（54 个）key 中英同步；`records.tab_relations` 文案改为「关系网 / Networks」。`test_localization.py` 的静态引用检查与 `test_i18n.cjs` 键对齐通过。
+**国际化**：`nav.networks`、`nav.thoughtmap` 与 `net.*`（85 个）、`thought.*`（113 个）、`assistant.thought_*` / `assistant.step_thought_*`（56 个）key 中英同步；`records.tab_relations` 文案改为「关系网 / Networks」。`test_localization.py` 的静态引用检查与 `test_i18n.cjs` 键对齐通过。
 
 ### v2610.3 桌面启动与端口
 

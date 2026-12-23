@@ -16,10 +16,10 @@
 # You should have received a copy of the GNU General Public License
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-"""Thought maps: horizontal puzzle blocks, inserted settings and associations.
+"""Thought maps: two-dimensional puzzle blocks, inserted settings and associations.
 
 Independent from the relationship networks: its own collection
-(``thoughtmap.json``), block/chain model, normalization and assistant tools.
+(``thoughtmap.json``), positioned blocks, normalization and assistant tools.
 """
 from __future__ import annotations
 
@@ -84,7 +84,7 @@ def _legacy_graph(graph_id="tg_old"):
 
 class ThoughtNormalizeTests(unittest.TestCase):
     def test_default_and_invalid(self):
-        self.assertEqual(thoughtmap.normalize(None), {"version": 2, "active": "", "graphs": []})
+        self.assertEqual(thoughtmap.normalize(None), {"version": 3, "active": "", "graphs": []})
         self.assertEqual(thoughtmap.normalize(dict(thoughtmap.default())), thoughtmap.default())
         self.assertEqual(store.default_for("thoughtmap"), thoughtmap.default())
         with self.assertRaises(ValueError):
@@ -105,7 +105,7 @@ class ThoughtNormalizeTests(unittest.TestCase):
                 {"id": "n4", "type": "record", "collection": "characters", "recordId": "ch_orphan",
                  "parent": "missing_scene"},
                 {"id": "n5", "type": "scene", "title": "场景"},
-                {"id": "n6", "type": "record", "collection": "factions", "recordId": "fa_1", "parent": "n5"},
+                {"id": "n6", "type": "record", "collection": "factions", "recordId": "fa_1", "parent": "n1"},
                 {"title": "no id"},
             ], "chains": [
                 {"id": "c1", "blocks": ["n1", "n2", "n6", "n1", "ghost"], "x": 10, "y": 20},
@@ -133,16 +133,22 @@ class ThoughtNormalizeTests(unittest.TestCase):
         n1, n2, n3, n4, n5, n6 = graph["blocks"]
         self.assertEqual(n1["title"], "标题")
         self.assertEqual(n1["text"], "详细内容")
-        self.assertEqual(n2["type"], "note")
+        self.assertEqual(n2["type"], "weird")
         self.assertEqual(n2["parent"], "")
         self.assertEqual(n2["collection"], "")
         # A setting block keeps its reference and supplement, but never its own title.
         self.assertEqual(n3["title"], "")
         self.assertEqual((n3["collection"], n3["recordId"]), ("characters", "ch_liu"))
         self.assertEqual(n3["text"], "补充")
-        # Nested blocks only live inside a scene.
+        # Any record may sit inside any top-level block, not only a scene.
         self.assertEqual(n4["parent"], "")
-        self.assertEqual(n6["parent"], "n5")
+        self.assertEqual(n6["parent"], "n1")
+        self.assertEqual(n5["type"], "scene")
+        # v2 horizontal anchors become individual block positions (top aligned).
+        self.assertEqual((n1["x"], n1["y"]), (10.0, -32.0))
+        self.assertEqual((n2["x"], n2["y"]), (250.0, -32.0))
+        self.assertNotIn("x", graph["chains"][0])
+        self.assertNotIn("y", graph["chains"][0])
         self.assertEqual(graph["chains"][0]["id"], "c1")
         self.assertEqual(graph["chains"][0]["blocks"], ["n1", "n2"])
         self.assertEqual([e["id"] for e in graph["edges"]], ["e1", "e5"])
@@ -168,21 +174,53 @@ class ThoughtNormalizeTests(unittest.TestCase):
         self.assertEqual(blocks["child"]["parent"], "s")
         self.assertEqual(result["graphs"][0]["chains"][0]["blocks"], ["n", "s"])
 
+    def test_any_top_level_block_holds_settings_and_custom_types(self):
+        blocks = [
+            {"id": "parent_event", "type": "event", "title": "事件"},
+            {"id": "parent_custom", "type": "伏笔", "title": "自定义类型"},
+            {"id": "parent_record", "type": "record", "collection": "characters", "recordId": "ch_1"},
+            {"id": "child_event", "type": "record", "collection": "characters", "recordId": "ch_2",
+             "parent": "parent_event"},
+            {"id": "child_custom", "type": "record", "collection": "characters", "recordId": "ch_3",
+             "parent": "parent_custom"},
+            {"id": "child_record", "type": "record", "collection": "characters", "recordId": "ch_4",
+             "parent": "parent_record"},
+        ]
+        result = thoughtmap.normalize({"graphs": [{"id": "g", "blocks": blocks,
+            "chains": [{"id": "c", "blocks": ["parent_event", "parent_custom", "parent_record"]}]}]})
+        by_id = {block["id"]: block for block in result["graphs"][0]["blocks"]}
+        self.assertEqual(by_id["parent_custom"]["type"], "伏笔")
+        self.assertEqual(by_id["child_event"]["parent"], "parent_event")
+        self.assertEqual(by_id["child_custom"]["parent"], "parent_custom")
+        self.assertEqual(by_id["child_record"]["parent"], "parent_record")
+        self.assertEqual(result["graphs"][0]["chains"][0]["blocks"],
+                         ["parent_event", "parent_custom", "parent_record"])
+
     def test_version_one_is_upgraded(self):
         result = thoughtmap.normalize({"graphs": [_legacy_graph()]})
-        self.assertEqual(result["version"], 2)
+        self.assertEqual(result["version"], 3)
         graph = result["graphs"][0]
         self.assertEqual([block["id"] for block in graph["blocks"]], ["tn_a", "tn_b"])
         self.assertEqual([block["type"] for block in graph["blocks"]], ["constraint", "hint"])
         self.assertEqual(graph["blocks"][0]["text"], "详细说明一")
         self.assertEqual([chain["id"] for chain in graph["chains"]], ["tc_tn_a", "tc_tn_b"])
-        self.assertEqual((graph["chains"][0]["x"], graph["chains"][0]["y"]), (420.0, 300.0))
+        self.assertEqual((graph["blocks"][0]["x"], graph["blocks"][0]["y"]), (420.0, 300.0))
+        self.assertEqual((graph["blocks"][1]["x"], graph["blocks"][1]["y"]), (660.0, 300.0))
         self.assertEqual([chain["blocks"] for chain in graph["chains"]], [["tn_a"], ["tn_b"]])
         edge = graph["edges"][0]
         self.assertEqual((edge["fromType"], edge["from"], edge["toType"], edge["to"]),
                          ("block", "tn_b", "block", "tn_a"))
         self.assertEqual(edge["type"], "提示")
         self.assertNotIn("nodes", graph)
+
+    def test_v2_horizontal_groups_become_block_positions(self):
+        result = thoughtmap.normalize({"version": 2, "graphs": [_graph()]})
+        graph = result["graphs"][0]
+        by_id = {block["id"]: block for block in graph["blocks"]}
+        self.assertEqual((by_id["tb_scene"]["x"], by_id["tb_scene"]["y"]), (48.0, 68.0))
+        self.assertEqual((by_id["tb_ev"]["x"], by_id["tb_ev"]["y"]), (288.0, 68.0))
+        self.assertEqual((by_id["tb_note"]["x"], by_id["tb_note"]["y"]), (60.0, 268.0))
+        self.assertEqual(result["version"], 3)
 
     def test_upgrade_is_idempotent(self):
         once = thoughtmap.normalize({"graphs": [_legacy_graph()]})
@@ -223,7 +261,7 @@ class ThoughtHttpTests(unittest.TestCase):
     def test_default_collection_is_present(self):
         state = self.request("/api/state")
         self.assertIn("thoughtmap", state["collections"])
-        self.assertEqual(state["collections"]["thoughtmap"], {"version": 2, "active": "", "graphs": []})
+        self.assertEqual(state["collections"]["thoughtmap"], {"version": 3, "active": "", "graphs": []})
 
     def test_save_normalize_and_reload(self):
         broken = {"active": "missing", "graphs": [_graph(), {
@@ -240,7 +278,7 @@ class ThoughtHttpTests(unittest.TestCase):
         self.assertEqual(data["graphs"][0]["blocks"][2]["parent"], "tb_scene")
         self.assertEqual(data["graphs"][0]["chains"][0]["blocks"], ["tb_scene", "tb_ev"])
         self.assertEqual(data["graphs"][0]["edges"][0]["toType"], "chain")
-        self.assertEqual(data["version"], 2)
+        self.assertEqual(data["version"], 3)
 
         reloaded = self.request("/api/state")["collections"]["thoughtmap"]
         self.assertEqual(reloaded, data)
@@ -252,7 +290,7 @@ class ThoughtHttpTests(unittest.TestCase):
 
     def test_version_one_saved_through_http(self):
         saved = self.request("/api/collections/thoughtmap", {"data": {"graphs": [_legacy_graph()]}})
-        self.assertEqual(saved["data"]["version"], 2)
+        self.assertEqual(saved["data"]["version"], 3)
         graph = saved["data"]["graphs"][0]
         self.assertEqual([block["type"] for block in graph["blocks"]], ["constraint", "hint"])
         self.assertEqual(graph["chains"][0]["blocks"], ["tn_a"])
