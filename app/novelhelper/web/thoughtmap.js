@@ -287,7 +287,7 @@ function thoughtCatalog() {
     collItems(entry.coll).forEach(rec => {
       if (!rec || !rec.id) return;
       catalog.set(thoughtRecordKey(entry.coll, rec.id), {
-        collection: entry.coll, id: rec.id, name: recordName(rec), label: entry.label,
+        collection: entry.coll, id: rec.id, name: recordBaseName(rec), label: entry.label,
         category: String(rec.category || '').trim() || entry.label, rec
       });
     });
@@ -295,7 +295,7 @@ function thoughtCatalog() {
   Object.entries(state.db?.worldmap?.regions || {}).forEach(([id, rec]) => {
     if (!rec) return;
     catalog.set(thoughtRecordKey('worldmap', id), {
-      collection: 'worldmap', id, name: recordName(rec), label: i18n.t('nav.worldmap'),
+      collection: 'worldmap', id, name: recordBaseName(rec), label: i18n.t('nav.worldmap'),
       category: i18n.t('nav.worldmap'), rec
     });
   });
@@ -314,11 +314,11 @@ function thoughtCollections() {
 function thoughtRecordsOf(collection) {
   if (collection === 'worldmap') {
     return Object.entries(state.db?.worldmap?.regions || {}).filter(([, rec]) => rec)
-      .map(([id, rec]) => ({ id, name: recordName(rec) || i18n.t('thought.untitled_setting'), category: i18n.t('nav.worldmap') }));
+      .map(([id, rec]) => ({ id, name: recordBaseName(rec) || i18n.t('thought.untitled_setting'), category: i18n.t('nav.worldmap') }));
   }
   const label = (settingEntries(true).find(entry => entry.coll === collection) || {}).label || '';
   return collItems(collection).map(rec => ({
-    id: rec.id, name: recordName(rec) || i18n.t('thought.untitled_setting'),
+    id: rec.id, name: recordBaseName(rec) || i18n.t('thought.untitled_setting'),
     category: String(rec.category || '').trim() || label
   }));
 }
@@ -1918,9 +1918,6 @@ function viewThoughtmap(main) {
   }
   const store = thoughtStore();
   if (!thoughtGraph(store.active)) store.active = store.graphs.length ? store.graphs[0].id : '';
-
-  main.appendChild(pageHead(i18n.t('thought.title'), i18n.t('thought.desc'),
-    h('button', { class: 'primary', text: i18n.t('thought.new_graph'), onclick: () => thoughtNewGraphDialog() })));
 
   const page = h('div', { class: 'thought-page' + (ui.railCollapsed ? ' rail-collapsed' : '') });
   const rail = h('aside', { class: 'thought-rail', 'aria-label': i18n.t('thought.maps') });

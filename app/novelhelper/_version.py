@@ -17,5 +17,5 @@
 
 """Canonical version values for the novelhelper package."""
 
-__version__ = "2612.2"
-APP_VERSION = "v2612.2"
+__version__ = "2612.3"
+APP_VERSION = "v2612.3"

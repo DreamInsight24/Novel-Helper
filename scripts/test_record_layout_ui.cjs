@@ -45,22 +45,25 @@ const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
     // Every record-backed settings section gets the same full-width layout and controls.
     for(const coll of collections){
       await page.evaluate(view=>go(view),coll);
-      assert.equal(await page.locator('.record-strip-option').count(),14,coll+' entries');
+      assert.equal(await page.locator('.record-tab').count(),1,coll+' starts with one open tab');
       assert.equal(await page.locator('.record-list-column').count(),0);
       const geometry=await page.evaluate(()=>{
         const strip=document.querySelector('.record-strip'),editor=document.querySelector('.record-detail');
         const a=strip.getBoundingClientRect(),b=editor.getBoundingClientRect();
-        return {above:a.bottom<=b.top,overflow:strip.scrollWidth>strip.clientWidth,oneRow:Array.from(strip.children).every(item=>Math.abs(item.getBoundingClientRect().top-a.top)<6)};
+        return {above:a.bottom<=b.top,oneRow:Array.from(strip.children).every(item=>Math.abs(item.getBoundingClientRect().top-a.top)<6)};
       });
-      assert.ok(geometry.above&&geometry.overflow&&geometry.oneRow,coll+' top horizontal strip');
+      assert.ok(geometry.above&&geometry.oneRow,coll+' top tab bar');
       assert.equal(await page.locator('.record-element-group .record-group-delete').count(),3,coll+' deletable groups');
-      await page.locator('.record-strip-option').last().click();
+      await page.locator('.record-directory-button').click();
+      assert.equal(await page.locator('.record-dir-row').count(),14,coll+' directory entries');
+      await page.locator('.record-dir-open').last().click();
+      await page.waitForFunction(()=>document.querySelectorAll('.record-tab').length===2);
       assert.equal(await page.locator('.record-name-input').inputValue(),coll+' record 13');
-      await page.locator('.record-strip-option').last().focus();await page.keyboard.press('ArrowLeft');
-      assert.equal(await page.locator('.record-name-input').inputValue(),coll+' record 12');
+      await page.locator('.record-tab').last().focus();await page.keyboard.press('ArrowLeft');
+      assert.equal(await page.locator('.record-name-input').inputValue(),coll+' record 0');
     }
     await page.evaluate(()=>go('characters'));
-    await page.locator('.record-strip-option').first().click();
+    await page.locator('.record-tab').first().click();
     const groupKeys=()=>page.locator('.record-element-group').evaluateAll(elements=>elements.map(el=>el.dataset.groupKey));
     const identity=page.locator('.record-element-group[data-group-key="Identity"]');
     const traits=page.locator('.record-element-group[data-group-key="Traits"]');
@@ -74,8 +77,8 @@ const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
     const before=await page.evaluate(()=>JSON.stringify(state.db.characters.items[0].elements));
     await identity.locator('.record-group-delete').click();
     assert.equal(await identity.count(),0);assert.ok(await page.locator('.record-group-recovery').isVisible());
-    await page.locator('.record-strip-option').nth(1).click();assert.equal(await page.locator('.record-group-recovery').count(),0);
-    await page.locator('.record-strip-option').first().click();
+    await page.locator('.record-tab').nth(1).click();assert.equal(await page.locator('.record-group-recovery').count(),0);
+    await page.locator('.record-tab').first().click();
     await page.getByRole('tab',{name:await text('records.tab_relations'),exact:true}).click();
     await page.getByRole('tab',{name:await text('records.tab_content'),exact:true}).click();
     await (await button('records.restore_group')).click();
@@ -93,14 +96,19 @@ const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
     await page.reload();await page.waitForSelector('.novel-card');await page.evaluate(id=>switchNovel(id),novel);await page.evaluate(()=>go('characters'));
     assert.equal(await identity.count(),0,'Deleted groups stay deleted after reload');
     assert.equal(await page.locator('.record-group-recovery').count(),0);
-    // Other settings retain bulk selection, category and tag filters.
+    // Other settings keep bulk selection and category filtering inside the directory.
     await page.evaluate(()=>go('other'));
-    await page.locator('.record-strip-item input[type=checkbox]').first().check();
+    await page.locator('.record-directory-button').click();
+    await page.locator('.record-dir-row input[type=checkbox]').first().check();
     assert.equal(await page.evaluate(()=>state.sel.other.size),1);
-    await page.locator('[data-record-filter=category]').selectOption(JSON.stringify('Two'));
-    assert.equal(await page.locator('.record-strip-option').count(),7);
-    await page.evaluate(()=>go('items'));await page.locator('[data-record-filter=tag]').selectOption('odd');
-    assert.equal(await page.locator('.record-strip-option').count(),7);
+    await page.locator('.record-dir-index-item').filter({hasText:'Two'}).click();
+    assert.equal(await page.locator('.record-dir-row').count(),7);
+    await page.keyboard.press('Escape');
+    await page.evaluate(()=>go('items'));
+    await page.locator('.record-directory-button').click();
+    await page.locator('.record-dir-tools input[type=search]').fill('record 5');
+    assert.equal(await page.locator('.record-dir-row').count(),1);
+    await page.keyboard.press('Escape');
     // Inventory has no left column; map regions use the same picker and group controls.
     await page.evaluate(()=>go('inventory'));
     assert.equal(await page.locator('.record-strip-option').count(),14);
@@ -125,7 +133,7 @@ const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
           await page.evaluate(view=>go(view),view);
           if(view==='world'){await page.locator('.record-strip-option').first().click();await page.locator('.world-region-workspace').scrollIntoViewIfNeeded();}
           if(view==='characters'){
-            await page.locator('.record-strip-option').nth(1).click();
+            await page.locator('.record-tab').first().click();
             await page.locator('.record-element-group').first().locator('.record-group-delete').click();
           }
           await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));await wait(150);
@@ -135,15 +143,16 @@ const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
         }
       }
     }
-    await page.evaluate(()=>go('items'));await page.locator('.record-strip-option').last().click();
+    await page.evaluate(()=>go('items'));
     await page.getByRole('button',{name:await page.evaluate(()=>i18n.t('records.new',{singular:defFor('items').singular})),exact:true}).click();
-    assert.ok(await page.locator('.record-strip-option[aria-pressed=true]').evaluate(el=>{
+    await page.waitForFunction(()=>document.querySelectorAll('.record-tab').length>=2);
+    assert.ok(await page.locator('.record-tab.active').evaluate(el=>{
       const parent=el.closest('.record-strip').getBoundingClientRect(),bounds=el.getBoundingClientRect();
       return bounds.left>=parent.left && bounds.right<=parent.right;
-    }),'New records are visible even when the picker was scrolled to the end');
+    }),'New records are visible in the tab bar');
     await page.evaluate(()=>flushPendingSaves());
     assert.deepEqual(errors,[]);fs.rmSync(path.join(out,'failure.png'),{force:true});
-    console.log('PASS: '+collections.length+' settings sections, horizontal selection/keyboard/filters, native group drag, full undo until leave, reload persistence, inventory/map compatibility; 20 bilingual screenshots: '+out);
+    console.log('PASS: '+collections.length+' settings sections, tabs / directory / keyboard navigation, native group drag, full undo until leave, reload persistence, inventory/map compatibility; 20 bilingual screenshots: '+out);
   }catch(error){if(page){await page.screenshot({path:path.join(out,'failure.png')});console.error((await page.locator('body').innerText()).slice(-3000));}throw error;}
   finally{if(browser)await browser.close();server.kill();if(server.exitCode===null)await new Promise(resolve=>server.once('exit',resolve));fs.closeSync(log);fs.rmSync(runtime,{recursive:true,force:true});}
 })().catch(error=>{console.error(error);process.exitCode=1;});

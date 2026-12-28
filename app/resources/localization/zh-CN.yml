@@ -1097,14 +1097,14 @@ records.new_category_prompt: 新分类
 records.new_character: 新建人物
 records.no_import_files: （{path} 里没有可导入的文件）
 records.no_match: 没有匹配的条目
-records.pick_hint: 左侧选一条记录，或新建一条。
+records.pick_hint: 从目录打开一条设定，或新建一条。
 records.pick_label: 选择要添加的{label}
 records.pick_title: 选择要添加的条目
 records.preview: 预览输出
 records.preview_title: '{name} · 将发送 / 导出的内容'
 records.qty: 数量
 records.select_all: 全选（当前列表）
-records.select_first: 先在左侧勾选要搬运的条目。
+records.select_first: 先在设定目录里勾选要搬运的条目。
 records.selected_suffix: ，已选 {count} 条
 records.slot_label: 穿戴部位
 records.target_empty: 目标集合还是空的。
@@ -1688,7 +1688,7 @@ records.content_md_placeholder: |-
   ## 小节标题
   - 列表项
   **重点**
-records.content_md_hint: 一条设定就是一篇文章；字段树只作可选的补充，不再要求逐项填写。
+records.content_md_hint: 一条设定就是一篇文章；按住 Shift 点击或用鼠标从一行拖到另一行，可以一次选中多行并用删除键整段删除。字段树只作可选的补充。
 records.structured_fields: "结构化字段（可选）"
 records.create_hint: "使用右上角“新建”添加条目。"
 records.overwrite_confirm: "文件已存在，是否覆盖？覆盖前将保留 .bak 备份：{path}"
@@ -1763,6 +1763,15 @@ relations.membership_type: 隶属
 relations.invalid_data: 关联数据无效，请检查条目引用与关系名称。
 
 records.entry_strip: "条目切换"
+records.directory: "设定目录"
+records.directory_open: "打开设定目录"
+records.directory_title: "{label} · 目录"
+records.directory_all: "全部"
+records.directory_reorder: "拖动调整顺序"
+records.directory_empty: "还没有设定"
+records.tabbar_label: "打开的设定"
+records.tab_close: "关闭 {name}"
+records.tabs_empty: "还没有打开的设定"
 records.rename_entry: "重命名条目"
 records.rename_prompt: "条目名称"
 records.renamed: "已重命名为：{name}"
@@ -1784,8 +1793,8 @@ common.undo: "撤销"
 common.delete_named: "删除“{name}”"
 records.search_label: "搜索条目"
 records.search_placeholder: "名称、分类或正文内容"
-records.strip_prev: "向前滚动条目"
-records.strip_next: "向后滚动条目"
+records.strip_prev: "向左滚动选项卡"
+records.strip_next: "向右滚动选项卡"
 records.clear_filters: "清除筛选"
 records.no_match_query: "没有匹配“{query}”的条目。"
 records.delete_title: "删除条目"

@@ -210,7 +210,7 @@ assert.equal(box.__painted, 1, 'a second click during the fade repaints immediat
   assert.match(core, /if \(hold\) playFadeOut\(hold\);/, 'and starts the fade after the new page is rendered');
   assert.match(core, /renderMain\(\{ noFade: !!hold \}\);/, 'the novel exit uses its own zoom instead of the fade');
   assert.match(core, /renderMain\(\{ noFade: true \}\)/, 'the novel entry uses its own zoom instead of the fade');
-  assert.match(records, /fadeSwap\(editBox,drawEditor\)/, 'picking another record fades the editor pane');
+  assert.match(records, /fadeSwap\(editBox,\s*drawEditor\)/, 'picking another record fades the editor pane');
 
   console.log('PASS: 进入/返回按封面缩放，切换页面与换记录交叉淡化，弹窗与右键菜单有打开动效');
 })().catch(error => {

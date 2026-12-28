@@ -688,7 +688,7 @@ function recordGroupsEditor(coll, rec, onListChange, onEditorChange) {
 }
 function recordStripButton(rec, selected, choose, opts={}) {
   return h('button',{type:'button',class:'record-strip-option'+(selected?' active':''),'aria-pressed':String(selected),'data-record-id':rec.id,
-    title:opts.title || null,draggable:opts.draggable?'true':null,
+    'aria-label':recordName(rec),title:opts.title || null,draggable:opts.draggable?'true':null,
     oncontextmenu:opts.oncontextmenu,ondragstart:opts.ondragstart,ondragover:opts.ondragover,
     ondragleave:opts.ondragleave,ondrop:opts.ondrop,ondragend:opts.ondragend,
     onclick:()=>choose(rec),onkeydown:event=>{
@@ -706,10 +706,10 @@ function recordStripButton(rec, selected, choose, opts={}) {
         const target=Array.from(workspace?.querySelectorAll('.record-strip-option') || []).find(el=>el.dataset.recordId===id);
         target?.focus({preventScroll:true});target?.scrollIntoView({block:'nearest',inline:'nearest'});
       }
-    }},h('span',{class:'name',text:recordName(rec)}));
+    }},h('span',{class:'name',text:recordBaseName(rec)}));
 }
 function revealRecordStripSelection(strip, id) {
-  const button=Array.from(strip.querySelectorAll('.record-strip-option')).find(el=>el.dataset.recordId===id);
+  const button=Array.from(strip.querySelectorAll('.record-strip-option, .record-tab')).find(el=>el.dataset.recordId===id);
   if(!button)return;
   const viewport=strip.getBoundingClientRect(),bounds=button.getBoundingClientRect();
   if(bounds.left<viewport.left)strip.scrollLeft+=bounds.left-viewport.left;
@@ -728,6 +728,17 @@ function recordStrip(props={}) {
 // 一次性的窗口尺寸监听：横栏箭头显隐跟着可见宽度走，避免每次渲染重复绑定。
 if (typeof window !== 'undefined' && window && typeof window.addEventListener === 'function') {
   window.addEventListener('resize', () => { if (typeof state !== 'undefined') state.ui?.stripChrome?.(); });
+}
+
+/** 删除设定时同时关闭它的选项卡；若正是当前页签，就选中相邻页签。 */
+function closeRecordTab(coll, id) {
+  const ui = state.ui && state.ui[coll];
+  if (!ui || !Array.isArray(ui.openTabs)) return false;
+  const index = ui.openTabs.indexOf(id);
+  if (index < 0) return false;
+  ui.openTabs.splice(index, 1);
+  if (ui.sel === id) ui.sel = ui.openTabs[index] || ui.openTabs[index - 1] || null;
+  return true;
 }
 
 function newCharacterPortrait(card) {
@@ -1097,14 +1108,44 @@ function viewRecords(main, key) {
   bucket.items = bucket.items || [];
   state.ui[key] = state.ui[key] || { sel: null, q: '' };
   const ui = state.ui[key];
-  ui.q = ui.q || '';
-  ui.tag = ui.tag || '';
-  if (!bucket.items.some(r => r.id === ui.sel)) ui.sel = bucket.items.length ? bucket.items[0].id : null;
+  ui.q = typeof ui.q === 'string' ? ui.q : '';
+  ui.tag = typeof ui.tag === 'string' ? ui.tag : '';
+  const validRecord = id => bucket.items.some(rec => rec.id === id);
+
+  // 每栏维护一组「已打开的设定」：tabs 只显示这些条目，目录窗口负责打开 / 关闭。
+  // openNovel 防止切作品后把上一部作品的记录当成当前页签。
+  if (ui.openNovel !== state.activeNovelId) {
+    ui.openNovel = state.activeNovelId;
+    ui.openTabs = null;
+    ui.sel = null;
+    ui.q = '';
+    ui.category = null;
+    ui.tag = '';
+    ui.stripScroll = 0;
+  }
+  if (!Array.isArray(ui.openTabs)) {
+    if (!validRecord(ui.sel)) ui.sel = bucket.items.length ? bucket.items[0].id : null;
+    ui.openTabs = ui.sel ? [ui.sel] : [];
+  }
+  function normalizeTabs() {
+    const seen = new Set();
+    const next = [];
+    (Array.isArray(ui.openTabs) ? ui.openTabs : []).forEach(id => {
+      if (!seen.has(id) && validRecord(id)) { seen.add(id); next.push(id); }
+    });
+    ui.openTabs = next;
+    // 其它入口（关系网节点、命令面板、撤销删除）只设置 ui.sel；确保它也能打开。
+    if (validRecord(ui.sel) && !seen.has(ui.sel)) ui.openTabs.push(ui.sel);
+    if (!ui.openTabs.includes(ui.sel)) ui.sel = ui.openTabs[0] || null;
+  }
+  normalizeTabs();
   state.sel[key] = state.sel[key] || new Set();
 
   // 新建流程抽成一个函数：页头、筛选空态复用同一套逻辑。
   const insertRecord = rec => {
-    bucket.items.unshift(rec); ui.sel=rec.id; ui.q=''; ui.tag=''; ui.stripScroll=0;
+    bucket.items.unshift(rec); ui.sel=rec.id; ui.q=''; ui.tag='';
+    if (!Array.isArray(ui.openTabs)) ui.openTabs = [];
+    if (!ui.openTabs.includes(rec.id)) ui.openTabs.push(rec.id);
     state.ui.recordTabs = state.ui.recordTabs || {}; state.ui.recordTabs[def.coll+':'+rec.id]='content';
     state.ui.recordNewRecord=def.coll+':'+rec.id;
     touch(def.coll); renderNav(); renderMain();
@@ -1136,17 +1177,25 @@ function viewRecords(main, key) {
   if (key === 'other') main.appendChild(moveBar(def.coll, key));
 
   const row = h('div', { class: 'card record-workspace' });
-  const listBox = h('div', { class: 'record-picker-host' });
+  const tabsBox = h('div', { class: 'record-picker record-tabs-shell' });
   const editBox = h('div', { class: 'record-editor-column' });
-  row.appendChild(listBox); row.appendChild(editBox);
+  row.appendChild(tabsBox); row.appendChild(editBox);
   main.appendChild(row);
 
-  // 列表容器只建一次：重绘时复用同一个滚动容器，选中时只切高亮不重建，
-  // 这样点条目不会再跳回顶部。
-  const listScroll = recordStrip({onscroll:event=>{ui.stripScroll=event.target.scrollLeft;updateStripChrome();}});
-  const rowEls = new Map();
-  const countLine = h('div', { class: 'small muted', style: { marginBottom: '6px' } });
-  // 横栏一屏放不下时给出左右按钮 + 两端渐隐，否则用户不知道后面还有条目。
+  // 原来的横向滚动条目区改为「打开的设定」选项卡；全部设定改由目录窗口管理。
+  const listScroll = recordStrip({
+    class: 'record-strip record-tabbar', role: 'tablist',
+    'aria-label': i18n.t('records.tabbar_label'),
+    onscroll: event => { ui.stripScroll = event.target.scrollLeft; updateStripChrome(); }
+  });
+  const countLine = h('div', { class: 'small muted record-tab-count' });
+  const directoryButton = h('button', {
+    type: 'button', class: 'mini record-directory-button',
+    title: i18n.t('records.directory_open'), 'aria-label': i18n.t('records.directory_open'),
+    'aria-haspopup': 'dialog',
+    onclick: () => openDirectory()
+  }, i18n.t('records.directory'));
+  const tools = h('div', { class: 'record-tabs-tools' }, directoryButton, countLine);
   const stripWrap = h('div', { class: 'record-strip-wrap' });
   const stripArrow = dir => h('button', {
     class: 'record-strip-arrow ' + (dir < 0 ? 'prev' : 'next'),
@@ -1168,189 +1217,305 @@ function viewRecords(main, key) {
     if (prev) prev.disabled = listScroll.scrollLeft <= 4;
     if (next) next.disabled = listScroll.scrollLeft >= max - 4;
   }
-  const stripPrev = stripArrow(-1), stripNext = stripArrow(1);
-  stripWrap.append(stripPrev, listScroll, stripNext);
-  // 横栏键盘导航：左右移动焦点，Home/End 跳首尾；选中仍由 Enter/空格触发。
-  listScroll.addEventListener('keydown', event => {
-    if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
-    const buttons = Array.from(listScroll.querySelectorAll('.record-strip-option'));
-    const index = buttons.indexOf(document.activeElement);
-    if (index < 0) return;
-    event.preventDefault();
-    const next = event.key === 'Home' ? 0
-      : event.key === 'End' ? buttons.length - 1
-      : Math.min(buttons.length - 1, Math.max(0, index + (event.key === 'ArrowRight' ? 1 : -1)));
-    buttons[next].focus();
-  });
-  state.ui.stripChrome = updateStripChrome; // 供一次性 resize 监听复用，避免每次渲染重复绑定
+  stripWrap.append(stripArrow(-1), listScroll, stripArrow(1));
+  tabsBox.append(tools, stripWrap);
+  state.ui.stripChrome = updateStripChrome;
 
-  const updateCount = () => {
+  const tabEls = new Map();
+  let directoryDialog = null;
+
+  function updateCount() {
     countLine.textContent = key === 'other' && state.sel[key] && state.sel[key].size
       ? i18n.t('records.count_selected', {total: bucket.items.length, selected: state.sel[key].size})
-      : ui.q || ui.category != null || ui.tag
-        ? i18n.t('records.count_filtered', {
-          shown: bucket.items.filter(rec => matchesRecordFilter(rec, ui.q, ui.category, ui.tag)).length,
-          total: bucket.items.length
-        })
-        : i18n.t('records.total', {count: bucket.items.length});
-  };
-  const setActive = id => rowEls.forEach((el, rid) => {el.classList.toggle('active',rid===id);el.setAttribute('aria-pressed',String(rid===id));});
+      : i18n.t('records.total', {count: bucket.items.length});
+  }
 
-  const refreshFilters = () => {
-    const categorySelect=listBox.querySelector('select[data-record-filter="category"]');
-    if(categorySelect){
-      clear(categorySelect);
-      const names=recordCategoryNames(bucket);
-      if(ui.category && !names.includes(ui.category))ui.category=null;
-      [[null,i18n.t('records.all_categories')],['',i18n.t('records.uncategorized')],...names.map(name=>[name,name])]
-        .forEach(([value,label])=>categorySelect.appendChild(h('option',{value:JSON.stringify(value),text:label,selected:value===(ui.category??null)})));
-    }
-  };
-  let recordDrag = null;
-  const clearRecordDropMarks = () => listScroll.querySelectorAll('.record-drop-before,.record-drop-after')
-    .forEach(node => node.classList.remove('record-drop-before', 'record-drop-after'));
-  const clearRecordMarks = () => {
-    clearRecordDropMarks();
-    listScroll.querySelectorAll('.record-dragging').forEach(node => node.classList.remove('record-dragging'));
-  };
-  const moveRecord = (sourceId, targetId, after) => {
-    if (sourceId === targetId) return;
-    const from = bucket.items.findIndex(rec => rec.id === sourceId);
-    const target = bucket.items.find(rec => rec.id === targetId);
-    if (from < 0 || !target) return;
-    const moved = bucket.items.splice(from, 1)[0];
-    const to = bucket.items.indexOf(target);
-    bucket.items.splice(to + (after ? 1 : 0), 0, moved);
-    touch(def.coll);
-    drawList(); drawEditor(); renderNav();
-  };
-  const renameRecord = rec => askDialog(i18n.t('records.rename_entry'), i18n.t('records.rename_prompt'),
-    rec.name || rec.title || '', value => {
-      const name = String(value || '').trim();
-      if (!name) return;
-      rec.name = name;
-      touch(def.coll);
-      renderNav(); drawList(); drawEditor();
-      toast(i18n.t('records.renamed', { name }), 'ok');
+  function setActiveTab(id) {
+    tabEls.forEach((tab, rid) => {
+      const active = rid === id;
+      tab.classList.toggle('active', active);
+      tab.setAttribute('aria-selected', String(active));
+      tab.setAttribute('tabindex', active ? '0' : '-1');
+      const close = tab.querySelector('.record-tab-close');
+      if (close) close.setAttribute('tabindex', active ? '0' : '-1');
     });
+  }
 
-  const drawList = () => {
-    refreshFilters();
+  function makeTab(rec) {
+    const active = ui.sel === rec.id;
+    const label = recordBaseName(rec);
+    return h('div', {
+      class: 'record-tab' + (active ? ' active' : ''),
+      role: 'tab', tabindex: active ? '0' : '-1',
+      'aria-selected': String(active), 'aria-label': recordName(rec),
+      'data-record-id': rec.id, title: recordName(rec),
+      onclick: () => selectTab(rec),
+      onkeydown: event => {
+        if (event.target !== event.currentTarget) return;
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault(); selectTab(rec); return;
+        }
+        if (event.key === 'Delete' || event.key === 'Backspace') {
+          event.preventDefault(); closeTab(rec.id); return;
+        }
+        if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+        event.preventDefault();
+        const ids = ui.openTabs;
+        const current = ids.indexOf(rec.id);
+        const index = event.key === 'Home' ? 0 : event.key === 'End' ? ids.length - 1
+          : Math.min(ids.length - 1, Math.max(0, current + (event.key === 'ArrowRight' ? 1 : -1)));
+        const nextId = ids[index];
+        if (!nextId) return;
+        if (nextId !== rec.id) {
+          const nextRec = bucket.items.find(item => item.id === nextId);
+          if (nextRec) selectTab(nextRec);
+        }
+        tabEls.get(nextId)?.focus({preventScroll: true});
+      }
+    },
+      h('span', { class: 'record-tab-name', text: label }),
+      h('button', {
+        type: 'button', class: 'record-tab-close',
+        tabindex: active ? '0' : '-1',
+        title: i18n.t('records.tab_close', {name: label}),
+        'aria-label': i18n.t('records.tab_close', {name: label}),
+        onclick: event => { event.stopPropagation(); closeTab(rec.id); }
+      }, '×'));
+  }
+
+  function drawTabs() {
+    normalizeTabs();
     const keepLeft = ui.stripScroll || listScroll.scrollLeft;
-    // 重绘会把按钮全部重建：焦点在横栏里的话要还回去，否则键盘用户每选一次就丢焦点。
     const hadFocus = listScroll.contains(document.activeElement);
-    rowEls.clear();
-    const q = ui.q.toLowerCase();
-    const items = bucket.items.filter(r => matchesRecordFilter(r, q, ui.category, ui.tag));
     clear(listScroll);
-    items.forEach((rec, index) => {
-      const rowEl=recordStripButton(rec,ui.sel===rec.id,()=>{ui.sel=rec.id;setActive(rec.id);fadeSwap(editBox,drawEditor);},{
-        draggable:true,
-        title:i18n.t('records.reorder_entry_hint'),
-        onreorder:delta=>{
-          const target=items[index+delta];
-          if(target)moveRecord(rec.id,target.id,delta>0);
-        },
-        oncontextmenu:event=>{
-          event.preventDefault();
-          contextMenu([{label:i18n.t('records.rename_entry'),run:()=>renameRecord(rec)}],event);
-        },
-        ondragstart:event=>{
-          recordDrag=rec.id;
-          if(event.dataTransfer){event.dataTransfer.effectAllowed='move';event.dataTransfer.setData('text/plain',rec.id);}
-          event.currentTarget.classList.add('record-dragging');
-        },
-        ondragover:event=>{
-          if(!recordDrag || recordDrag===rec.id)return;
-          event.preventDefault();
-          if(event.dataTransfer)event.dataTransfer.dropEffect='move';
-          const bounds=event.currentTarget.getBoundingClientRect();
-          const after=event.clientX>=bounds.left+bounds.width/2;
-          clearRecordDropMarks();
-          event.currentTarget.classList.add(after?'record-drop-after':'record-drop-before');
-        },
-        ondragleave:event=>{
-          if(!event.currentTarget.contains(event.relatedTarget))event.currentTarget.classList.remove('record-drop-before','record-drop-after');
-        },
-        ondrop:event=>{
-          if(!recordDrag)return;
-          event.preventDefault();event.stopPropagation();
-          const source=recordDrag,after=event.currentTarget.classList.contains('record-drop-after');
-          recordDrag=null;clearRecordMarks();
-          moveRecord(source,rec.id,after);
-        },
-        ondragend:()=>{recordDrag=null;clearRecordMarks();}
-      });
-      const item=h('div',{class:'record-strip-item'});
-      if(key==='other')item.appendChild(h('input',{type:'checkbox',checked:state.sel[key].has(rec.id),
-        'aria-label':i18n.t('records.select_for_move',{name:recordName(rec)}),onchange:event=>{
-          if(event.target.checked)state.sel[key].add(rec.id);else state.sel[key].delete(rec.id);updateCount();
-        }}));
-      item.appendChild(rowEl);
-      const meta = [rec.category].filter(Boolean).join(' · ');
-      if(meta)rowEl.appendChild(h('span', { class: 'meta', text: meta }));
-      rowEls.set(rec.id, rowEl);
-      listScroll.appendChild(item);
+    tabEls.clear();
+    ui.openTabs.forEach(id => {
+      const rec = bucket.items.find(item => item.id === id);
+      if (!rec) return;
+      const tab = makeTab(rec);
+      listScroll.appendChild(tab);
+      tabEls.set(id, tab);
     });
-    if (!items.length) {
-      // 空态必须给出下一步：筛选条件可清，完全没条目就新建。
-      const filtered = !!(ui.q || ui.category != null || ui.tag);
-      const box = h('div', { class: 'record-strip-empty' },
-        h('div', { class: 'muted small', text: filtered
-          ? i18n.t('records.no_match_query', { query: ui.q || ui.tag || ui.category || '' })
-          : i18n.t('records.no_match') }),
-        h('button', {
-          class: 'mini', text: filtered ? i18n.t('records.clear_filters') : i18n.t('records.new', { singular: def.singular }),
-          onclick: () => {
-            if (!filtered) { createRecord(); return; }
-            ui.q = ''; ui.category = null; ui.tag = '';
-            if (search.value !== '') search.value = '';
-            chooseVisible();
-          }
-        }));
-      listScroll.appendChild(box);
+    if (!ui.openTabs.length) {
+      listScroll.appendChild(h('div', { class: 'record-strip-empty record-tabs-empty' },
+        h('div', { class: 'muted small', text: bucket.items.length
+          ? i18n.t('records.tabs_empty')
+          : i18n.t('records.directory_empty') })));
     }
     updateCount();
     listScroll.scrollLeft = keepLeft;
     updateStripChrome();
-    if (hadFocus) rowEls.get(ui.sel)?.focus({ preventScroll: true });
-  };
-
-  const drawEditor = () => {
-    clear(editBox);
-    const rec = bucket.items.find(r => r.id === ui.sel);
-    if (!rec) { editBox.appendChild(h('div', { class: 'card muted', text: i18n.t('records.pick_hint') })); return; }
-    editBox.appendChild(recordEditor(def, rec, drawList, drawEditor));
-  };
-
-  const chooseVisible = () => {
-    const visible = bucket.items.filter(rec => matchesRecordFilter(rec, ui.q, ui.category, ui.tag));
-    if (!visible.some(rec => rec.id === ui.sel)) ui.sel = visible[0]?.id || null;
-    drawList(); drawEditor();revealRecordStripSelection(listScroll,ui.sel);
-  };
-  const search = h('input', { type: 'text', placeholder: i18n.t('records.search_placeholder'),
-    'aria-label': i18n.t('records.search_label'), value: ui.q,
-    oninput: e => { ui.q = e.target.value; chooseVisible(); } });
-  const listCard=h('div',{class:'record-picker'}),
-    tools=h('div',{class:'record-picker-tools'},
-      h('div',{class:'field record-picker-search'},h('label',{text:i18n.t('records.search_label')}),search));
-  if (def.hasCategory) {
-    const names = recordCategoryNames(bucket);
-    if (ui.category && !names.includes(ui.category)) ui.category = null;
-    tools.appendChild(h('div', { class: 'field' },
-      h('label', { text: i18n.t('common.category') }),
-      h('select', { value: JSON.stringify(ui.category ?? null),
-        onchange: e => { ui.category = JSON.parse(e.target.value); chooseVisible(); },
-        'data-record-filter':'category', 'aria-label': i18n.t('records.filter_category')
-      }, [[null, i18n.t('records.all_categories')], ['', i18n.t('records.uncategorized')],
-        ...names.map(name => [name, name])].map(([value, label]) => h('option', {
-          value: JSON.stringify(value), selected: value === (ui.category ?? null), text: label
-        })))));
+    revealRecordStripSelection(listScroll, ui.sel);
+    if (hadFocus) tabEls.get(ui.sel)?.focus({preventScroll: true});
   }
-  tools.appendChild(countLine);
-  listCard.append(tools,stripWrap);
-  listBox.appendChild(listCard);
-  chooseVisible();
+
+  function drawEditor() {
+    clear(editBox);
+    const rec = bucket.items.find(item => item.id === ui.sel);
+    if (!rec) {
+      editBox.appendChild(h('div', { class: 'card muted record-pick-empty' },
+        h('p', { text: i18n.t('records.pick_hint') }),
+        bucket.items.length
+          ? h('button', { class: 'mini', text: i18n.t('records.directory'), onclick: () => openDirectory() })
+          : null));
+      return;
+    }
+    editBox.appendChild(recordEditor(def, rec, drawTabs, drawEditor));
+  }
+
+  function selectTab(rec) {
+    if (!rec) return;
+    ui.sel = rec.id;
+    setActiveTab(ui.sel);
+    fadeSwap(editBox, drawEditor);
+    revealRecordStripSelection(listScroll, ui.sel);
+  }
+
+  function closeTab(id) {
+    const index = ui.openTabs.indexOf(id);
+    if (index < 0) return;
+    const wasActive = ui.sel === id;
+    ui.openTabs.splice(index, 1);
+    if (wasActive) ui.sel = ui.openTabs[index] || ui.openTabs[index - 1] || null;
+    drawTabs();
+    if (wasActive) drawEditor();
+    const target = ui.sel ? tabEls.get(ui.sel) : null;
+    (target || directoryButton).focus({preventScroll: true});
+  }
+
+  function openDirectory() {
+    const categories = def.hasCategory ? recordCategoryNames(bucket) : [];
+    if (!def.hasCategory || !categories.length) ui.category = null;
+    else if (ui.category != null && ui.category !== '' && !categories.includes(ui.category)) ui.category = null;
+
+    const visible = () => bucket.items.filter(rec => matchesRecordFilter(rec, ui.q, ui.category, ''));
+    const search = h('input', {
+      type: 'search', placeholder: i18n.t('records.search_placeholder'),
+      'aria-label': i18n.t('records.search_label'), value: ui.q,
+      oninput: event => { ui.q = event.target.value; redraw(); }
+    });
+    const countEl = h('span', { class: 'small muted record-dir-count' });
+    const index = def.hasCategory && categories.length
+      ? h('nav', { class: 'record-dir-index', 'aria-label': i18n.t('common.category') })
+      : null;
+    const list = h('div', { class: 'record-dir-list' });
+
+    function drawIndex() {
+      if (!index) return;
+      clear(index);
+      const q = ui.q;
+      const matches = bucket.items.filter(rec => matchesRecordFilter(rec, q, null, ''));
+      const countFor = value => matches.filter(rec => (rec.category || '') === value).length;
+      const current = ui.category ?? null;
+      const add = (value, label, count) => {
+        const selected = current === value;
+        index.appendChild(h('button', {
+          type: 'button', class: 'record-dir-index-item' + (selected ? ' active' : ''),
+          'aria-pressed': String(selected),
+          onclick: () => { ui.category = value; redraw(); }
+        }, h('span', { class: 'record-dir-index-label', text: label }),
+          h('span', { class: 'record-dir-index-count', text: String(count) })));
+      };
+      add(null, i18n.t('records.directory_all'), matches.length);
+      categories.forEach(name => add(name, name, countFor(name)));
+      add('', i18n.t('records.uncategorized'), countFor(''));
+    }
+
+    let dragId = null;
+    const clearDropMarks = () => list.querySelectorAll('.record-drop-before,.record-drop-after,.record-dragging')
+      .forEach(node => node.classList.remove('record-drop-before', 'record-drop-after', 'record-dragging'));
+    const moveRecord = (sourceId, targetId, after) => {
+      if (sourceId === targetId) return;
+      const from = bucket.items.findIndex(rec => rec.id === sourceId);
+      const target = bucket.items.find(rec => rec.id === targetId);
+      if (from < 0 || !target) return;
+      const moved = bucket.items.splice(from, 1)[0];
+      const to = bucket.items.indexOf(target);
+      bucket.items.splice(to + (after ? 1 : 0), 0, moved);
+      touch(def.coll);
+      drawList();
+    };
+
+    function drawList() {
+      clear(list);
+      const records = visible();
+      const searchCount = records.length;
+      const total = bucket.items.length;
+      countEl.textContent = ui.q || ui.category != null
+        ? i18n.t('records.count_filtered', { shown: searchCount, total })
+        : i18n.t('records.total', { count: total });
+      if (!records.length) {
+        const filtered = !!(ui.q || ui.category != null);
+        list.appendChild(h('div', { class: 'record-dir-empty' },
+          h('p', { text: filtered ? i18n.t('records.no_match') : i18n.t('records.directory_empty') }),
+          filtered
+            ? h('button', {
+              class: 'mini', text: i18n.t('records.clear_filters'),
+              onclick: () => { ui.q = ''; ui.category = null; search.value = ''; redraw(); }
+            })
+            : h('button', {
+              class: 'mini', text: i18n.t('records.new', { singular: def.singular }),
+              onclick: () => { directoryDialog?.close(); directoryDialog = null; createRecord(); }
+            })));
+        return;
+      }
+      records.forEach(rec => {
+        const tag = recordTagText(rec);
+        const row = h('div', {
+          class: 'record-dir-row' + (ui.openTabs.includes(rec.id) ? ' is-open' : '') + (ui.sel === rec.id ? ' is-current' : ''),
+          dataset: { recordId: rec.id },
+          ondragover: event => {
+            if (!dragId || dragId === rec.id) return;
+            event.preventDefault();
+            if (event.dataTransfer) event.dataTransfer.dropEffect = 'move';
+            const bounds = event.currentTarget.getBoundingClientRect();
+            const after = event.clientY >= bounds.top + bounds.height / 2;
+            clearDropMarks();
+            event.currentTarget.classList.add(after ? 'record-drop-after' : 'record-drop-before');
+          },
+          ondragleave: event => {
+            if (!event.currentTarget.contains(event.relatedTarget)) {
+              event.currentTarget.classList.remove('record-drop-before', 'record-drop-after');
+            }
+          },
+          ondrop: event => {
+            if (!dragId) return;
+            event.preventDefault(); event.stopPropagation();
+            const source = dragId;
+            const after = event.currentTarget.classList.contains('record-drop-after');
+            dragId = null;
+            clearDropMarks();
+            moveRecord(source, rec.id, after);
+          }
+        });
+        if (key === 'other') {
+          row.appendChild(h('input', {
+            type: 'checkbox', checked: state.sel[key].has(rec.id),
+            'aria-label': i18n.t('records.select_for_move', {name: recordName(rec)}),
+            onchange: event => {
+              if (event.target.checked) state.sel[key].add(rec.id); else state.sel[key].delete(rec.id);
+              updateCount();
+            }
+          }));
+        }
+        row.appendChild(h('span', {
+          class: 'record-dir-drag', text: '⠿',
+          title: i18n.t('records.directory_reorder'), 'aria-hidden': 'true', draggable: 'true',
+          ondragstart: event => {
+            dragId = rec.id;
+            if (event.dataTransfer) {
+              event.dataTransfer.effectAllowed = 'move';
+              event.dataTransfer.setData('text/plain', rec.id);
+            }
+            row.classList.add('record-dragging');
+          },
+          ondragend: () => { dragId = null; clearDropMarks(); }
+        }));
+        const meta = [rec.category].filter(Boolean).join(' · ');
+        row.appendChild(h('button', {
+          type: 'button', class: 'record-dir-open',
+          onclick: () => openFromDirectory(rec)
+        },
+          h('span', { class: 'record-dir-title' },
+            h('span', { class: 'record-dir-name', text: recordBaseName(rec) }),
+            tag ? h('span', { class: 'record-title-tag', text: tag }) : null),
+          meta ? h('span', { class: 'record-dir-meta', text: meta }) : null));
+        list.appendChild(row);
+      });
+    }
+
+    function redraw() { drawIndex(); drawList(); }
+
+    const toolsRow = h('div', { class: 'record-dir-tools' }, search, countEl,
+      key === 'other' ? h('div', { class: 'record-dir-bulk' },
+        h('button', { class: 'mini', text: i18n.t('records.select_all'), onclick: () => {
+          visible().forEach(rec => state.sel[key].add(rec.id)); drawList(); updateCount();
+        } }),
+        h('button', { class: 'mini', text: i18n.t('records.clear_selection'), onclick: () => {
+          state.sel[key].clear(); drawList(); updateCount();
+        } })) : null);
+    const body = h('div', { class: 'record-directory' + (index ? '' : ' no-index') },
+      index || null,
+      h('div', { class: 'record-dir-main' }, toolsRow, list));
+    directoryDialog = modal(i18n.t('records.directory_title', {label: def.label}), body,
+      [h('button', { text: i18n.t('common.close') })], () => { directoryDialog = null; }, { size: 'wide' });
+    drawIndex();
+    drawList();
+    requestAnimationFrame(() => search.focus({ preventScroll: true }));
+  }
+
+  function openFromDirectory(rec) {
+    if (!ui.openTabs.includes(rec.id)) ui.openTabs.push(rec.id);
+    ui.sel = rec.id;
+    directoryDialog?.close();
+    directoryDialog = null;
+    drawTabs();
+    drawEditor();
+    requestAnimationFrame(() => tabEls.get(ui.sel)?.focus({preventScroll: true}));
+  }
+
+  drawTabs();
+  drawEditor();
 }
 
 // The faction owns membership. Characters display the reverse lookup without a second list.
@@ -1537,6 +1702,77 @@ function markdownEditor(options) {
     onChange(mdBlocksToText(collect()));
   };
 
+  // Markdown 正文是多个独立的 contenteditable 块：浏览器原生选区不能跨块。
+  // 因此跨块时改用整块选择（每一行 / 每一段作为一个可选单位），并自己处理删除与复制。
+  // 块内仍保留原生文字选区，单行内局部选择不受影响。
+  let blockSelection = null; // {anchor: block, focus: block}
+  let dragAnchor = null;
+  let lastBlock = null;
+
+  const blocks = () => Array.from(root.querySelectorAll('.md-block'));
+
+  const selectedBlocks = () => {
+    if (!blockSelection) return [];
+    const list = blocks();
+    const a = list.indexOf(blockSelection.anchor);
+    const b = list.indexOf(blockSelection.focus);
+    if (a < 0 || b < 0) return [];
+    return list.slice(Math.min(a, b), Math.max(a, b) + 1);
+  };
+
+  const clearBlockSelection = () => {
+    if (!blockSelection) return;
+    root.querySelectorAll('.md-block-selected').forEach(el => el.classList.remove('md-block-selected'));
+    blockSelection = null;
+  };
+
+  const selectableBlocks = () => {
+    const list = blocks();
+    return list.length > 1 ? list : [];
+  };
+
+  const setBlockSelection = (anchor, focus) => {
+    if (!anchor || !focus || !root.contains(anchor) || !root.contains(focus)) return;
+    blockSelection = {anchor, focus};
+    const active = new Set(selectedBlocks());
+    blocks().forEach(el => el.classList.toggle('md-block-selected', active.has(el)));
+    const selection = typeof window !== 'undefined' && typeof window.getSelection === 'function'
+      ? window.getSelection() : null;
+    try { selection?.removeAllRanges(); } catch (error) { /* 无法清空时仍保留块选择状态 */ }
+  };
+
+  const extendBlockSelection = delta => {
+    if (!blockSelection) return;
+    const list = blocks();
+    const current = list.indexOf(blockSelection.focus);
+    const next = list[Math.max(0, Math.min(list.length - 1, current + delta))];
+    if (next && next !== blockSelection.focus) setBlockSelection(blockSelection.anchor, next);
+  };
+
+  const selectedMarkdown = () => mdBlocksToText(selectedBlocks().map(el => ({
+    type: el.dataset.type || 'p',
+    text: blockValue(el)
+  })));
+
+  const deleteSelectedBlocks = () => {
+    const selected = selectedBlocks();
+    if (!selected.length) return;
+    const list = blocks();
+    const first = list.indexOf(selected[0]);
+    const last = list.indexOf(selected[selected.length - 1]);
+    const next = list.slice(last + 1).find(el => (el.dataset.type || 'p') !== 'hr') || null;
+    const previous = list.slice(0, first).reverse().find(el => (el.dataset.type || 'p') !== 'hr') || null;
+    selected.forEach(el => el.remove());
+    clearBlockSelection();
+    let target = next || previous;
+    if (!target) {
+      target = makeBlock('p', '');
+      root.appendChild(target);
+    }
+    sync();
+    placeCaret(target, !next);
+  };
+
   const placeCaret = (el, toEnd) => {
     el.focus();
     if (typeof document.createRange !== 'function') return;
@@ -1670,10 +1906,25 @@ function markdownEditor(options) {
     if (type === 'hr') el.classList.add('md-hr');
     paint(el);
     el.addEventListener('focus', () => {
+      lastBlock = el;
+      if (blockSelection && !selectedBlocks().includes(el)) clearBlockSelection();
       bookmark = null;              // 重新聚焦说明是新一轮操作，旧选区不再作数
       el.dataset.raw = String(el.textContent || '');
       el.textContent = el.dataset.raw;
       el.classList.toggle('is-empty', !el.dataset.raw.trim());
+    });
+    el.addEventListener('mousedown', event => {
+      if (event.button !== 0) return;
+      if (event.shiftKey) {
+        const base = blockSelection ? blockSelection.focus : lastBlock;
+        if (base && base !== el && root.contains(base)) {
+          event.preventDefault();
+          setBlockSelection(base, el);
+          return;
+        }
+      }
+      clearBlockSelection();
+      dragAnchor = el;
     });
     el.addEventListener('blur', () => {
       el.dataset.raw = String(el.textContent || '');
@@ -1692,6 +1943,7 @@ function markdownEditor(options) {
       sync();
     });
     el.addEventListener('contextmenu', event => {
+      clearBlockSelection();
       event.preventDefault();
       el.focus();
       el.dataset.raw = String(el.textContent || '');
@@ -1703,6 +1955,53 @@ function markdownEditor(options) {
       if (event.isComposing) return;
       bookmark = null;              // 手上有选区就用选区，不留菜单的旧记录
       const mod = event.ctrlKey || event.metaKey;
+      if (blockSelection) {
+        if (event.key === 'Backspace' || event.key === 'Delete') {
+          event.preventDefault();
+          deleteSelectedBlocks();
+          return;
+        }
+        if (event.key === 'Escape') {
+          event.preventDefault();
+          clearBlockSelection();
+          return;
+        }
+        if (mod && /^[aA]$/.test(event.key)) {
+          event.preventDefault();
+          const list = selectableBlocks();
+          if (list.length) setBlockSelection(list[0], list[list.length - 1]);
+          return;
+        }
+        if (mod && /^[cCxX]$/.test(event.key)) return;
+        if (event.shiftKey && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
+          event.preventDefault();
+          extendBlockSelection(event.key === 'ArrowDown' ? 1 : -1);
+          return;
+        }
+        clearBlockSelection();
+      } else {
+        if (mod && /^[aA]$/.test(event.key)) {
+          const list = selectableBlocks();
+          if (list.length) {
+            event.preventDefault();
+            setBlockSelection(list[0], list[list.length - 1]);
+            return;
+          }
+        }
+        if (event.shiftKey && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
+          const list = blocks();
+          const index = list.indexOf(el);
+          const next = list[index + (event.key === 'ArrowDown' ? 1 : -1)];
+          const pos = caretOffsets(el);
+          const atEdge = pos && pos.start === pos.end
+            && (event.key === 'ArrowDown' ? pos.start >= blockValue(el).length : pos.start <= 0);
+          if (atEdge && next) {
+            event.preventDefault();
+            setBlockSelection(event.key === 'ArrowDown' ? el : next, event.key === 'ArrowDown' ? next : el);
+            return;
+          }
+        }
+      }
       if (mod && /^[bB]$/.test(event.key)) { event.preventDefault(); wrapInline(el, '**'); return; }
       if (mod && /^[iI]$/.test(event.key)) { event.preventDefault(); wrapInline(el, '*'); return; }
       if (mod && /^[1-6]$/.test(event.key)) {
@@ -1776,7 +2075,46 @@ function markdownEditor(options) {
   };
 
   fill(value);
-  root.reset = text => fill(text);
+
+  root.addEventListener('mousedown', event => {
+    if (!event.target || typeof event.target.closest !== 'function') return;
+    if (!event.target.closest('.md-block')) clearBlockSelection();
+  });
+  root.addEventListener('mousemove', event => {
+    if (!dragAnchor || !(event.buttons & 1) || typeof event.target?.closest !== 'function') return;
+    const target = event.target.closest('.md-block');
+    if (!target || !root.contains(target)) return;
+    if (target === dragAnchor) {
+      if (blockSelection) {
+        event.preventDefault();
+        clearBlockSelection();
+      }
+      return;
+    }
+    event.preventDefault();
+    if (!blockSelection || blockSelection.focus !== target) setBlockSelection(dragAnchor, target);
+  });
+  root.addEventListener('mouseup', () => { dragAnchor = null; });
+  root.addEventListener('focusout', event => {
+    if (!root.contains(event.relatedTarget)) clearBlockSelection();
+  });
+  const writeBlockClipboard = event => {
+    if (!blockSelection) return false;
+    if (event.clipboardData) event.clipboardData.setData('text/plain', selectedMarkdown());
+    event.preventDefault();
+    return true;
+  };
+  root.addEventListener('copy', event => { writeBlockClipboard(event); });
+  root.addEventListener('cut', event => {
+    if (writeBlockClipboard(event)) deleteSelectedBlocks();
+  });
+
+  root.reset = text => {
+    clearBlockSelection();
+    dragAnchor = null;
+    lastBlock = null;
+    fill(text);
+  };
   root.read = () => mdBlocksToText(collect());
   return root;
 }
@@ -1817,6 +2155,7 @@ function recordEditor(def, rec, onListChange, onEditorChange) {
           const bucket=state.db[coll];
           const index=bucket.items.findIndex(item=>item.id===rec.id);
           bucket.items=bucket.items.filter(item=>item.id!==rec.id);
+          closeRecordTab(coll, rec.id);
           touch(coll);onListChange();onEditorChange();
           // 删除可撤销：误删一条设定不该让用户去翻备份。
           toast(i18n.t('records.deleted_toast',{name:recordName(rec)}),'ok',{

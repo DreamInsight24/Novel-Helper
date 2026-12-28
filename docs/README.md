@@ -18,12 +18,6 @@ docs/
     maintenance.md              # 翻译维护、校验与打包
     i18n-inventory.md            # 界面文案盘点
     validation.md               # 自测结果与验收边界
-  requirements/
-    v2610.2.md                 # 版本需求归档，一个版本一个文件
-    v2610.3.md                 # 版本需求归档：多小说首页、设定视觉化、AI 设定生成、桌面化与动态端口
-    v2611.1.md                 # 版本需求归档：设定体验修复、关系网、角色卡与安卓迁移
-    v2612.1.md                 # 版本需求归档：小说管理为主、AI 只做助手、设定改 Markdown、四套主题
-    v2612.2.md                 # 本版需求（开发中）：关系网改多图并取代旧关系网、独立思维图谱（二维积木拼图）、AI 可查看/操作思维图谱
   api/
     README.md                   # Python 公共 API 总索引
     <package>.md               # 各软件包接口文档，与 __all__/docstring 一致
@@ -40,6 +34,7 @@ scripts/
   test_thoughtmap.py           # 思维图谱积木结构、v1 / v2→v3 升级、存取与按作品隔离
   test_record_media_ui.cjs     # 设定图图库、头像入图库、命名、移除及旧图像迁移
   test_record_forms.cjs        # 新建人物与头像 / 设定图写入结构
+  test_record_tabs.cjs         # 设定页签关闭、标题备注与目录 / 多行选择接线
   test_readme.py               # 两份 README 与 run.bat 的一致性检查
   release_notes.py             # 从 CHANGELOG 提取 tag 对应的 Release 说明
 ```
@@ -55,7 +50,6 @@ scripts/
 | `docs/code-map.md` | 面向 AI Agent 的功能 → 文件/函数映射、API 路由与数据布局 | 是 |
 | `docs/localization.md` | 本地化规范与接口用法 | 是 |
 | `docs/localization/` | 本地化实现说明、盘点与验证记录 | 随实现维护 |
-| `docs/requirements/` | 各版本需求归档，只增不改 | 否，归档后冻结 |
 | `docs/api/` | 公共 API 总索引及各包接口说明 | 是，随代码更新 |
 | `docs/localization/i18n-inventory.md` | 界面文案盘点 | 是，文案变动时更新 |
 | `docs/restructure/` | 结构迁移基线、粒度复核、迁移映射、历史追踪与最终验收记录 | v2610.2 重构期间维护；后续架构以 `architecture.md` 为准 |
@@ -65,7 +59,6 @@ scripts/
 ## 2. 命名规则
 
 - 文件名一律小写，单词间用连字符：`i18n-inventory.md`、`smoke-test`。
-- 需求文档按版本命名：`v<主版本><年份><序号>.md`，与分支/发布版本号一致，例如 `v2610.2.md`。
 - 接口文档与软件包同名：`docs/api/store.md` 对应 `app/novelhelper/store/`。
 - 项目 API 文档：`docs/api/project.md` 对应 `app/novelhelper/project/`。
 - 服务端 API 文档：`docs/api/server.md` 对应 `app/novelhelper/server/`。
@@ -77,9 +70,6 @@ scripts/
 
 **长期文档**（`README.md`、`architecture.md`、`localization.md`、`api/`、`localization/i18n-inventory.md`）
 随代码演进持续更新，内容过期即为缺陷。修改相关代码的 PR 必须同步更新对应文档，否则不予合并。
-
-**版本归档文档**（`requirements/v*.md`）
-记录某一版本的目标、范围、验收标准与决策。发布后冻结，不再修改；后续变更写入新版本的需求文档，并在 `CHANGELOG.md` 中体现。
 
 **变更日志**（`CHANGELOG.md`）
 持续维护，规则见第 6 节。
@@ -112,7 +102,6 @@ scripts/
 
 ## 7. 过期与归档
 
-- 版本需求文档发布后不再修改；如需修正，在新版本文档中说明并引用旧文档。
 - 长期文档中失效的内容直接删除或改写，不保留“历史版本”段落；历史由 git 记录。
 - 文档中引用的外部链接或工具若已失效，应及时替换或移除。
 - 每年或在每个大版本发布时，检查一次 `docs/` 下文档的有效性，清理不再适用的内容。

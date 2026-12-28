@@ -778,10 +778,20 @@ function defFor(view) {
   };
 }
 
-function recordName(rec) {
+function recordBaseName(rec) {
   if (!rec) return i18n.t('common.missing');
-  const base = rec.name || rec.title || i18n.t('common.unnamed');
-  return rec.tag ? base + '（' + rec.tag + '）' : base;
+  return rec.name || rec.title || i18n.t('common.unnamed');
+}
+
+function recordTagText(rec) {
+  return String((rec && rec.tag) || '').trim();
+}
+
+/** 供选择器 / 确认框使用的完整名称；标题只显示 recordBaseName()，避免括号占满版面。 */
+function recordName(rec) {
+  const base = recordBaseName(rec);
+  const tag = recordTagText(rec);
+  return tag ? base + '（' + tag + '）' : base;
 }
 
 function newId(prefix) { return prefix + '_' + Math.random().toString(36).slice(2, 10); }
@@ -1806,8 +1816,8 @@ function renderMain(opts) {
   delete main.__keepScroll;
   applyAppearance();
   main.classList.toggle('writer-main', state.view === 'writer');
-  // 稿件处理是「章节 | 正文 | AI」三栏整屏布局，自己管滚动，不要再叠页面内边距。
-  main.classList.toggle('main-bleed', state.view === 'text');
+  // 稿件处理 / 关系网 / 思维图谱占用整块右侧；各页自己管理内部滚动，不再套页面内边距和底框。
+  main.classList.toggle('main-bleed', state.view === 'text' || state.view === 'networks' || state.view === 'thoughtmap');
   clear(main);
   if (state.debug) {
     main.appendChild(h('div', { class: 'debug-strip',
@@ -2097,7 +2107,7 @@ function commandEntries() {
   };
   settings.forEach(entry => {
     if (!entry.coll || entry.coll === 'worldmap') return;
-    collItems(entry.coll).forEach(rec => add(recordName(rec), entry.label, () => openRecord(entry.id, rec)));
+    collItems(entry.coll).forEach(rec => add(recordBaseName(rec), entry.label, () => openRecord(entry.id, rec)));
   });
   return out;
 }

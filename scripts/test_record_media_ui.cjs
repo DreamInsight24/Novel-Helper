@@ -132,4 +132,9 @@ assert.equal(run("byClass(itemCard, 'record-gallery-name')[0].props.value"), '�
 run(`globalThis.dup = { images: ['a.jpg', {name: 'A', file: 'a.jpg'}, {name: '', file: 'b.jpg'}, {name: 'bad'}, '', 3] };`);
 assert.equal(run("recordImageList(dup).map(i => i.name + ':' + i.file).join('|')"), ':a.jpg|:b.jpg');
 
-console.log('PASS: 头像进入设定图图库并可命名，旧 avatar / scene 自动迁移，移除可保存');
+// 标题不显示完整括号备注；完整名称只留在无障碍标签里。
+run(`globalThis.tagged = recordStripButton({id:'ch_tag', name:'张三', tag:'主角'}, false, () => {}, {});`);
+assert.equal(run("tagged.children[0].props.text"), '张三', '条目标题不显示身份括号');
+assert.equal(run("tagged.props['aria-label']"), '张三（主角）', '无障碍标签保留完整名称');
+
+console.log('PASS: 头像进入设定图图库并可命名，旧 avatar / scene 自动迁移，移除可保存，标题不展示身份括号');

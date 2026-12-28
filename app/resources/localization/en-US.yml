@@ -1120,14 +1120,14 @@ records.new_category_prompt: New category
 records.new_character: New character
 records.no_import_files: (no importable files in {path})
 records.no_match: No matching entries
-records.pick_hint: Select a record on the left, or create one.
+records.pick_hint: Open a setting from the directory, or create one.
 records.pick_label: Choose entries to add ({label})
 records.pick_title: Choose entries to add
 records.preview: Preview output
 records.preview_title: '{name} · Content to be sent / exported'
 records.qty: Qty
 records.select_all: Select all (current list)
-records.select_first: Check the entries to move on the left first.
+records.select_first: Select the entries to move in the settings directory first.
 records.selected_suffix: ', {count} selected'
 records.slot_label: Worn slot
 records.target_empty: The target collection is empty.
@@ -1738,7 +1738,7 @@ records.content_md_placeholder: |-
   ## Section
   - List item
   **Emphasis**
-records.content_md_hint: One setting is one article; the field tree is an optional extra.
+records.content_md_hint: One setting is one article; Shift-click or drag from one line to another to select several lines and delete them at once. The field tree is an optional extra.
 records.structured_fields: "Structured fields (optional)"
 records.create_hint: "Use New in the upper right to add a record."
 records.overwrite_confirm: "This file exists. Overwrite it? A .bak backup will be kept: {path}"
@@ -1813,6 +1813,15 @@ relations.membership_type: Belongs to
 relations.invalid_data: Invalid relationship data. Check the record references and relationship name.
 
 records.entry_strip: "Switch records"
+records.directory: "Settings directory"
+records.directory_open: "Open settings directory"
+records.directory_title: "{label} · Directory"
+records.directory_all: "All"
+records.directory_reorder: "Drag to reorder"
+records.directory_empty: "No settings yet"
+records.tabbar_label: "Open settings"
+records.tab_close: "Close {name}"
+records.tabs_empty: "No open settings"
 records.rename_entry: "Rename entry"
 records.rename_prompt: "Entry name"
 records.renamed: "Renamed to: {name}"
@@ -1834,8 +1843,8 @@ common.undo: "Undo"
 common.delete_named: "Delete “{name}”"
 records.search_label: "Search records"
 records.search_placeholder: "Name, category or content"
-records.strip_prev: "Scroll records backward"
-records.strip_next: "Scroll records forward"
+records.strip_prev: "Scroll tabs backward"
+records.strip_next: "Scroll tabs forward"
 records.clear_filters: "Clear filters"
 records.no_match_query: "No records match “{query}”."
 records.delete_title: "Delete record"

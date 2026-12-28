@@ -100,7 +100,7 @@ app/novelhelper/
 
 ### v2611.1 设定体验与文件 I/O
 
-- 设定条目列表由 `recordStrip()` / `recordStripButton()` 渲染为编辑面板顶部横栏，`viewRecords()` 保留筛选与其他设定批量选择；人物背包与地图区域复用选择器，地图表格仍保留原有层级和拖放行为。常规设定横栏支持右键重命名与原生拖动排序，Alt + ← / → 走同一套顺序变更；顺序直接写回该集合的 `items`，沿用集合防抖保存。
+- 设定条目列表由 `recordStrip()` / `recordStripButton()` 渲染为编辑面板顶部横栏，`viewRecords()` 保留筛选与其他设定批量选择；人物背包与地图区域复用选择器，地图表格仍保留原有层级和拖放行为。常规设定横栏支持右键重命名与原生拖动排序，Alt + ← / → 走同一套顺序变更；顺序直接写回该集合的 `items`，沿用集合防抖保存。（v2612.3 起常规设定改为选项卡 + 目录，见下。）
 - 左侧「设定」导航由 `renderNav()` 渲染，右键沿用通用 `contextMenu()` 重命名栏目；拖动按顶层栏目成块移动，带 `parent` 的子项跟随父项，顺序写入 `sections.order`，与设定管理页共用同一份配置。
 - 稿件处理章节栏由 `manuscript.js::chapterBar()` 渲染，章节名可右键重命名，章节可拖动或用 Alt + ← / → 排序。章节顺序写入输出目录的 `.chapters.json`，`list_chapters()` 优先按该顺序返回；重命名只改文件名并保留原位置，新章节在已有显式顺序时置顶。
 - `recordGroupsEditor()` 操作当前条目的 elements 数组，复用到常规设定和地图区域，支持 HTML 原生拖动及 Alt+方向键排序。拖动使用独立 MIME，避免被地图区域拖放误识别；排序不改字段值或模板定义。
@@ -196,6 +196,14 @@ app/novelhelper/
 - 列表的展开状态记在 `localStorage`（`novelhelper.ws-conversations-collapsed`），与侧栏偏好一样不进入小说数据；收起/展开由列表右缘的 `.ws-rail-handle` 边缘把手负责，只重绘工作站。窄屏（≤820px）改为顶部横向卡片条，不遮挡输入栏。
 - 切换按钮曾在 `wsSwitching` 为真时调用 `go('writer')`，列表因此被画成 `disabled` 且之后没有重绘，表现为「选中一条后再也点不动」。现在先清标记再重绘，并在入口处用 `wsSwitching` 防止并发切换；成功后焦点回到当前条目。
 - `loadCurrentSession` 在客户端没有 `current_session` 时沿用 `/api/history` 返回的服务端 `current`，保证列表始终有一条高亮，不再出现「有列表但没有当前对话」的状态。
+
+### v2612.3 设定页体验：选项卡 / 目录、多行选择与整屏图谱
+
+- 标题与身份备注：`core.js` 新增 `recordBaseName()` / `recordTagText()`，`recordName()` 仍供选择器、确认框与无障碍标签使用（含备注括号）。设定页的 `recordStripButton()`、选项卡、设定目录、人物背包标题，以及 `netCatalog()` / `thoughtCatalog()` 的节点标题都改用基础名称；关系网节点与思维图谱设定块不再显示身份备注括号，目录行用 `.record-title-tag` 小标签展示备注。
+- 设定页顶部：`viewRecords()` 用 `state.ui[coll].openTabs` 保存当前栏目打开的选项卡，`state.ui[coll].openNovel` 在切换作品时重置；关闭的页签可从「设定目录」窗口重新打开，目录包含分类索引、搜索、原生拖动排序（写回集合 `items`）与「其他设定」多选。原来的全量横栏、搜索和分类筛选收进目录。`closeRecordTab()` 在删除条目时同步移除页签；撤销删除会由 `normalizeTabs()` 重新打开。`record-tabbar` 使用 `.record-tab` / `.record-tab-close`，可键盘左右切换、Home/End 与删除键关闭。
+- Markdown 跨块选择：仍是一块一个 contenteditable，但新增整块选择状态（`blockSelection` / `dragAnchor` / `lastBlock`）。鼠标跨块拖动、Shift+点击、块边界上的 Shift+↑ / ↓、Ctrl+A 进入多块选择；`Backspace` / `Delete` 删除整段选中的块（跳过 `hr` 作落点），`Escape` 清除，`copy` / `cut` 写入选中块的 Markdown。视觉用 `.md-block-selected`；块内原生选区不变，空行退格仍走 `mdBackspacePlan()`。
+- 整屏图谱：`renderMain()` 把 `networks` / `thoughtmap` 也标记为 `main-bleed`；两个视图去掉 `pageHead()`，CSS 让 `.net-page` / `.thought-page` 以 `height:100%` 填满右侧主区并去掉内层边框、圆角和外层内边距。新建入口保留在左栏的 `+` 与空状态中。
+- 文档：需求归档目录不再维护，`docs/requirements/` 已从仓库删除；版本历史以 `CHANGELOG.md` 和本文件为准。
 
 ### v2612.2 关系网（多变关系网）与思维图谱（积木拼图）
 
@@ -328,7 +336,7 @@ app/novelhelper/
 
 ## 5. 行为不变约束
 
-以下为 v2610.2 结构重构期间的约束；v2610.3 的功能/启动改动按对应需求文档执行，并在此记录差异。
+以下为 v2610.2 结构重构期间的约束；后续版本的功能/启动改动以本文件、代码与 `CHANGELOG.md` 为准，并在此记录差异。
 
 - 对外 URL 与路由；
 - JSON 存储路径与格式；

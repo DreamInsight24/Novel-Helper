@@ -116,7 +116,7 @@ run(`
   state.db = {
     sections: { items: [], builtins: {} },
     characters: { items: [
-      { id: 'ch_liu', name: '柳如烟', category: '主角', content: '## 身份\\n药堂学徒' },
+      { id: 'ch_liu', name: '柳如烟', tag: '主角', category: '主角', content: '## 身份\\n药堂学徒' },
       { id: 'ch_shen', name: '沈砚', category: '配角', content: '同门' }
     ] },
     factions: { items: [{ id: 'fa_1', name: '药堂', category: '门派', content: '' }] },
@@ -179,7 +179,7 @@ assert.equal(run('constraint.y'), 316, '新积木组排在已有积木下方');
 assert.equal(run('thoughtBlockHeight(g1, scene)'), 156, '插入一条设定后积木变高');
 assert.equal(run('record.parent'), run('scene.id'), '设定条目插入场景');
 assert.equal(run('record.title'), '', '设定积木没有自己的标题');
-assert.equal(run('thoughtBlockMeta(record).title'), '柳如烟');
+assert.equal(run('thoughtBlockMeta(record).title'), '柳如烟', '思维图谱的设定块标题不使用身份备注括号');
 assert.equal(run('thoughtBlockMeta(record).category'), '主角');
 assert.equal(run('thoughtBlockBadge(record).includes(i18n.t("thought.type_record")) && thoughtBlockBadge(record).includes("主角")'), true);
 assert.equal(run('thoughtChildren(g1, scene.id).length'), 1);
@@ -623,10 +623,10 @@ run(`
 assert.notEqual(run('page'), undefined, '渲染出思维图谱页面');
 assert.equal(run("byClass(page, 'thought-graph-item').length"), run('thoughtStore().graphs.length'), '列表里是全部图谱');
 assert.equal(run("byClass(page, 'thought-graph-item').filter(n => String(n.props.class).includes(' on')).length"), 1);
-assert.equal(run("buttons(main, i18n.t('thought.new_graph')).length >= 1"), true, '有新建入口');
+assert.equal(run("all(main, n => n.tag === 'button' && (n.props['aria-label'] === i18n.t('thought.new_graph') || n.props.title === i18n.t('thought.new_graph'))).length >= 1"), true, '有新建入口');
 assert.equal(run("state.ui.leave && state.ui.leave.view === 'thoughtmap'"), true, '离开页面把防抖修改落盘');
 run(`
-  buttons(main, i18n.t('thought.new_graph'))[0].props.onclick();
+  all(main, n => n.tag === 'button' && n.props['aria-label'] === i18n.t('thought.new_graph'))[0].props.onclick();
   lastAsk.submit('人物弧光');
 `);
 assert.equal(run("thoughtStore().graphs.some(g => g.name === '人物弧光')"), true, '新建图谱写回');

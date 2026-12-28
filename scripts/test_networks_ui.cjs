@@ -112,7 +112,7 @@ run(`
   state.db = {
     sections: { items: [], builtins: {} },
     characters: { items: [
-      { id: 'ch_a', name: '柳如烟' },
+      { id: 'ch_a', name: '柳如烟', tag: '主角' },
       { id: 'ch_b', name: '朋友A' },
       { id: 'ch_c', name: '同事B' }
     ] },
@@ -159,6 +159,7 @@ assert.equal(run('netActiveGraph() === g1'), true);
 assert.equal(run('netNodeMeta(b1, netCatalog()).title'), '朋友 A');
 assert.equal(run('netNodeMeta(b1, netCatalog()).label'), run("i18n.t('net.note_label')"));
 assert.equal(run('netNodeMeta(a1, netCatalog()).title'), '柳如烟');
+assert.equal(run("netCatalog().get('characters:ch_a').name"), '柳如烟', '关系网节点标题不使用身份备注括号');
 assert.deepEqual(
   JSON.parse(run("JSON.stringify(netGraphsOfRecord({collection:'characters', id:'ch_a'}).map(g=>g.id))")),
   [run('g1.id'), run('g2.id')], '同一条设定可以同时出现在两张关系网里');
@@ -355,7 +356,7 @@ run(`
 assert.notEqual(run('page'), undefined, '渲染出关系网页面');
 assert.equal(run("byClass(page, 'net-graph-item').length"), run('netStore().graphs.length'), '列表里是全部关系网');
 assert.equal(run("byClass(page, 'net-graph-item').filter(n => String(n.props.class).includes(' on')).length"), 1);
-assert.equal(run("all(main, n => n.tag === 'button' && n.props.text === i18n.t('net.new_graph')).length >= 1"), true, '有新建入口');
+assert.equal(run("all(main, n => n.tag === 'button' && (n.props['aria-label'] === i18n.t('net.new_graph') || n.props.title === i18n.t('net.new_graph'))).length >= 1"), true, '有新建入口');
 assert.equal(run("state.ui.leave && state.ui.leave.view === 'networks'"), true, '离开页面会把防抖修改落盘');
 
 // 切换关系网：右侧换成选中的那张图

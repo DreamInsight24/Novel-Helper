@@ -63,7 +63,7 @@ function viewInventory(main) {
     rec.inventory = rec.inventory || [];
     rec.equipment = rec.equipment || [];
     const card = h('div', { class: 'card' });
-    card.appendChild(h('h2', null, i18n.t('inventory.title', { name: recordName(rec) })));
+    card.appendChild(h('h2', null, i18n.t('inventory.title', { name: recordBaseName(rec) })));
     // 钱袋：背包的特殊字段。填数量（2金3银2铜）或档位（富裕 / 一般 / 紧张）都行，
     // 留空＝不重要，提示词里不会出现这一行。
     card.appendChild(h('div', { class: 'field' },
@@ -646,7 +646,7 @@ function viewWorld(main) {
       h('input', { type: 'text', value: region.name || '', oninput: e => {
         region.name=e.target.value;touch('worldmap');drawGrid();
         const option=Array.from(strip.querySelectorAll('.record-strip-option')).find(button=>button.dataset.recordId===region.id);
-        if(option)option.querySelector('.name').textContent=recordName(region);
+        if(option)option.querySelector('.name').textContent=recordBaseName(region);
       } })));
     card.appendChild(h('div', { class: 'field' }, h('label', { text: i18n.t('worldmap.summary_label') }),
       h('input', { type: 'text', value: region.summary || '', oninput: e => { region.summary = e.target.value; touch('worldmap'); } })));

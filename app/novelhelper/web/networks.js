@@ -40,10 +40,10 @@ function netRefKey(ref) { return (ref?.collection || '') + ':' + (ref?.id || '')
 function netCatalog() {
   const entries = settingEntries(true).filter(entry => entry.coll && entry.coll !== 'worldmap');
   const nodes = entries.flatMap(entry => collItems(entry.coll).map(rec => ({
-    collection: entry.coll, id: rec.id, name: recordName(rec), label: entry.label, rec
+    collection: entry.coll, id: rec.id, name: recordBaseName(rec), label: entry.label, rec
   })));
   Object.entries(state.db.worldmap?.regions || {}).forEach(([id, rec]) => nodes.push({
-    collection: 'worldmap', id, name: recordName(rec), label: i18n.t('nav.worldmap'), rec
+    collection: 'worldmap', id, name: recordBaseName(rec), label: i18n.t('nav.worldmap'), rec
   }));
   return new Map(nodes.map(node => [netRefKey(node), node]));
 }
@@ -116,7 +116,7 @@ function netNodeMeta(node, catalog) {
   const record = netRecordOf(node);
   if (record) {
     const label = (settingEntries(true).find(item => item.coll === node.collection) || {}).label || i18n.t('net.fallback_label');
-    return { title: recordName(record), label, missing: false };
+    return { title: recordBaseName(record), label, missing: false };
   }
   return { title: i18n.t('net.missing_record'), label: i18n.t('net.fallback_label'), missing: true };
 }
@@ -914,9 +914,6 @@ function viewNetworks(main) {
   }
   const store = netStore();
   if (!netGraph(store.active)) store.active = store.graphs.length ? store.graphs[0].id : '';
-
-  main.appendChild(pageHead(i18n.t('net.title'), i18n.t('net.desc'),
-    h('button', { class: 'primary', text: i18n.t('net.new_graph'), onclick: () => netNewGraphDialog() })));
 
   const page = h('div', { class: 'net-page' + (ui.railCollapsed ? ' rail-collapsed' : '') });
   const rail = h('aside', { class: 'net-rail', 'aria-label': i18n.t('net.networks') });
