@@ -704,8 +704,8 @@ errors.md_import_target: Markdown (.md) can currently only be imported into "Oth
   "Move to…" to convert entries into a custom section.
 errors.memory_missing_fields: 'Memory #{index} is missing title or content'
 errors.mode_missing: 'Mode does not exist: {id}'
-errors.no_api_key: No API key configured. Enter one in Model Settings.
-errors.no_api_url: No API URL configured. Enter one in Model Settings, or choose a provider preset.
+errors.no_api_key: No API key configured. Enter one in Settings → API.
+errors.no_api_url: No API URL configured. Enter one in Settings → API or choose a provider preset.
 errors.no_choices: 'Response has no choices: {detail}'
 errors.no_model: No model selected. Fetch the model list in Model Settings first, or enter a model name manually.
 errors.no_text_summary: No text content to summarize
@@ -1391,6 +1391,7 @@ workstation.no_mode: No writing modes yet. Create one in Mode Management, or cha
 workstation.no_mode_toast: No writing mode available yet; create one in Mode Management first.
 workstation.no_options: (no options yet)
 workstation.open_manuscript: Open manuscript
+workstation.open_api_settings: Open API settings
 workstation.open_settings: Open model settings
 workstation.output_empty: Prepare the input on the left, pick a writing mode, then click "Start generating".
 workstation.output_empty_hint: Results appear here and are saved to the conversation history automatically.

@@ -88,6 +88,19 @@ assert.equal(run("nodes(find(node=>node.props.class==='agent-model')).find(node=
   'max');
 console.log('PASS: choosing a model and an effort level is remembered');
 
+for (const [error, tab] of [['errors.no_model', 'models'], ['errors.no_api_key', 'api'],
+  ['errors.no_api_url', 'api'], ['errors.empty_response', null]]) {
+  run(`state.ui.wsError = '${error}'; draw(); openSettings = tab => { globalThis.targetTab = tab; };`);
+  const buttons = run("nodes(find(n => n.props.role === 'alert')).filter(n => n.tag === 'button')");
+  assert.equal(buttons.at(-1).props.onclick, run('runWorkstation'));
+  assert.equal(buttons.length, tab ? 2 : 1);
+  if (tab) {
+    buttons[0].props.onclick();
+    assert.equal(run('targetTab'), tab);
+  }
+}
+run("state.ui.wsError = ''; draw();");
+
 run("wsState().prompt='写一段雨夜';");
 (async () => {
   await run('runWorkstation()');

@@ -693,8 +693,8 @@ errors.map_table_format: 地图表格格式错误：没有找到含「方位」�
 errors.md_import_target: Markdown（.md）现在只支持导入到「其他设定」；导入后可用「搬运到…」转为自定义设定的条目。
 errors.memory_missing_fields: 第 {index} 条记忆缺少 title 或 content
 errors.mode_missing: '模式不存在: {id}'
-errors.no_api_key: 未配置 API Key。请到「模型设置」填写。
-errors.no_api_url: 未配置接口 URL。请在「模型设置」中填写，或选择一个提供商预设。
+errors.no_api_key: 未配置 API Key。请在「设置」的「接口」页填写。
+errors.no_api_url: 未配置接口 URL。请在「设置」的「接口」页填写，或选择一个提供商预设。
 errors.no_choices: '返回中没有 choices: {detail}'
 errors.no_model: 未选择模型。请先在「模型设置」获取模型列表，或手动填写模型名。
 errors.no_text_summary: 没有可总结的正文内容
@@ -1345,6 +1345,7 @@ workstation.no_mode: 还没有写稿模式。请到「模式管理」新增，�
 workstation.no_mode_toast: 还没有可用的写稿模式，请先到「模式管理」新增。
 workstation.no_options: （暂无可选项）
 workstation.open_manuscript: 前往稿件处理
+workstation.open_api_settings: 打开接口设置
 workstation.open_settings: 打开模型设置
 workstation.output_empty: 在左侧写好输入，选择写稿模式，然后点「开始生成」。
 workstation.output_empty_hint: 生成结果会显示在这里，并自动保存到对话历史。
