@@ -76,6 +76,12 @@ assert.equal(items, 'm1,m2,none');
 assert.equal(run("menuNodes.find(node=>node.props.text==='m1').props['aria-checked']"), 'true');
 console.log('PASS: the menu lists models first, then reasoning effort');
 
+run(`state.ui.settingsTab = 'appearance';
+  openSettings = tab => { globalThis.openedTab = tab; };
+  menuNodes.find(node => node.props.text === 'workstation.open_settings').props.onclick();`);
+assert.equal(run('openedTab'), 'models');
+assert.equal(run('menuNodes[0].open'), false);
+
 // 3. 选模型与推理强度会记住；下次生成把它们一起发给服务端。
 run("menuNodes.find(node=>node.props.text==='m2').props.onclick();");
 assert.equal(run('wsState().selection.model'), 'm2');
