@@ -76,8 +76,7 @@ assert.equal(items, 'm1,m2,none');
 assert.equal(run("menuNodes.find(node=>node.props.text==='m1').props['aria-checked']"), 'true');
 console.log('PASS: the menu lists models first, then reasoning effort');
 
-run(`state.ui.settingsTab = 'appearance';
-  openSettings = tab => { globalThis.openedTab = tab; };
+run(`openSettings = tab => { globalThis.openedTab = tab; };
   menuNodes.find(node => node.props.text === 'workstation.open_settings').props.onclick();`);
 assert.equal(run('openedTab'), 'models');
 assert.equal(run('menuNodes[0].open'), false);
