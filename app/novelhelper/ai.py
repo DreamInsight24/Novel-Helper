@@ -52,6 +52,10 @@ class AIError(RuntimeError):
     pass
 
 
+class EmptyResponse(AIError):
+    """模型未给出可展示的正文，推理字段不能替代正文。"""
+
+
 class StreamStopped(Exception):
     """Raised inside a stream when the caller asked to stop waiting for more text."""
 
@@ -173,12 +177,9 @@ def _extract_content(payload: dict) -> str:
         content = "".join(
             part.get("text", "") for part in content if isinstance(part, dict)
         )
-    if not content:
-        reasoning = message.get("reasoning_content") or ""
-        if reasoning:
-            return reasoning.strip()
-        raise AIError(t('errors.empty_response'))
-    return str(content).strip()
+    if not isinstance(content, str) or not content.strip():
+        raise EmptyResponse(t('errors.empty_response'))
+    return content.strip()
 
 
 def chat_settings(config: dict, settings: dict, messages: list) -> dict:
@@ -234,6 +235,8 @@ def chat_settings(config: dict, settings: dict, messages: list) -> dict:
                 usage = raw.get("usage") or {}
                 model_name = raw.get("model") or model_name
                 transport = "urllib"
+            except EmptyResponse:
+                raise
             except AIError:
                 raise AIError(f"{type(exc).__name__}: {exc}") from exc
     else:

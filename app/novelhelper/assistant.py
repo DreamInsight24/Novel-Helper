@@ -35,9 +35,11 @@ from __future__ import annotations
 
 import copy
 import json
+import re
 import time
+from html import unescape
 
-from . import logger, setting_gen, store, thoughtmap
+from . import ai, logger, setting_gen, store, thoughtmap
 from .agent.jsonio import ParseError, parse_json
 from .localization import t
 
@@ -1264,19 +1266,37 @@ def undo(turn_id: str) -> dict | None:
 # ─────────────────────────────────────────────
 def _settings(config: dict) -> dict:
     """助手的调用参数：中等推理、稳定取样，偏好结构化输出。"""
-    from . import ai
     base = ai.mode_settings(config, {"effort": "medium", "max_tokens": 16000,
                                      "top_p": 0.9, "temperature": 0.2,
                                      "thinking": True})
     return base
 
 
+def has_tool_markup(text: str) -> bool:
+    # 旧记录可能是 HTML 转义后的标记。不能从这些标签中提取或执行内嵌 JSON。
+    return bool(re.search(r"<\s*/?\s*(?:[｜|]+\s*DSML|(?:tool_calls?|invoke|think)\b)",
+                          unescape(text), re.IGNORECASE))
+
+
 def _model_json(text: str) -> dict | None:
+    if has_tool_markup(text):
+        return None
     try:
         data = parse_json(text, expect="object")
     except ParseError:
         return None
-    return data if isinstance(data, dict) else None
+    actions = data.get("actions")
+    if actions:
+        if not isinstance(actions, list) or not all(
+            isinstance(item, dict) and isinstance(item.get("tool"), str) and item["tool"].strip()
+            for item in actions
+        ):
+            return None
+        return data
+    reply = data.get("reply") or data.get("text")
+    if not isinstance(reply, str) or not reply.strip() or has_tool_markup(reply):
+        return None
+    return data
 
 
 def run(config: dict, db: dict | None, history_messages: list, prompt: str,
@@ -1304,17 +1324,45 @@ def run(config: dict, db: dict | None, history_messages: list, prompt: str,
     rounds = 0
     model = ""
     usage: dict = {}
+    retried = False
     for rounds in range(1, MAX_ROUNDS + 1):
         if should_stop and should_stop():
             reply = reply or t("assistant.stopped")
             break
-        result = chat_fn(config, settings, messages)
-        raw = str(result.get("text") or "")
-        model = result.get("model") or model
-        if result.get("usage"):
-            usage = result["usage"]
-        data = _model_json(raw)
-        actions = data.get("actions") if isinstance(data, dict) else None
+        # 每次用户请求最多补一次格式纠正，只重发当前模型调用，保留已经执行的动作和观察。
+        request = messages
+        while True:
+            try:
+                result = chat_fn(config, settings, request)
+            except ai.EmptyResponse:
+                result = {}
+            except ai.AIError:
+                if not turn.undoable:
+                    raise
+                reply = t("assistant.partial_failure")
+                data = None
+                break
+            raw = str(result.get("text") or "")
+            model = result.get("model") or model
+            if result.get("usage"):
+                usage = result["usage"]
+            data = _model_json(raw)
+            if data is not None:
+                break
+            if should_stop and should_stop():
+                reply = t("assistant.stopped")
+                break
+            if retried:
+                if not turn.undoable:
+                    raise ai.AIError(t("assistant.format_failed"))
+                reply = t("assistant.partial_failure")
+                break
+            retried = True
+            corrected = messages[-1]["content"] + "\n\n" + t("assistant.format_retry")
+            request = [*messages[:-1], {"role": "user", "content": corrected}]
+        if data is None:
+            break
+        actions = data.get("actions")
         if isinstance(actions, list) and actions:
             observations = []
             for action in actions[:MAX_ACTIONS]:
@@ -1327,10 +1375,7 @@ def run(config: dict, db: dict | None, history_messages: list, prompt: str,
             messages.append({"role": "user", "content":
                              t("assistant.observation") + "\n" + "\n".join(observations)})
             continue
-        reply = str((data or {}).get("reply") or (data or {}).get("text") or "").strip()
-        if not reply:
-            # 模型没按格式回：把原文当答复，至少不要让用户空手而归。
-            reply = raw.strip()
+        reply = (data.get("reply") or data["text"]).strip()
         break
 
     if not reply:

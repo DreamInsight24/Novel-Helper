@@ -98,18 +98,17 @@ assert.deepEqual(plain(run("reorderSettingIds(testOrder, 'world', 'world', true)
 assert.deepEqual(plain(run("reorderSettingIds(testOrder, 'outside', 'world', false)")), order);
 assert.deepEqual(order, ['characters', 'section_world', 'world', 'factions', 'items']);
 
-// Clicking the retained classification button must never invoke the backend.
+// Only available actions belong in the settings toolbar.
 run(`h = (tag, props, ...children) => ({tag, props: props || {}, children: children.flat().filter(Boolean),
   appendChild(node) { this.children.push(node); }});
   api = () => { throw new Error('Unexpected backend call'); };
-  toast = value => { globalThis.lastToast = value; };
-  globalThis.main = h('main'); viewSections(main);
-  globalThis.find = node => node.props.text === 'sections.auto_sort' ? node :
-    node.children.filter(child => typeof child === 'object').map(find).find(Boolean);
-  find(main).props.onclick();`);
-assert.equal(run('globalThis.lastToast'), 'sections.auto_sort_pending');
+  globalThis.main = h('main'); viewSections(main);`);
 const allNodes = node => [node, ...node.children.filter(child => typeof child === 'object').flatMap(allNodes)];
 const nodes = allNodes(context.main);
+assert.equal(nodes.some(node => node.props.text === 'sections.auto_sort'), false);
+for (const key of ['sections.import_settings', 'sections.add']) {
+  assert.ok(nodes.some(node => node.props.text === key), key);
+}
 const cards = nodes.filter(node => node.props.class?.split(' ').includes('setting-card'));
 assert.equal(cards.length, run('settingEntries(true).length'));
 assert.ok(cards.every(card => card.props.draggable === 'true' && typeof card.props.onclick === 'function'));
@@ -119,7 +118,7 @@ assert.ok(!nodes.some(node => ['sections.open', 'sections.builtin', 'sections.re
 let stopped = false;
 nodes.find(node => node.props.class === 'setting-card-controls').props.onclick({stopPropagation() {stopped = true;}});
 assert.equal(stopped, true);
-console.log('PASS: default navigation, full settings visibility, preferences, categories, filtering, card controls, reordering, and classification placeholder');
+console.log('PASS: default navigation, full settings visibility, preferences, categories, filtering, card controls, reordering, and removal of the classification placeholder');
 
 const expectedManagementIds = plain(run('settingEntries(true).map(entry => "setting-card-" + entry.id)'));
 assert.deepEqual(cards.map(card => card.props.id), expectedManagementIds, 'Management keeps the canonical hierarchy and hidden entries in place');
