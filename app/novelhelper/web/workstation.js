@@ -746,7 +746,10 @@ async function runWorkstation() {
       toast(i18n.t('workstation.stopped_hint'), 'ok');
     } else {
       status(i18n.t('workstation.failed'), 'err');
-      toast(i18n.t('workstation.failed_reason', { reason: e.message }), 'err');
+      // 对话中已有可操作的配置提示时，避免重复浮窗遮挡按钮。
+      if (!document.querySelector('.agent-config-actions')) {
+        toast(i18n.t('workstation.failed_reason', { reason: e.message }), 'err');
+      }
     }
   } finally {
     if (runController === controller) runController = null;

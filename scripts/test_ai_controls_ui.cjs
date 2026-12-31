@@ -110,6 +110,20 @@ run("wsState().prompt='写一段雨夜';");
   assert.equal(body.prompt, '写一段雨夜');
   assert.equal(run('state.db.state.workstation.output'), '生成结果');
   console.log('PASS: the request carries both the model and the effort override');
+
+  run(`globalThis.notifications = [];
+    toast = text => notifications.push(text);
+    renderMain = draw;
+    document.querySelector = selector => selector === '.agent-config-actions'
+      ? find(node => node.props.class === 'agent-config-actions') : null;
+    streamAssistant = async () => { throw new Error('errors.no_model'); };
+    wsState().prompt = '继续';`);
+  await run('runWorkstation()');
+  assert.ok(run("find(node => node.props.class === 'agent-config-actions')"));
+  assert.equal(run('notifications.length'), 0);
+  run("streamAssistant = async () => { throw new Error('errors.empty_response'); };");
+  await run('runWorkstation()');
+  assert.match(run('notifications[0]'), /workstation.failed_reason/);
 })().catch(error => {
   console.error(error);
   process.exitCode = 1;
