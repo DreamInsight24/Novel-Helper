@@ -1168,6 +1168,14 @@ API Key 改为只读取应用配置、不再回退环境变量（见 CHANGELOG S
 
 缺少模型时复用 `workstation.open_settings`，缺少接口地址或密钥时使用 `workstation.open_api_settings`（打开接口设置 / Open API settings）。保留 `workstation.retry`。
 
+## v2612.3 工作站输入、操作记录与设定管理
+
+新增：`assistant.format_retry`、`assistant.format_failed`、`assistant.partial_failure`（助手异常格式的纠正提示、失败提示与部分完成提示），`assistant.step_count`（`{count}`，已执行的操作数），`assistant.question`（发送预览中的用户提问标题）。
+
+调整：`sections.help` / `sections.help_3` 去掉「按分类一键归类」的说明；`thought.hint` 补充 Ctrl / ⌘ 单击取下积木；默认助手指令（`defaults.agent.base_prompt`）新增禁止输出 DSML / XML / 工具标签的约束；`errors.no_api_key` / `errors.no_api_url` 沿用「设置 → 接口」文案。
+
+移除：`sections.auto_sort`、`sections.auto_sort_title`、`sections.auto_sort_pending`、`sections.help_4`（未实现的「一键归类」入口及相关帮助）。
+
 ## v2612.1 侧栏收起、新建章节与封面取景
 
 新增：`common.collapse_nav`、`expand_nav`；`manuscript.chapter_default_name`（`{number}`）、`chapter_new`、`chapter_new_hint`、`agent_resize`；`novels.crop_title`、`crop_desc`、`crop_viewport`、`crop_zoom`、`crop_reset`、`crop_use`、`crop_failed`、`cover_unsupported`。`novels.cover_hint` 改为描述取景流程，不再写「最大 2 MB」。

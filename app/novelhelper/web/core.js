@@ -918,8 +918,12 @@ window.addEventListener('unhandledrejection', e => {
 // ═══════════════════════════════════════════
 const SIDEBAR_KEY = 'novelhelper.sidebar-collapsed';
 
+// 窄窗口临时收起导航，回到宽窗口时保留用户原来的偏好。
+const compactSidebar = typeof window !== 'undefined' && window.matchMedia?.('(max-width: 700px)');
+
 /** 侧栏收起只是界面偏好：记在 localStorage，刷新后保持，不写进小说数据。 */
 function sidebarCollapsed() {
+  if (compactSidebar?.matches) return state.ui.compactSidebarCollapsed ?? true;
   if (typeof state.ui.sidebarCollapsed === 'boolean') return state.ui.sidebarCollapsed;
   let collapsed = false;
   try { collapsed = localStorage.getItem(SIDEBAR_KEY) === '1'; }
@@ -944,6 +948,11 @@ function applySidebarState() {
 }
 
 function setSidebarCollapsed(collapsed) {
+  if (compactSidebar?.matches) {
+    state.ui.compactSidebarCollapsed = !!collapsed;
+    applySidebarState();
+    return;
+  }
   state.ui.sidebarCollapsed = !!collapsed;
   try { localStorage.setItem(SIDEBAR_KEY, collapsed ? '1' : '0'); }
   catch (e) { /* 无存储环境时只在本次会话生效 */ }
@@ -963,6 +972,10 @@ function wireSidebarToggle() {
 
 if (typeof document !== 'undefined' && document && typeof document.getElementById === 'function') {
   wireSidebarToggle();
+  compactSidebar?.addEventListener?.('change', () => {
+    state.ui.compactSidebarCollapsed = true;
+    applySidebarState();
+  });
 }
 
 // 设置不在导航里：侧栏左下角的齿轮是唯一入口，按当前层级打开全局或本作品设置。
@@ -1766,6 +1779,7 @@ async function switchNovel(id) {
 }
 
 function go(view) {
+  if (compactSidebar?.matches && !sidebarCollapsed()) setSidebarCollapsed(true);
   const wasNovel = state.level === 'novel';
   if (view === 'sections') {
     state.ui.settingEditor = null;

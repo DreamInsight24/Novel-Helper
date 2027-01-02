@@ -205,6 +205,13 @@ app/novelhelper/
 - 整屏图谱：`renderMain()` 把 `networks` / `thoughtmap` 也标记为 `main-bleed`；两个视图去掉 `pageHead()`，CSS 让 `.net-page` / `.thought-page` 以 `height:100%` 填满右侧主区并去掉内层边框、圆角和外层内边距。新建入口保留在左栏的 `+` 与空状态中。
 - 文档：需求归档目录不再维护，`docs/requirements/` 已从仓库删除；版本历史以 `CHANGELOG.md` 和本文件为准。
 
+### v2612.3 AI 工作站：发送资料、预览、异常格式与回复显示
+
+- 发送资料：`server/_assistant.py::_assistant_input()` 把本轮 `selection` 经 `context.build_user_message(..., include_prompt=False)` 拼成用户消息（设定条目、世界地图、附加文件与补充说明），再追加「用户提问」；会话仍只保存用户的原始提问。预览与正式请求共用这一函数和 `_assistant_history()`（过滤旧版含 DSML / 工具标签的答复，不改磁盘）。`/api/assistant/preview` 返回 `{system, history, user}`，前端预览改走该接口；旧 `/api/ai/preview` 保留给其他生成流程。
+- 异常格式：`assistant._model_json()` 只接受合法 JSON——有 `actions` 时必须是 `{tool: 非空字符串}` 的列表，回答时必须有非空 `reply` / `text`，并拒绝 DSML / XML 工具标签；`run()` 每次用户请求最多自动补一次格式纠正，只重发当前模型调用，已执行的动作与观察不变。仍有未完成改动时失败返回 `assistant.partial_failure`，不破坏撤销记录。`ai._extract_content()` 在只有 `reasoning_content` 没有正文时抛出 `EmptyResponse`，不再把推理当回答。
+- 回复显示：`streamAssistant()` 只处理 `step` / `done` / `error` 帧；成功后由 `revealAnswer()` 在 `#main .agent-feed` 的最后一轮回答上按字素逐字显示（`prefers-reduced-motion`、页面不可见或历史消息直接显示全文），`updateAgentFeed()` 在追加前判断是否跟随底部，用户向上翻阅后暂停滚动。`agentSteps()` 只列成功步骤：生成中展开，正文出现后按轮折叠为 `<details>` 摘要（展开状态记 `state.ui.wsOpenSteps`）。
+- 窄屏与设定页：`compactSidebar`（≤700px）临时收起侧栏且不覆盖用户偏好，工作站对话列表用 `.writer-main` 的容器查询改为紧凑布局；思维图谱 `.thought-info` 固定高度并内部滚动，避免选中积木时画布位移，思维图谱支持 Ctrl / ⌘ 单击取下积木。首次引导切换步骤后聚焦当前语言 / 服务商选择框；设定管理移除未实现的「一键归类」按钮与对应 i18n key。
+
 ### v2612.2 关系网（多变关系网）与思维图谱（积木拼图）
 
 关系网与思维图谱是两套独立功能，数据、视图、画布实现与样式都不共用；只共享 `core.js` 里的通用控件（`h`、`modal`、`contextMenu` 等）。

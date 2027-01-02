@@ -24,6 +24,9 @@ assistant.duplicate: 已经存在同名条目「{name}」
 assistant.library_title: 设定库（当前作品）
 assistant.missing_name: 缺少条目名称
 assistant.no_reply: 这一轮没有返回内容，请再试一次。
+assistant.format_retry: 上次返回格式无效。仅返回一个 JSON 对象，用 actions 数组表示尚未执行的操作，或用 reply 字符串回答。不要重复已执行的动作，不要使用 XML、DSML 或工具标签。
+assistant.format_failed: 模型重试后仍未返回有效的操作或回答。请重新发送。
+assistant.partial_failure: 部分操作已经完成，但模型没有返回有效的最终答复。请先检查上方操作记录，需要时可撤销本次修改。
 assistant.not_found: 没有找到「{ref}」
 assistant.nothing_to_change: 没有可修改的字段
 assistant.observation: 动作执行结果（请据此继续，或给出答复）：
@@ -35,7 +38,9 @@ assistant.step_list: 查看设定
 assistant.step_read: 读取设定
 assistant.step_update: 修改设定
 assistant.stopped: 已停止，本轮已执行的改动可以撤销。
+assistant.step_count: 已执行 {count} 项操作
 assistant.tools_title: 本轮操作
+assistant.question: 用户提问
 assistant.undo: 撤销本次修改
 assistant.undo_failed: 撤销失败：{reason}
 assistant.undone: 已撤销：还原 {restored} 项、删除 {removed} 项
@@ -250,6 +255,7 @@ defaults.agent.base_prompt: |-
 
   输出纪律（重要）：
   - 每一轮只输出一个 JSON 对象，不要 Markdown 围栏、不要解释、不要输出 JSON 以外的任何文字。
+  - 调用工具只使用 JSON 的 actions 数组，禁止输出 DSML、XML 或任何工具调用标签。
   - 要操作设定时输出：{"thought": "一句话说明你要做什么", "actions": [动作, …]}
   - 要回答用户时输出：{"thought": "一句话", "reply": "给用户的答复"}
   - actions 里的动作按顺序执行，执行结果会在下一轮以「动作执行结果」交给你；看到结果后继续，直到可以给出 reply。
@@ -1115,8 +1121,6 @@ records.tidy_title: 整理导入的内容
 records.total: 共 {count} 条
 sections.add: ＋ 新增栏目
 sections.auto_from_label: 归类依据（「其他设定」里出现的「原分类」名，用逗号分隔）
-sections.auto_sort: "一键归类（暂未实现）"
-sections.auto_sort_title: 把「其他设定」里的内容按下面的「归类依据」搬进对应栏目
 sections.default_desc: "设定条目，可在设定管理中调整栏目。"
 sections.delete: 删除栏目
 sections.delete_confirm: "移除栏目「{label}」？只移除栏目入口，已有内容仍保留。"
@@ -1127,13 +1131,10 @@ sections.help: '- 每个栏目就是一个普通设定集合：和「其他设�
 
   - 想给栏目配一套默认元素模板：到「元素模板」页，在下拉框里选中这个栏目即可。
 
-  - 「按分类一键归类」会把「其他设定」里分类名匹配的条目搬进对应栏目，原文与来源都保留。
-
   - 删除栏目只删入口，不动文件；想彻底清掉可以自己删 data/section_<key>.json。'
 sections.help_1: 每个栏目就是一个普通设定集合：和「其他设定」一样可以放条目、写元素树、导出 JSON / TXT。
 sections.help_2: 想给栏目配一套默认元素模板：到「元素模板」页，在下拉框里选中这个栏目即可。
-sections.help_3: 「按分类一键归类」会把「其他设定」里分类名匹配的条目搬进对应栏目，原文与来源都保留。
-sections.help_4: 删除栏目只删入口，不动文件；想彻底清掉可以自己删 data/section_<key>.json。
+sections.help_3: 删除栏目只删入口，不动文件；想彻底清掉可以自己删 data/section_<key>.json。
 sections.hide_hint: 取消勾选＝暂时隐藏（数据不删）
 sections.key_count: 'key: {key} · {count} 条'
 sections.key_exists: 这个 key 已经存在。
@@ -1456,7 +1457,6 @@ worldmap.swapped: 已交换「{a}」与「{b}」
 nav.group_settings: "设定"
 nav.world_setting: "世界设定"
 sections.manage_desc: "统一管理设定栏目，调整名称、说明、顺序和侧栏显示。"
-sections.auto_sort_pending: "一键归类暂未实现，目前请在条目中手动选择分类。"
 sections.show_named: "在侧栏显示{name}"
 sections.show_in_nav: "在侧栏显示"
 sections.builtin: "内置栏目"
@@ -2092,7 +2092,7 @@ thought.missing_record: 已删除的条目
 thought.fallback_label: 设定
 thought.untitled_block: 未命名积木
 thought.pick_hint: 点积木或积木组查看；拖动移动整组，长按单块可以取下；拖空白处平移，滚轮缩放。
-thought.hint: 拖动积木移动整组；长按单块可取下，靠近另一块时边缘会高亮，松手自动拼合；右键或详情里可以插入设定条目；关联线连接任意积木或积木组。
+thought.hint: 拖动积木移动整组；长按或 Ctrl+单击（Mac 用 ⌘）取下单块，靠近另一块时边缘会高亮，松手自动拼合；右键或详情里可以插入设定条目；关联线连接任意积木或积木组。
 thought.type_event: 事件
 thought.type_scene: 场景
 thought.type_record: 设定

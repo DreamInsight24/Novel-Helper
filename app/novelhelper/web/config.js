@@ -152,9 +152,7 @@ function viewSections(main) {
           settings.order = order;
           refresh();
         });
-      }}),
-      h('button', { text: i18n.t('sections.auto_sort'), title: i18n.t('sections.auto_sort_pending'),
-        onclick: () => toast(i18n.t('sections.auto_sort_pending')) }))));
+      }}))));
   main.appendChild(h('p', { class: 'sr-only', id: 'setting-card-help', text: i18n.t('sections.card_hint') }));
 
   const list = h('div', { class: 'setting-management' });
@@ -935,10 +933,11 @@ function showOnboarding(force) {
   const drawLanguageStep = () => {
     const list = h('div', { class: 'list' });
     (i18n.defaults.languages || []).forEach(item => {
-      list.appendChild(h('div', {
+      list.appendChild(h('button', {
+        type: 'button', 'aria-pressed': String(item.id === lang),
         class: 'list-item' + (item.id === lang ? ' active' : ''),
         onclick: () => selectLanguage(item.id)
-      }, h('div', { class: 'name', text: item.name })));
+      }, h('span', { class: 'name', text: item.name })));
     });
     body.appendChild(list);
     body.appendChild(h('div', { class: 'small muted', style: { marginTop: '10px' } },
@@ -959,8 +958,8 @@ function showOnboarding(force) {
     body.appendChild(h('div', { class: 'notice',
       text: i18n.t('welcome.desc') }));
     body.appendChild(h('div', { class: 'field' },
-      h('label', { text: i18n.t('settings.provider_short') }),
-      h('select', {
+      h('label', { for: 'welcome-provider_short', text: i18n.t('settings.provider_short') }),
+      h('select', { id: 'welcome-provider_short',
         onchange: e => {
           saveProviderProfile(cfg, api.provider);
           api.provider = e.target.value;
@@ -972,15 +971,15 @@ function showOnboarding(force) {
         value: p.id, text: p.label, selected: p.id === api.provider
       })))));
     body.appendChild(h('div', { class: 'field' },
-      h('label', { text: i18n.t('settings.url_label') }),
-      h('input', {
+      h('label', { for: 'welcome-url_label', text: i18n.t('settings.url_label') }),
+      h('input', { id: 'welcome-url_label',
         type: 'text', value: api.base_url || '',
         placeholder: preset.base_url || 'https://example.com/v1',
         oninput: e => { api.base_url = e.target.value; touch('config'); }
       })));
     body.appendChild(h('div', { class: 'field' },
-      h('label', { text: 'API Key' }),
-      h('input', {
+      h('label', { for: 'welcome-API-Key', text: 'API Key' }),
+      h('input', { id: 'welcome-API-Key',
         type: 'password', value: api.api_key || '',
         placeholder: i18n.t('welcome.key_placeholder'),
         oninput: e => { api.api_key = e.target.value; touch('config'); }
@@ -1067,6 +1066,8 @@ function showOnboarding(force) {
           })
         ];
     buttons.forEach(btn => foot.appendChild(btn));
+    // 切换步骤会替换整个表单，焦点跟随当前选项，避免默认落在「跳过」。
+    body.querySelector(step === 1 ? '.list-item.active' : 'select')?.focus();
   };
 
   dialog = modal(i18n.t('welcome.title', { version: i18n.defaults.version }),

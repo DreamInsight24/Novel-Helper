@@ -24,6 +24,9 @@ assistant.duplicate: An entry named "{name}" already exists
 assistant.library_title: Setting library (current novel)
 assistant.missing_name: An entry name is required
 assistant.no_reply: Nothing came back this round. Please try again.
+assistant.format_retry: Invalid response format. Return one JSON object with an actions array for pending operations or a reply string. Do not repeat completed actions or use XML, DSML or tool tags.
+assistant.format_failed: The model did not return a valid action or answer after one retry. Please send your request again.
+assistant.partial_failure: Some changes were saved but the model did not return a valid final answer. Review the steps above and undo this turn if needed.
 assistant.not_found: No entry matching "{ref}"
 assistant.nothing_to_change: No fields to update
 assistant.observation: 'Action results (continue from here, or reply):'
@@ -35,7 +38,9 @@ assistant.step_list: List settings
 assistant.step_read: Read setting
 assistant.step_update: Update setting
 assistant.stopped: Stopped. Changes already made this round can be undone.
+assistant.step_count: '{count} operations'
 assistant.tools_title: This round
+assistant.question: User request
 assistant.undo: Undo these changes
 assistant.undo_failed: 'Undo failed: {reason}'
 assistant.undone: 'Undone: restored {restored}, removed {removed}'
@@ -250,6 +255,7 @@ defaults.agent.base_prompt: |-
 
   Output discipline (important):
   - Each round you output exactly one JSON object — no code fences, no explanation, no text outside the JSON.
+  - Use only the JSON actions array for tools. Never emit DSML, XML or tool call tags.
   - To operate on the library: {"thought": "one line about what you are doing", "actions": [action, ...]}
   - To answer the user: {"thought": "one line", "reply": "your answer"}
   - Actions run in order; their results come back next round under "action results". Keep going until you can give a reply.
@@ -1138,8 +1144,6 @@ records.tidy_title: Organize imported content
 records.total: '{count} entries total'
 sections.add: + New Section
 sections.auto_from_label: Sorting rules (original category names from "Other Settings", comma-separated)
-sections.auto_sort: "Auto-classify (coming later)"
-sections.auto_sort_title: Move content from "Other Settings" into matching sections based on the "Sorting rules"
   below
 sections.default_desc: "Setting entries. Configure this section in Manage settings."
 sections.delete: Delete Section
@@ -1152,18 +1156,13 @@ sections.help: '- Each section is an ordinary settings collection: like "Other S
 
   - To give a section a default element template: open Element Templates and pick the section in the dropdown.
 
-  - "Auto-sort by category" moves entries from "Other Settings" whose category matches into the corresponding section;
-  original text and source are preserved.
-
   - Deleting a section only removes the entry point, never the file; to remove it completely, delete data/section_<key>.json
   yourself.'
 sections.help_1: 'Each section is an ordinary settings collection: like "Other Settings", it can hold entries, element
   trees, and JSON / TXT export.'
 sections.help_2: 'To give a section a default element template: open Element Templates and pick the section in the
   dropdown.'
-sections.help_3: '"Auto-sort by category" moves entries from "Other Settings" whose category matches into the corresponding
-  section; original text and source are preserved.'
-sections.help_4: Deleting a section only removes the entry point, never the file; to remove it completely, delete
+sections.help_3: Deleting a section only removes the entry point, never the file; to remove it completely, delete
   data/section_<key>.json yourself.
 sections.hide_hint: Uncheck to hide temporarily (data is not deleted)
 sections.key_count: 'key: {key} · {count} entries'
@@ -1506,7 +1505,6 @@ worldmap.swapped: Swapped "{a}" with "{b}"
 nav.group_settings: "Settings"
 nav.world_setting: "World settings"
 sections.manage_desc: "Manage setting sections, names, descriptions, order, and sidebar visibility."
-sections.auto_sort_pending: "Automatic classification is not implemented yet. Assign categories manually in each entry."
 sections.show_named: "Show {name} in the sidebar"
 sections.show_in_nav: "Show in sidebar"
 sections.builtin: "Built-in section"
@@ -2142,7 +2140,7 @@ thought.missing_record: Deleted entry
 thought.fallback_label: Setting
 thought.untitled_block: Untitled block
 thought.pick_hint: Click a block or group to inspect it; drag to move the whole group, long-press one block to detach it, drag the background to pan, scroll to zoom.
-thought.hint: Drag a block to move its whole group; long-press one block to detach it. A side highlights when it is aligned to join; release to snap. Insert setting entries from the context menu or details, and use link lines for any blocks or groups.
+thought.hint: Drag a block to move its whole group; long-press or Ctrl+click (⌘+click on Mac) to detach one block. A side highlights when it is aligned to join; release to snap. Insert setting entries from the context menu or details, and use link lines for any blocks or groups.
 thought.type_event: Event
 thought.type_scene: Scene
 thought.type_record: Setting

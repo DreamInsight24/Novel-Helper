@@ -263,3 +263,47 @@ assert "自定义" in assistant.system_message(store.load_all())
 print("PASS: 助手动作循环、增删改、整轮回滚与错误兜底都正常")
 print("PASS: 助手可查看/操作思维图谱（场景内设定、积木组关联、移动、补充），并支持整轮撤销")
 print("home:", HOME)
+
+# 模型工具协议异常：仅重试出错的调用，之前已经成功的修改仍可撤销。
+from novelhelper import ai  # noqa: E402
+from unittest.mock import Mock  # noqa: E402
+
+markup = '<｜｜DSML｜｜ calls>\n<｜｜DSML｜｜ invoke name="thought_list">\n</｜｜DSML｜｜ calls>'
+assert assistant._model_json(markup) is None
+assert assistant._model_json(json.dumps({"reply": markup})) is None
+assert assistant._model_json('<||DSML|| calls>{"actions":[{"tool":"delete"}]}') is None
+assert assistant._model_json('{"actions":[{}]}') is None
+try:
+    ai._extract_content({"choices": [{"message": {"content": "", "reasoning_content": "private"}}]})
+except ai.EmptyResponse:
+    pass
+else:
+    raise AssertionError("reasoning must not become a reply")
+
+
+def retry_case(*responses):
+    chat = Mock(side_effect=list(responses))
+    result = assistant.run(store.current_config(), store.load_all(), [], "新建测试图谱", chat)
+    assert chat.call_count == len(responses)
+    return result
+
+
+create = {"text": json.dumps({"actions": [{"tool": "thought_add_graph", "name": "格式测试"}]})}
+done = {"text": '{"reply":"OK"}'}
+bad = {"text": markup}
+for responses in [(bad, create, done), (create, bad, done), (create, bad, bad)]:
+    answer = retry_case(*responses)
+    assert answer["changes"] == 1 and answer["undoable"], answer
+    assert [step["tool"] for step in answer["steps"]] == ["thought_add_graph"]
+    assert "DSML" not in answer["reply"]
+    assert (answer["reply"] == "OK") == (responses[-1] == done)
+    assert assistant.undo(answer["turn_id"])
+assert retry_case(ai.EmptyResponse("empty"), done)["reply"] == "OK"
+failure = Mock(side_effect=[bad, bad])
+try:
+    assistant.run(store.current_config(), store.load_all(), [], "test", failure)
+except ai.AIError as exc:
+    assert "DSML" not in str(exc) and failure.call_count == 2
+else:
+    raise AssertionError("invalid format must fail after one retry")
+print("PASS: DSML recovery, empty content, one retry, no repeated writes and undo")

@@ -28,7 +28,7 @@ novelhelper/server/_assistant.py
 """
 from __future__ import annotations
 
-from .. import ai, assistant, history, logger, store
+from .. import ai, assistant, context, history, logger, store
 from ..localization import t
 
 from ._state import _RUN_LOCK, _RUN_STATE
@@ -37,7 +37,46 @@ from ._state import _RUN_LOCK, _RUN_STATE
 MAX_PROMPT_CHARS = 40000
 
 
+def _assistant_history(session_id: str) -> list[dict]:
+    """预览和实际请求都跳过旧版误存的工具标记及其对应问题，不改磁盘记录。"""
+    messages = history.context_messages(session_id)
+    clean = []
+    for question, answer in zip(messages[::2], messages[1::2]):
+        if not assistant.has_tool_markup(answer["content"]):
+            clean.extend((question, answer))
+    return clean
+
+
+def _assistant_input(db: dict, body: dict) -> str:
+    """只拼装本轮选中的资料，历史中仍保留用户的原始提问。"""
+    prompt = str(body.get("prompt") or "").strip()
+    selection = body.get("selection") or {}
+    if not selection:
+        return prompt
+    selected = {
+        "record_selections": selection.get("record_selections") or {},
+        "setting_categories": selection.get("setting_categories") or [],
+        "include": {"worldmap": "worldmap" in (selection.get("setting_categories") or [])},
+        "project_files": selection.get("project_files") or [],
+        "extra": selection.get("extra") or "",
+    }
+    materials = context.build_user_message({}, db, selected, include_prompt=False)
+    if not materials or not prompt:
+        return materials or prompt
+    return f"{materials}\n\n---\n\n## {t('assistant.question')}\n\n{prompt}"
+
+
 class _AssistantMixin:
+    def _assistant_preview(self):
+        body = self._body()
+        db = store.load_all()
+        session_id = str(body.get("session_id") or "").strip() or history.current_session_id()
+        self._json({
+            "system": assistant.system_message(db),
+            "history": _assistant_history(session_id),
+            "user": _assistant_input(db, body),
+        })
+
     def _assistant_stream(self):
         body = self._body()
         prompt = str(body.get("prompt") or "").strip()
@@ -68,9 +107,9 @@ class _AssistantMixin:
                 if session is None:
                     session = history.create_session("", "assistant")
                     session_id = session["id"]
-                prior = history.context_messages(session_id)
+                prior = _assistant_history(session_id)
                 result = assistant.run(
-                    config, db, prior, prompt, ai.chat_settings,
+                    config, db, prior, _assistant_input(db, body), ai.chat_settings,
                     on_step=lambda step: self._stream_write(
                         {"type": "step", "step": step}),
                     should_stop=lambda: not getattr(self, "_stream_open", True),

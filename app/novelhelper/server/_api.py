@@ -602,6 +602,9 @@ class _ApiMixin:
             self._ai_run()
             return
 
+        if path == "/api/assistant/preview" and method == "POST":
+            self._assistant_preview()
+            return
         if path == "/api/assistant/stream" and method == "POST":
             self._assistant_stream()
             return

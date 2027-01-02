@@ -1492,6 +1492,12 @@ function thoughtCanvas(graph, options) {
       clearTimer(); clearDockHighlight();
       state = null;
       target.releasePointerCapture?.(event.pointerId);
+      // macOS 的 Ctrl+左键会产生 contextmenu 而没有 click。松开时才取下，避免误判拖动。
+      if (!moved && !longPress && block && chain.blocks.length > 1 &&
+          !ui.linking && (event.ctrlKey || event.metaKey)) {
+        detachAndToast(block);
+        return;
+      }
       if (moved) {
         const snap = thoughtFindSnap(graph, chainId);
         if (snap) thoughtApplySnap(graph, chainId, snap);
@@ -1718,7 +1724,7 @@ function thoughtCanvas(graph, options) {
         });
         blockGroup.addEventListener('contextmenu', event => {
           event.preventDefault(); event.stopPropagation();
-          if (suppressClick) return;
+          if (suppressClick || (event.ctrlKey && event.button === 0 && chain.blocks.length > 1)) return;
           cancelLink();
           const items = [
             { label: i18n.t(block.type === 'record' ? 'thought.edit_record' : 'thought.edit_block'), run: () => openEdit(block) },

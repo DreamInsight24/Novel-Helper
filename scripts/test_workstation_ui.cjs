@@ -18,6 +18,10 @@ function reset(ws, session) {
   run(`state.db = {state:{workstation:fixture.ws}}; state.ui = {currentSession:fixture.session}; requests.length=0;`);
 }
 (async () => {
+  assert.equal(run("agentSteps([{ok:false,tool:'list'}], 'failed')"), null);
+  assert.equal(run("visibleAgentStep({ok:false,label:'Failed',detail:'Error'})"), false);
+  assert.equal(run("visibleAgentStep({ok:true,tool:'list'})"), true);
+  assert.equal(run("visibleAgentStep({ok:true})"), false);
   reset({mode:'draft'}, null);
   await run('newConversation()');
   assert.equal(run('requests.length'), 0, 'An untouched workspace must not create a session');
