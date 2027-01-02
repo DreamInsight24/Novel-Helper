@@ -1301,6 +1301,12 @@ textarea.notepad {
   color: var(--accent-ink);
   font-size: 12.5px;
 }
+.agent-config-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
 .notice.warn {
   background: var(--warn-bg);
   border-color: var(--warn-line);
@@ -1408,8 +1414,6 @@ textarea.notepad.manuscript-area { min-height: 58vh; }
 .agent-step-icon { color: var(--ok); font-weight: 600; }
 .agent-step-label { flex: none; }
 .agent-step-detail { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-button.agent-settings-link { display: inline; padding: 0; min-height: 0; border: 0; border-radius: 0;
-  color: inherit; font: inherit; font-weight: 600; background: none; text-decoration: underline; text-underline-offset: 3px; }
 .agent-feed .notice.warn { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .agent-undo { color: var(--accent) !important; }
 .agent-answer { line-height: 1.9; font-size: 15px; }

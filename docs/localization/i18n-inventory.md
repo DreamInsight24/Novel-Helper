@@ -1162,6 +1162,20 @@ API Key 改为只读取应用配置、不再回退环境变量（见 CHANGELOG S
 
 `revision.panel_title` 由「润色修订 Agent / Polish agent」改为「AI 辅助 / AI assist」，`manuscript.page_desc` 同步改为「章节列表在左、正文居中、AI 辅助在右」的描述——两处都只是整句替换，未新增占位符。侧栏、工作站对话列表、稿件章节列表的收起把手统一为内联 SVG 箭头（无文字），`aria-label` 与 `title` 仍取 `common.collapse_nav` / `common.expand_nav` 与 `workstation.conversations_*`；章节列表把手取 `manuscript.chapters_expand/collapse`。栏宽输入框只显示数字与单位说明，不产生新的界面文案。验证：`scripts/test_i18n.cjs`、`scripts/test_localization.py`、`scripts/test_manuscript_ui.cjs` 与浏览器双语截图。
 
+## v2612.3 工作站配置错误提示
+
+`errors.no_api_key`、`errors.no_api_url` 均指向「设置 → 接口」（Settings → API）。
+
+缺少模型时复用 `workstation.open_settings`，缺少接口地址或密钥时使用 `workstation.open_api_settings`（打开接口设置 / Open API settings）。保留 `workstation.retry`。
+
+## v2612.3 工作站输入、操作记录与设定管理
+
+新增：`assistant.format_retry`、`assistant.format_failed`、`assistant.partial_failure`（助手异常格式的纠正提示、失败提示与部分完成提示），`assistant.step_count`（`{count}`，已执行的操作数），`assistant.question`（发送预览中的用户提问标题）。
+
+调整：`sections.help` / `sections.help_3` 去掉「按分类一键归类」的说明；`thought.hint` 补充 Ctrl / ⌘ 单击取下积木；默认助手指令（`defaults.agent.base_prompt`）新增禁止输出 DSML / XML / 工具标签的约束；`errors.no_api_key` / `errors.no_api_url` 沿用「设置 → 接口」文案。
+
+移除：`sections.auto_sort`、`sections.auto_sort_title`、`sections.auto_sort_pending`、`sections.help_4`（未实现的「一键归类」入口及相关帮助）。
+
 ## v2612.1 侧栏收起、新建章节与封面取景
 
 新增：`common.collapse_nav`、`expand_nav`；`manuscript.chapter_default_name`（`{number}`）、`chapter_new`、`chapter_new_hint`、`agent_resize`；`novels.crop_title`、`crop_desc`、`crop_viewport`、`crop_zoom`、`crop_reset`、`crop_use`、`crop_failed`、`cover_unsupported`。`novels.cover_hint` 改为描述取景流程，不再写「最大 2 MB」。

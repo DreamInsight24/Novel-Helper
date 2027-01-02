@@ -405,15 +405,13 @@ function commitAppearance(key, value) {
 }
 
 /**
- * 设置弹窗。`tab` 指定打开哪一类（默认回到上次看的那一类）。
+ * 设置弹窗。普通入口从首个分类开始，快捷入口可用 tab 指定分类。
  * 改动一律走既有的自动保存（touch('config')），所以底部只有「关闭」——
  * 关掉弹窗不会丢改动，也不会把主区切走。
  */
 function openSettingsDialog(tab) {
   const tabs = settingsTabs();
-  const remembered = typeof tab === 'string' ? tab : state.ui.settingsTab;
-  let current = tabs.some(item => item.id === remembered) ? remembered : tabs[0].id;
-  state.ui.settingsTab = current;
+  let current = tabs.some(item => item.id === tab) ? tab : tabs[0].id;
 
   const nav = h('div', { class: 'settings-nav', role: 'tablist', 'aria-orientation': 'vertical',
     'aria-label': i18n.t('settings.open') });
@@ -438,7 +436,7 @@ function openSettingsDialog(tab) {
     pane.scrollTop = 0;
   };
   const select = id => {
-    current = state.ui.settingsTab = id;
+    current = id;
     paint();
     buttons.get(id)?.focus({ preventScroll: true });
   };
