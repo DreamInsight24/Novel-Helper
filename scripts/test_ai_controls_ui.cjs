@@ -93,6 +93,19 @@ assert.equal(run("nodes(find(node=>node.props.class==='agent-model')).find(node=
   'max');
 console.log('PASS: choosing a model and an effort level is remembered');
 
+for (const [error, tab] of [['errors.no_model', 'models'], ['errors.no_api_key', 'api'],
+  ['errors.no_api_url', 'api'], ['errors.empty_response', null]]) {
+  run(`state.ui.wsError = '${error}'; draw(); openSettings = tab => { globalThis.targetTab = tab; };`);
+  const buttons = run("nodes(find(n => n.props.role === 'alert')).filter(n => n.tag === 'button')");
+  assert.equal(buttons.at(-1).props.onclick, run('runWorkstation'));
+  assert.equal(buttons.length, tab ? 2 : 1);
+  if (tab) {
+    buttons[0].props.onclick();
+    assert.equal(run('targetTab'), tab);
+  }
+}
+run("state.ui.wsError = ''; draw();");
+
 run("wsState().prompt='写一段雨夜';");
 (async () => {
   await run('runWorkstation()');
@@ -102,6 +115,20 @@ run("wsState().prompt='写一段雨夜';");
   assert.equal(body.prompt, '写一段雨夜');
   assert.equal(run('state.db.state.workstation.output'), '生成结果');
   console.log('PASS: the request carries both the model and the effort override');
+
+  run(`globalThis.notifications = [];
+    toast = text => notifications.push(text);
+    renderMain = draw;
+    document.querySelector = selector => selector === '.agent-config-actions'
+      ? find(node => node.props.class === 'agent-config-actions') : null;
+    streamAssistant = async () => { throw new Error('errors.no_model'); };
+    wsState().prompt = '继续';`);
+  await run('runWorkstation()');
+  assert.ok(run("find(node => node.props.class === 'agent-config-actions')"));
+  assert.equal(run('notifications.length'), 0);
+  run("streamAssistant = async () => { throw new Error('errors.empty_response'); };");
+  await run('runWorkstation()');
+  assert.match(run('notifications[0]'), /workstation.failed_reason/);
 })().catch(error => {
   console.error(error);
   process.exitCode = 1;

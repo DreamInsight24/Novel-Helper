@@ -444,8 +444,20 @@ function viewWorkstation(main) {
         });
       }))));
   if (streamingHere) feed.appendChild(agentStreaming(generating));
-  if (state.ui.wsError) feed.appendChild(h('div', { class: 'notice warn', role: 'alert' },
-    h('span', { text: state.ui.wsError }), h('button', { text: i18n.t('workstation.retry'), onclick: runWorkstation })));
+  if (state.ui.wsError) {
+    const message = state.ui.wsError;
+    // 流式错误只返回本地化消息，仅匹配明确的配置缺失提示。
+    const missingModel = message === i18n.t('errors.no_model');
+    const missingApi = message === i18n.t('errors.no_api_key') || message === i18n.t('errors.no_api_url');
+    const retry = h('button', { text: i18n.t('workstation.retry'), onclick: runWorkstation });
+    const actions = missingModel || missingApi
+      ? h('div', { class: 'agent-config-actions' }, h('button', {
+          text: i18n.t(missingModel ? 'workstation.open_settings' : 'workstation.open_api_settings'),
+          onclick: () => openSettings(missingModel ? 'models' : 'api')
+        }), retry)
+      : retry;
+    feed.appendChild(h('div', { class: 'notice warn', role: 'alert' }, h('span', { text: message }), actions));
+  }
   shell.appendChild(feed);
   const prompt = h('textarea', { class: 'agent-prompt', rows: 3, value: ws.prompt,
     'aria-label': i18n.t('workstation.prompt_label'), placeholder: i18n.t('workstation.prompt_placeholder'),
@@ -734,7 +746,10 @@ async function runWorkstation() {
       toast(i18n.t('workstation.stopped_hint'), 'ok');
     } else {
       status(i18n.t('workstation.failed'), 'err');
-      toast(i18n.t('workstation.failed_reason', { reason: e.message }), 'err');
+      // 对话中已有可操作的配置提示时，避免重复浮窗遮挡按钮。
+      if (!document.querySelector('.agent-config-actions')) {
+        toast(i18n.t('workstation.failed_reason', { reason: e.message }), 'err');
+      }
     }
   } finally {
     if (runController === controller) runController = null;
