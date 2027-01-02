@@ -219,7 +219,7 @@ function aiModelEffortMenu(opts) {
     menu.appendChild(h('div', { class: 'agent-menu-sep', 'aria-hidden': 'true' }));
     menu.appendChild(h('button', {
       class: 'agent-model-item agent-model-setting', text: i18n.t('workstation.open_settings'),
-      onclick: () => { details.open = false; openSettings(); }
+      onclick: () => { details.open = false; openSettings('models'); }
     }));
   };
   details = h('details', { class: 'agent-model' }, summary, menu);
